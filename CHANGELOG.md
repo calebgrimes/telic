@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0 (2026-12-12)
+A fault report from the owner's storyboard artifact: notes sent with the kit's button never reached the Claude session that watched the artifact ("A listening Claude session's configuration blocked the reply").
+- **What we saw.** The kit's threads had `source: page` and `sent_by_user: false`. A thread made in Claude's own comment box with Send to Claude arrived and got a reply. We did not see which call the page made (`sendToClaude`, or the silent `create` fallback); both give a page thread that a watching Claude does not act on.
+- **The fix: Claude's own comment box.** On an artifact with the comments capability, a Point click now opens Claude's comment box on that part (`openComposer`, the element only). You write there and press Send to Claude, so the note is your own send. If the box does not open, the kit's box shows, and its Send tries again and copies the words. `sendToClaude` stays only for a view that has no `openComposer`.
+- Block marker v4: run `scripts/embed_feedback.py` on a page to upgrade its block, then republish the page.
+
 ## 0.24.2 (2026-12-12)
 - **The front door is now `/telic:start`.** Claude Code puts a plugin's commands under the plugin's name, so the 0.24.1 command was `/telic:telic`. `/telic:start` reads better. To get a bare `/telic` on your own computer, add `~/.claude/commands/telic.md` with one line: `Run the /telic:start command of the Telic plugin with: $ARGUMENTS`.
 
