@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1 (2026-12-12)
+The owner's ask: one general command.
+- **`/telic`, the front door.** With nothing after it, it shows where things stand in the current folder: the surface, open and done notes, waiting questions, and the last change. It reads only. With a wish after it ("review my site", "make me an app that ..."), it sends the wish to the right skill.
+
 ## 0.24.0 (2026-12-11)
 The owner's ask: one name across GitHub, the plugin, the local folder, and the website. The kit is now **Telic**.
 - **New name everywhere.** The repo is `calebgrimes/telic` (old links redirect). The plugin and marketplace are `telic` (`/telic:new`, `/telic:site-review`). The MCP server is `telic`. The Blender add-on file is `telic.py`, and its sidebar tab is "Telic". New logo and icon.
