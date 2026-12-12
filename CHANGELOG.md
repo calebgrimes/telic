@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.24.2 (2026-12-12)
+- **The front door is now `/telic:start`.** Claude Code puts a plugin's commands under the plugin's name, so the 0.24.1 command was `/telic:telic`. `/telic:start` reads better. To get a bare `/telic` on your own computer, add `~/.claude/commands/telic.md` with one line: `Run the /telic:start command of the Telic plugin with: $ARGUMENTS`.
+
 ## 0.24.1 (2026-12-12)
 The owner's ask: one general command.
 - **`/telic`, the front door.** With nothing after it, it shows where things stand in the current folder: the surface, open and done notes, waiting questions, and the last change. It reads only. With a wish after it ("review my site", "make me an app that ..."), it sends the wish to the right skill.
