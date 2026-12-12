@@ -56,7 +56,7 @@ You need an agent that can run the worker. Claude Code is the first one supporte
 /plugin install telic@telic
 ```
 
-Then start a new app with `/telic:new`, or just say "make me a desktop app that …" or "add a feedback loop to my app". The AI asks if you want a Claude artifact app or a Mac app.
+Then type `/telic` to see where things stand, or `/telic <what you want>`. You can also start a new app with `/telic:new`, or just say "make me a desktop app that …" or "add a feedback loop to my app". The AI asks if you want a Claude artifact app or a Mac app.
 
 ## Review a website
 Use the same loop on a whole static website, not only on an app.
@@ -115,6 +115,7 @@ A page you publish as a Claude artifact (a report, a doc, a one-off page) can ca
 | Skill `feedback-controls` | Adds or repairs the feedback loop in an app that already exists, adds the 0.2 parts to a 0.1 app, or turns an artifact app into a Mac app |
 | Skill `app-change-worker` | The steps the change worker follows for each request: ask in the app with `tools/ask.py`, point with `tools/app_drive.py`, add a What's new item with a demo, check, and make the change live |
 | Skill `verify-artifact-app` | Page and file checks (each proven to fail on a broken copy), preview screenshots in light and dark, click tests, and the real Mac app with a temp HOME |
+| Command `/telic` | The front door: with nothing after it, shows where things stand in this folder; with a wish, sends it to the right skill |
 | Command `/telic:new` | Starts `new-artifact-app` |
 | Command `/telic:feedback` | Starts `feedback-controls` |
 | `templates/index.html` | The starter page: feedback controls, the asks card, the pointer arrow (`#claude-cursor`), the What's new tour (fixed nav bar, blue ring, demos, Show it, catch-up list, Guide, reduced motion), and the Connect Claude panel |

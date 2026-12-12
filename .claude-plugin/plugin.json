@@ -1,7 +1,7 @@
 {
   "name": "telic",
   "displayName": "Telic",
-  "version": "0.24.0",
+  "version": "0.24.1",
   "description": "Point at any part of what you are making, say what you want, and an AI worker changes it there, asks there, and marks it done. Works on websites, apps, TV screens, and Blender. Claude Code is the first supported agent.",
   "author": {
     "name": "Caleb Grimes",
