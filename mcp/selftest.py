@@ -44,6 +44,11 @@ a = sys.argv[1:]
 with open(root / "calls.jsonl", "a") as f:
     f.write(json.dumps(a) + "\n")
 cmd = a[0] if a else ""
+def replies():  # the person's thread replies: printed once, then gone from the "TV"
+    q = root / "replies.txt"
+    if q.is_file():
+        print(q.read_text(), end="")
+        q.unlink()
 wait = "--wait" in a
 args = [x for i, x in enumerate(a[1:], 1) if x != "--wait" and a[i - 1] != "--wait"]
 if cmd == "collect":
@@ -57,6 +62,7 @@ if cmd == "collect":
             print(f"  {n['id']} | {n['name']} | {n['key']} | {n['text']}")
         print(f"saved {name}; {len(ready)} marked sent on the TV")
         (root / "ready.json").write_text("[]")
+    replies()
 elif cmd == "ask":
     if len(args) > 2 and args[2] and not re.fullmatch(r"[\w:.\-]+", args[2]):
         sys.exit(f"✖ Not a part key: {args[2]}")
@@ -67,7 +73,12 @@ elif cmd == "ask":
         print("open questions on the TV: 0")
 elif cmd == "answers":
     print("✔ ANSWER 7 | Yes")
+    replies()
     print("open questions on the TV: 0")
+elif cmd == "reply":
+    if args[0] == "404":
+        sys.exit("✖ No note 404 on the TV")
+    print(f"✔ REPLIED {args[0]} m7")
 elif cmd == "done":
     print(f"✔ DONE reported for {len(a[1].split(','))} notes")
 else:
@@ -123,6 +134,10 @@ BREAKS = {
     "reply seen list": ("import adapters.website as w; w.Website.replies = lambda self: [x for f in sorted(self.threads.glob('*.json')) "
                         "for m in __import__('json').loads(f.read_text())['messages'] if m['from'] == 'person' for x in [{'kind': 'reply', 'note_id': f.stem, 'text': m['text'], 'at': m['at'], 'id': m['id']}]]",
                         "answers returns the person's thread reply once, as kind reply with its note id, and an agent message is not returned"),
+    "tv reply guards": ("import adapters.fire_tv as f; f.THREAD_TEXT = 10 ** 9; f.FireTV.reply = lambda self, n, t: {'id': 'm7', 'note_id': n, 'shown': str(self.run(['reply', n, t]))}",
+                        "TV reply refuses a note id that is not a number and a text over 1,000 characters before it runs anything"),
+    "tv replies parse": ("import adapters.fire_tv as f; f.FireTV.parse_replies = staticmethod(lambda out: [])",
+                         "TV answers and collect hand over the person's thread replies, once each, as kind reply"),
     "question length": ("server.question_ok = lambda text, choices: None",
                         "a question of 26 words is refused and writes no file"),
 }
@@ -412,6 +427,40 @@ def run(patch=None):
               lambda: not bad and ta.get("id") == "4242" and ta.get("answer") == "Bigger")
         tans, bad = c.call("answers", {"surface": "test-tv"})
         check("TV answers are parsed", lambda: not bad and tans["answers"] == [{"id": "7", "answer": "Yes"}])
+        (tv / "replies.txt").write_text("✔ REPLY 5 m1 | Make it bigger | still\n✔ REPLY 6 m2x | Thanks\n")
+        tans, bad = c.call("answers", {"surface": "test-tv"})
+        rp = [{k: v for k, v in r.items() if k != "at"} for r in tans["answers"] if r.get("kind") == "reply"]
+        check(BREAKS["tv replies parse"][1],
+              lambda: not bad and {"id": "7", "answer": "Yes"} in tans["answers"] and len(tans["answers"]) == 3
+              and rp == [{"kind": "reply", "note_id": "5", "text": "Make it bigger | still", "id": "m1"},
+                         {"kind": "reply", "note_id": "6", "text": "Thanks", "id": "m2x"}]
+              and tans["answers"][1]["at"].endswith("Z"))
+        (tv / "ready.json").write_text(json.dumps(TV_READY[:1]))
+        (tv / "replies.txt").write_text("✔ REPLY 5 m3 | While collecting\n")
+        tc, bad = c.call("collect_notes", {"surface": "test-tv"})
+        tc2, _ = c.call("collect_notes", {"surface": "test-tv"})
+        check("TV collect hands over the replies it printed with the notes, once, and gives none the next time",
+              lambda: not bad and [n["id"] for n in tc["notes"]] == ["5"]
+              and [(r["note_id"], r["id"], r["text"]) for r in tc["replies"]] == [("5", "m3", "While collecting")]
+              and "replies" not in tc2)
+        (tv / "replies.txt").write_text("✔ REPLY 6 m4 | With no notes\n")
+        tc3, bad = c.call("collect_notes", {"surface": "test-tv"})
+        check("TV collect with no ready notes still hands over a reply",
+              lambda: not bad and tc3["notes"] == [] and [r["id"] for r in tc3["replies"]] == ["m4"])
+        tr, bad = c.call("reply", {"surface": "test-tv", "note_id": "5", "text": "  Done, it is bigger.  "})
+        calls = [json.loads(x) for x in (tv / "calls.jsonl").read_text().splitlines()]
+        check("TV reply runs tv_notes.py reply with the trimmed text and returns the message id",
+              lambda: not bad and ["reply", "5", "Done, it is bigger."] in calls and tr["id"] == "m7"
+              and tr["note_id"] == "5" and "Thread" in tr["shown"])
+        _, bad404 = c.call("reply", {"surface": "test-tv", "note_id": "404", "text": "x"})
+        check("TV reply on a note the TV does not know is a tool error (the script says no)", lambda: bad404)
+        n0 = len((tv / "calls.jsonl").read_text().splitlines())
+        _, bad1 = c.call("reply", {"surface": "test-tv", "note_id": "5x", "text": "x"})
+        _, bad2 = c.call("reply", {"surface": "test-tv", "note_id": "5", "text": "y" * 1001})
+        _, bad3 = c.call("reply", {"surface": "test-tv", "note_id": "5", "text": "   "})
+        calls2 = [json.loads(x) for x in (tv / "calls.jsonl").read_text().splitlines()]
+        check(BREAKS["tv reply guards"][1],
+              lambda: bad1 and bad2 and bad3 and len(calls2) == n0)
 
         d, bad = c.call("mark_done", {"surface": "test-site", "note_ids": ["2"], "commit": "4be91c0",
                                       "summary": "Heading | now says who we are"})

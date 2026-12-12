@@ -8,6 +8,7 @@ A sample set in protocol form for a home screen app on a TV, changed with a remo
 - **Asks:** `fb_asks`: `{id, q, choices, key}`, then `answer`. `tv_notes.py ask` sends them over adb. Answers come back with `tv_notes.py answers` and go into `tv-notes/answers.jsonl` as `{id, answer}`.
 - **Done:** `tv_notes.py done <ids>` sends the ids. The app stamps each part by key. The ledger is `changes.md` with `| Date | Note id | Part | Request | Status | Commit |` and the words OPEN, DONE, DROPPED.
 - **What's new:** entries in `News.java` (`{version, name}`, then `{part key, title, text}`).
+- **Threads:** `tv_notes.py reply <note id> <text>` adds an agent message to the note's thread on the TV (the notes list shows it under Thread). The person's replies come back as `✔ REPLY <note id> <msg id> | <text>` lines from `tv_notes.py answers` and `collect`, each once.
 - **Wake:** the app rings the doorbell (`POST /ring`, `{"surface", "count"}`), and the worker collects.
 - **Memory:** `.kit/worker-state.md`, read first and rewritten last.
 
@@ -23,6 +24,8 @@ A sample set in protocol form for a home screen app on a TV, changed with a remo
 | ask.text | `q` |
 | ask.part | from `key` |
 | ask.answered_at | NOT stored today. The collector can stamp the time it took the answer. |
+| thread message (agent) | `reply` runs `tv_notes.py reply`; 1 to 1,000 characters |
+| thread message (person) | a `✔ REPLY` line, returned as `{kind: "reply", note_id, text, at, id}`; `at` is the time the collector read the line |
 | ask.timeout | the worker's `--wait 300` |
 
 ## Where it differs from the protocol

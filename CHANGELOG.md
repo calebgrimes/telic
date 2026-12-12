@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.4 (2026-12-16)
+The owner's ask: note 42 on the TV. Reply threads on the Fire TV surface.
+- **`reply` works on the TV.** It runs `tv_notes.py reply <note id> <text>`. It refuses a note id that is not a number, and a text of 0 or more than 1,000 characters, before it runs anything. If the TV does not know the note, the script says no and the worker sees the error.
+- **The person's replies reach the worker.** `answers` gives each `✔ REPLY` line as `{kind: "reply", note_id, text, at, id}`, with the answers. `collect_notes` gives them as `replies`, like the website. `ask` also passes on any reply its run printed. The script drops a reply from the TV when it prints it, so none is thrown away.
+- **The TV side is installed.** The Fire TV home app with reply threads and the new `tv_notes.py` went on the TV on 2026-12-12. A reply went from the Mac to the TV and one came back on 2026-12-16. Another TV needs its own app update first; without it, `reply` fails with the script's error.
+- **Checks.** `mcp/selftest.py`: 6 new checks (reply ok, unknown note, bad input, answers with replies, collect with replies, collect with no notes) and 2 new breaks.
+
 ## 0.27.3 (2026-12-16)
 The owner's report: on a live artifact, a click on Point closed the bar.
 - **The cause.** The page had a rule for every svg (`svg{min-width:900px}`, for wide drawings). The rule reached the kit's icons. Each icon became 900 px wide, and the Collapse icon covered the whole bar, so each click on the bar was a click on Collapse.
