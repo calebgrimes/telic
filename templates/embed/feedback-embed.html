@@ -1,4 +1,4 @@
-<!-- telic:embed v4 -->
+<!-- telic:embed v5 -->
 <style id="aflKitStyle">
 /* telic embed: every rule starts with #aflKit, so the page's own styles are never touched. */
 #aflKit{--ink:#1F2A30;--muted:#55626A;--surf:#fff;--on:#fff;--accent:#0072B2;--bad:#B84F00;--wait:#B25000;--ir:31 42 48;--hair:rgb(var(--ir)/.14);--field:#F6F9FF;--shp:0 6px 20px #1018282e;--ag:#D97757;
@@ -224,7 +224,7 @@ function openBox(x, y) {
   $("aflHl").hidden = true;
   const es = group.map((g) => g.el);
   popTarget = { els: es, what: es.map(nameOf).join(" + "), sels: es.map(selOf), parts: es.map(partOf) };
-  if (route === "composer" && C) { // the viewer writes in Claude's own comment box and presses Send to Claude there, so the note counts as theirs
+  if (route === "composer" && C && !FAST) { // the viewer writes in Claude's own comment box and presses Send to Claude there, so the note counts as theirs
     const t = popTarget, fall = () => showBox(x, y, es);
     let p; try { p = C.openComposer({ element: es[0] }); } catch { p = Promise.reject(); }
     p.then((r) => { if (r && r.opened === false) return fall(); clearGroup(); setPointing(false); say(`◐ The comment box opened on ${t.what}. Write the note there, then press Send to Claude.`); }, fall);
@@ -236,7 +236,7 @@ function showBox(x, y, es) {
   const same = es.length > 1 && es.every((e) => roleOf(e) === roleOf(es[0])) && roleOf(es[0]) !== "part";
   $("aflBox").dataset.what = popTarget.what;
   $("aflWhat").textContent = es.length === 1 ? humanName(es[0]) : `${es.length} ${same ? roleOf(es[0]) + "s" : "parts"}`;
-  $("aflBoxErr").hidden = true; $("aflCopy").hidden = true; $("aflText").value = ""; $("aflBox").hidden = false;
+  $("aflBoxErr").hidden = true; $("aflCopy").hidden = true; $("aflText").value = ""; $("aflBox").hidden = false; $("aflGo").textContent = "Send"; $("aflGo").disabled = false;
   place($("aflBox"), x, y + 12); grow($("aflText")); place($("aflBox"), parseFloat($("aflBox").style.left), parseFloat($("aflBox").style.top)); $("aflText").focus();
 }
 document.addEventListener("pointerdown", (ev) => { if (!pointing || ev.button !== 0 || mine(ev.target) || !$("aflBox").hidden) return; drag = { x: ev.clientX, y: ev.clientY, moved: false }; }, true);
@@ -348,7 +348,10 @@ async function detect() {
     let old = false; if (!meta) { try { old = await D.fs.exists(HOME + "/ai-feedback-loops/" + SURFACE); } catch { old = false; } }
     DIR = (meta || (old ? "~/ai-feedback-loops/" : "~/telic/") + SURFACE).replace(/^~(?=\/|$)/, HOME); return (route = "desktop"); }
   try { C = window.claude?.use ? await window.claude.use("comments") : null; } catch { C = null; }
-  return (route = C && typeof C.openComposer === "function" ? "composer" : C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : "none");
+  route = C && typeof C.openComposer === "function" ? "composer" : C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : "none";
+  if (route === "composer") Promise.all(["sample", "artifact"].map((n) => Promise.resolve().then(() => window.claude.use(n)).catch(() => null)))
+    .then(([s, a]) => { if (s && typeof s.json === "function" && a && typeof a.publish === "function") FAST = { s, a }; });
+  return route;
 }
 API.detect = detect; API.route = () => route; API.queue = () => queue; API.sent = () => sent; API.dir = () => DIR;
 function run(file, args = [], cwd = "~/") {
@@ -494,9 +497,67 @@ setInterval(async () => { // a sent note is DONE when the row with ITS id says D
 }, 2000);
 const copyText = async (t) => { try { await navigator.clipboard.writeText(t); return true; } catch { const a = el("textarea"); a.value = t; a.style.cssText = "position:fixed;left:-999px"; ROOT.append(a); a.select(); let ok = false; try { ok = document.execCommand("copy"); } catch {} a.remove(); return ok; } };
 $("aflCopy").onclick = async () => { const ok = await copyText(`Note on ${popTarget?.what || "the page"}:\n${$("aflText").value}`); $("aflBoxErr").hidden = false; $("aflBoxErr").style.color = ""; $("aflBoxErr").textContent = ok ? "✔ Copied. Paste it to Claude." : "✖ Could not copy. Select the text and copy it."; };
+// ---- the quick path (artifact only): Haiku makes a small change to the page's stored source and the page publishes it.
+// Bigger asks, and any doubt, go to Claude's own comment box. Needs the sample and artifact capabilities.
+const QUICK_MODEL = "claude-haiku-5-5"; // the owner's pick (2026-12-12): small page changes go to Haiku
+const KIT = "<" + "!-- telic kit block -->"; // built in two parts: the HTML parser must never see a comment opener inside this script
+const BAD = /<\s*\/?\s*(script|iframe|object|embed|link|meta|base|form|input|textarea|svg|math|style)\b|\bon[a-z]+\s*=|\b(href|src|srcset|action|formaction|poster|data|srcdoc)\s*=|javascript:|@import|url\s*\(|expression\s*\(|<!-{2}/i;
+let FAST = null; // {s: sample, a: artifact} once both resolve
+const pageSource = () => (window.__srcFake ? window.__srcFake() : fetch("index.html", { cache: "no-store" }).then((r) => (r.ok ? r.text() : Promise.reject(new Error("source " + r.status)))));
+const inScript = (p, i) => { const l = p.slice(0, i).toLowerCase(); return l.lastIndexOf("<" + "script") > l.lastIndexOf("<\/script"); };
+function applyEdits(ans, page) { // throws {code:"big"} unless the answer is a few safe text or style edits, each found once
+  const big = (why) => { throw { code: "big", message: why }; };
+  if (!ans || typeof ans !== "object" || ans.pass || !Array.isArray(ans.edits) || !ans.edits.length) big(ans && ans.pass ? String(ans.pass) : "no small edit");
+  if (ans.edits.length > 6) big("more than 6 edits");
+  let p = page, n = 0;
+  for (const e of ans.edits) {
+    const f = String((e && e.find) || ""), r = String((e && e.replace) ?? "");
+    const i = p.indexOf(f);
+    if (!f || i < 0 || p.indexOf(f, i + 1) >= 0) big("an edit did not match the page once");
+    if (f.includes(KIT) || BAD.test(f) || BAD.test(r) || inScript(p, i)) big("an edit touched code, links or the kit");
+    n += r.length; p = p.slice(0, i) + r + p.slice(i + f.length);
+  }
+  if (n > 4000) big("too much new text");
+  if (!p.includes(KIT)) big("the kit block moved");
+  return p;
+}
+const quickPrompt = (page, text, t) => `You edit one web page for its owner. The owner pointed at one part and asked for a change.
+Reply with only JSON: {"edits":[{"find":"exact text copied from the source","replace":"the new text"}],"summary":"what changed, 12 words or fewer"}
+Rules:
+- Each find must occur exactly once in the source. Copy it exactly and include enough text to be unique.
+- Make the smallest change that does the ask. Change visible text, CSS values, and style or class attributes only.
+- Never add, change or remove scripts, links, URLs, images, forms, event handlers, comments, or the line ${KIT}.
+- If the ask needs more than 6 edits, a new feature, new behavior, new data, or you are not sure, reply {"pass":"the reason in 10 words or fewer"}.
+The part: ${t.what} (CSS selector: ${t.sels[0] || "?"})
+The ask: ${text}
+The page source:
+${page}`;
+async function quick(text, t) {
+  const err = $("aflBoxErr"), go = $("aflGo");
+  err.hidden = false; err.textContent = "◐ Changing it…"; go.disabled = true;
+  try {
+    const src = await pageSource(), ms = [...src.matchAll(/<!-{2} (?:telic|ai-feedback-loops):embed v[\w.]+ -->/g)];
+    if (!/^\s*<!doctype html/i.test(src) || ms.length !== 2) throw { code: "big", message: "the page source could not be read" };
+    const a = ms[0].index, b = ms[1].index + ms[1][0].length, page = src.slice(0, a) + KIT + src.slice(b);
+    if (page.length > 200000) throw { code: "big", message: "the page is too large for a quick change" };
+    const ans = await FAST.s.json(quickPrompt(page, text, t), { model: QUICK_MODEL, modelTier: "quick", cache: false });
+    const html = applyEdits(ans, page).replace(KIT, () => src.slice(a, b));
+    try { sessionStorage.setItem("telicQuick", String((ans && ans.summary) || "the change").slice(0, 140)); } catch {}
+    await FAST.a.publish(html); // every open view, this one too, reloads to the new version
+    err.textContent = "✔ Changed. The page reloads now.";
+  } catch (e) {
+    try { sessionStorage.removeItem("telicQuick"); } catch {}
+    go.disabled = false;
+    if (e && e.code === "conflict") { err.textContent = "✖ The page changed meanwhile. It reloads now: send the note again."; return; }
+    t.slow = true; go.textContent = "Send to Claude";
+    const why = e && e.code === "big" ? e.message : e && e.code ? e.code.replace(/_/g, " ") : String((e && e.message) || e);
+    err.textContent = `◐ Not a quick change (${why}). Press Send to Claude: the comment box opens and your note is copied.`;
+  }
+}
+try { const q = sessionStorage.getItem("telicQuick"); if (q) { sessionStorage.removeItem("telicQuick"); setTimeout(() => say("✔ Changed: " + q, false, true), 400); } } catch {}
 $("aflGo").onclick = async () => {
   const ap = route === "comments" ? anchorNow(popTarget) : null; // before any await
-  let op = null; if (route === "composer" && popTarget) { try { op = C.openComposer({ element: popTarget.els[0] }); } catch (e) { op = Promise.reject(e); } op.catch(() => {}); }
+  let op = null; if (route === "composer" && popTarget && (!FAST || popTarget.slow)) { try { op = C.openComposer({ element: popTarget.els[0] }); } catch (e) { op = Promise.reject(e); } op.catch(() => {}); }
   const text = $("aflText").value.trim(), t = popTarget; if (!text || !t) { $("aflBoxErr").hidden = false; $("aflBoxErr").textContent = "Write the comment first."; return; }
   const r = await detect();
   if (r === "none") { $("aflBoxErr").hidden = false; $("aflBoxErr").textContent = "✖ Cannot send here. Copy the note and paste it to Claude."; $("aflCopy").hidden = false; return; } // the words stay in the box
@@ -506,6 +567,7 @@ $("aflGo").onclick = async () => {
     sendComments(false, ap); return; // this click is the gesture: send now, with any notes still waiting
   }
   if (r === "composer") {
+    if (FAST && !t.slow) return quick(text, t);
     const copied = await copyText(text); // the composer takes no text: the words go on the clipboard
     let opened = false, why = "it did not open. Click the page once, then Send again.";
     try { opened = (await (op || C.openComposer({ element: t.els[0] })))?.opened !== false; } catch (e) { why = String((e && e.message) || e); }
@@ -520,4 +582,4 @@ paintLook(); if (load("open", false)) setOpen(true, true); else { $("aflFab").se
 detect().then(() => { if (queue.length) arm(); notesDirty(); });
 })();
 </script>
-<!-- telic:embed v4 -->
+<!-- telic:embed v5 -->
