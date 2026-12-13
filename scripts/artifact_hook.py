@@ -15,7 +15,7 @@ import embed_feedback as ef
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = {"publish_files", "publish_version", "edit_version"}
 OFF_HOW = 'To skip a page on purpose, put <meta name="telic" content="off"> in its <head>.'
-CAPS = 'If the artifact has no comments capability, declare it as the feedback-controls skill says: {"comments": {}}, so a Point click opens the comment box where the viewer presses Send to Claude (keep desktop if it has it). If it already has {"comments": {"composer_only": true}}, declare {"comments": {"composer_only": false}} instead: the server refuses a plain {} over a stored composer_only.'
+CAPS = 'Declare the capabilities as the feedback-controls skill says (call read_declaration first and keep what is there, such as desktop): {"comments": {}, "sample": {}, "artifact": {}}. comments lets a Point click open the comment box where the viewer presses Send to Claude; sample and artifact add the quick path, where Haiku makes a small change and the page publishes it. If the artifact already has {"comments": {"composer_only": true}}, use {"comments": {"composer_only": false}} in place of {"comments": {}}: the server refuses a plain {} over a stored composer_only. A quick change makes the live artifact newer than any local copy: read the live artifact before you publish this page again.'
 
 
 def tool_kind(name):
@@ -105,7 +105,7 @@ def rows():
     pv = lambda c: {"tool_name": "mcp__claude-artifacts__publish_version", "tool_input": {"content": c}, "tool_response": {}}
     r = decide(pf(f("a.html", page)))
     row("publish_files, page without the loop: Claude is told to run embed_feedback.py on that path", r and "embed_feedback.py" in r and os.path.join(d, "a.html") in r and "publish_files" in r)
-    row("the message names the comments capability and the opt-out line", r and '{"comments": {}}' in r and '{"composer_only": false}' in r and 'content="off"' in r)
+    row("the message names the comments capability and the opt-out line", r and '{"comments": {}, "sample": {}, "artifact": {}}' in r and '{"composer_only": false}' in r and 'content="off"' in r)
     row("publish_files, page with the current loop: silent", decide(pf(f("b.html", cur))) is None)
     row("publish_files, page that opted out: silent", decide(pf(f("c.html", off))) is None)
     r = decide(pf(f("d.html", old)))

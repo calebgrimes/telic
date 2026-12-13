@@ -36,6 +36,14 @@ const FULLC = `<script>window.__cc = { mode: "available", err: "", calls: [], or
     sendToClaude: async (a) => { __cc.calls.push(["send", a]); rej(); return { threadId: "T1", commentId: "c" + __cc.calls.length }; }, create: async (a) => { __cc.calls.push(["create", a]); rej(); return { threadId: "T2", commentId: "c" + __cc.calls.length }; } }; } };</script>`;
 const FULLS = FULLC.replace(/openComposer: async \(o\) => \{.*?\}; \}, /, ""); // the full grant without openComposer: the sendToClaude fallback
 if (FULLS === FULLC) throw new Error("FULLS did not drop openComposer");
+// The quick path: openComposer plus sample and artifact. __q.ans is Haiku's answer, __q.perr a code publish rejects with; __q.calls and __q.pub log the calls.
+const QUICK = `<script>window.__q = { ans: { edits: [{ find: "Costs stayed flat.", replace: "Costs fell." }], summary: "costs line" }, perr: "", calls: [], pub: [] };
+  window.__srcFake = async () => "<!DOCTYPE html>\\n" + document.documentElement.outerHTML.replace(/<script>window\\.__q[\\s\\S]*?<\\/script>/, "");
+  window.claude = { use: async (n) => {
+    if (n === "comments") return { openComposer: async (o) => { window.__comp = { tag: o.element && o.element.id }; return { opened: true }; } };
+    if (n === "sample") return { json: async (input, opts) => { __q.calls.push({ input, opts }); return __q.ans; } };
+    if (n === "artifact") return { publish: async (h) => { __q.pub.push(h); if (__q.perr) throw { code: __q.perr, message: "fake" }; return { version: "v2" }; } };
+    throw new Error("no " + n); } };</script>`;
 const withEmbed = (html, brk) => {
   const f = join(t, "build.html"); writeFileSync(f, html);
   execFileSync("python3", [join(here, "embed_feedback.py"), f], { stdio: "ignore" });
@@ -89,6 +97,10 @@ const N = {
   claudeDown: "claude_unavailable: the notes stay waiting, the status says ✖ Not sent with the reason, and the chip says ✖ Not sent",
   consent: "consent_required: exactly one call, the notes stay, ✖ Not sent says the page was not allowed to comment",
   go: "Cancel closes the comment box and drops the pins",
+  quickOk: "quick path: the Point click opens the kit's box (not the comment box), and Send makes ONE Haiku call and ONE publish of the source with the change and both kit markers",
+  quickPass: "quick path: a pass answer publishes nothing, the button turns to Send to Claude, and its click opens Claude's comment box on the part",
+  quickBad: "quick path: an edit that adds a script or a link publishes nothing and offers Send to Claude",
+  quickConflict: "quick path: a publish conflict says the page changed and does not open the comment box",
 };
 const SNAP = `(() => { const P = ["display","position","fontFamily","fontSize","fontWeight","lineHeight","color","backgroundColor","marginTop","marginLeft","paddingTop","paddingLeft","borderTopWidth","boxSizing","width","height","cursor","outlineStyle"], o = {}; for (const s of ["body","#title","#lead","#second","#tbl","#tbl td","#hostBtn","#lnk"]) { const e = document.querySelector(s), c = getComputedStyle(e), r = e.getBoundingClientRect(); o[s] = P.map((k) => c[k]).concat([r.x, r.y, r.width, r.height]).join("|"); } o.doc = [document.documentElement.scrollWidth, document.documentElement.scrollHeight].join("x"); return "SNAP " + JSON.stringify(o); })()`;
 const vis = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].filter((x) => x.getClientRects().length)`;
@@ -197,6 +209,22 @@ const RUNS = [
     if (err === "claude_unavailable") return run(check(N.claudeDown, `${calls}.length === 1 && __afl.queue().length === 1 && document.getElementById("aflErr").textContent.startsWith("✖ Not sent: Claude could not be reached") && ${chip}.includes("Not sent") && !${list}.includes("✔ Sent")`));
     return run(check(N.consent, `${calls}.length === 1 && __afl.queue().length === 1 && document.getElementById("aflErr").textContent.startsWith("✖ Not sent: you have not allowed")`));
   }),
+  // 12: the quick path
+  (brk) => {
+    const go = ["click=#aflFab", "click=#aflPoint", "click=#second", "wait=300", "type=#aflText::Say costs fell", "click=#aflGo", "wait=600"];
+    const say = `document.getElementById("aflBoxErr").textContent`;
+    return [
+      ...desk(write(withEmbed(PAGE(QUICK), brk)), [...go,
+        check(N.quickOk, `(() => { const h = __q.pub[0] || "", c = __q.calls[0]; return !window.__comp && __q.calls.length === 1 && c.opts.model === "claude-haiku-5-5" && c.opts.modelTier === "quick" && c.input.includes("Say costs fell") && !c.input.includes("aflKit") && __q.pub.length === 1 && h.includes('<p id="second">Costs fell. The team plans') && (h.match(/telic:embed v/g) || []).length === 2 && h.includes('id="aflKit"'); })()`)]),
+      ...desk(write(withEmbed(PAGE(QUICK), brk)), [`eval=(__q.ans = { pass: "needs a new chart" }, "ok")`, ...go,
+        `eval=(window.__s1 = ${say}, window.__b1 = document.getElementById("aflGo").textContent, "ok")`, "click=#aflGo", "wait=400",
+        check(N.quickPass, `__q.pub.length === 0 && __s1.startsWith("◐ Not a quick change (needs a new chart)") && __b1 === "Send to Claude" && window.__comp && __comp.tag === "second"`)]),
+      ...desk(write(withEmbed(PAGE(QUICK), brk)), [`eval=(__q.ans = { edits: [{ find: "Costs stayed flat.", replace: "Costs fell.<script>alert(1)<\\/script>" }] }, "ok")`, ...go,
+        check(N.quickBad, `__q.pub.length === 0 && ${say}.startsWith("◐ Not a quick change") && document.getElementById("aflGo").textContent === "Send to Claude"`)]),
+      ...desk(write(withEmbed(PAGE(QUICK), brk)), [`eval=(__q.perr = "conflict", "ok")`, ...go,
+        check(N.quickConflict, `__q.pub.length === 1 && ${say}.startsWith("✖ The page changed meanwhile") && !window.__comp`)]),
+    ];
+  },
 ];
 
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
@@ -223,7 +251,7 @@ const BREAKS = [
   ['"✖ Not sent: " + String(e.message || e)', '"Sent"', N.fail, [2]],
   ["let p; try { p = C.openComposer({ element: es[0] });", "let p; try { p = C.openComposer({ element: es[0], text: \"x\" });", N.comp, [3]],
   ["if (!opened) { $(\"aflBoxErr\").hidden = false;", "if (false) { $(\"aflBoxErr\").hidden = false;", N.compNo, [3]],
-  ['return (route = C && typeof C.openComposer === "function" ? "composer" : C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : "none");', 'return (route = C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : C && typeof C.openComposer === "function" ? "composer" : "none");', N.fullComp, [3]],
+  ['route = C && typeof C.openComposer === "function" ? "composer" : C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : "none";', 'route = C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : C && typeof C.openComposer === "function" ? "composer" : "none";', N.fullComp, [3]],
   ["if (ev.shiftKey) { if (i >= 0)", "if (false) { if (i >= 0)", N.shift, [4]],
   ["if (group.length && !ev.shiftKey) openBox(ev.clientX, ev.clientY);", "", N.dragOut, [4]],
   ["[[0, 0], [.5, 0], [1, 0], [1, .5], [1, 1], [.5, 1], [0, 1], [0, .5]]", "[[0, 0], [1, 0], [1, 1], [0, 1]]", N.dragOut + " (handles)", [4]],
@@ -241,6 +269,10 @@ const BREAKS = [
   ['held = true; if (e && e.code === "not_found") threadId = "";', 'held = true; queue = []; if (e && e.code === "not_found") threadId = "";', N.claudeDown, [10]],
   ['held = true; if (e && e.code === "not_found") threadId = "";', 'if (!window.__r) { window.__r = 1; return sendComments(false); } held = true; if (e && e.code === "not_found") threadId = "";', N.consent, [11]],
   ['flash = { word: send ? "✔ Sent to Claude" : "✔ Posted as a comment", until: Date.now() + 8000 };', "", N.batch + " (chip)", [7]],
+  ["if (FAST && !t.slow) return quick(text, t);", "", N.quickOk, [12]],
+  ["t.slow = true; go.textContent = \"Send to Claude\";", "go.textContent = \"Send to Claude\";", N.quickPass, [12]],
+  ["if (f.includes(KIT) || BAD.test(f) || BAD.test(r) || inScript(p, i))", "if (f.includes(KIT) || inScript(p, i))", N.quickBad, [12]],
+  ['if (e && e.code === "conflict") {', "if (false) {", N.quickConflict, [12]],
 ];
 const failsOf = (lines) => lines.filter((l) => l.startsWith("✖")).map((l) => l.replace(/^✖ (FAIL )?/, ""));
 const SHOTS = process.env.SHOTS;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0 (2026-12-12)
+The owner's ask: a one-line change took about 3 minutes, because the note went to a long build session.
+- **The quick path.** On an artifact that declares `sample` and `artifact` as well as `comments`, Send in the kit's box asks Haiku (`claude-haiku-5-5`, tier quick, on the viewer's own Claude account) for a small edit to the page's stored source (`fetch("index.html")`, checked on a live artifact). The page applies at most 6 find-and-replace edits, each found exactly once, with no scripts, links, URLs, handlers or comments, and the kit block untouched, then publishes itself with `artifact.publish`. The page reloads with the change and says "✔ Changed: …".
+- **Everything else still goes to Claude.** A "pass" from Haiku, an edit that fails a check, or an error turns the button to Send to Claude, which opens Claude's comment box with the words copied. A publish conflict says the page changed and asks for the note again.
+- `onSendToClaude` (catching Claude's own Send) is not offered in the owner's view today, so the quick path lives in the kit's box.
+- The publish hook and the feedback-controls skill now say to declare all three capabilities, and to read the live artifact before a republish. Block marker v5.
+
 ## 0.25.0 (2026-12-12)
 A fault report from the owner's storyboard artifact: notes sent with the kit's button never reached the Claude session that watched the artifact ("A listening Claude session's configuration blocked the reply").
 - **What we saw.** The kit's threads had `source: page` and `sent_by_user: false`. A thread made in Claude's own comment box with Send to Claude arrived and got a reply. We did not see which call the page made (`sendToClaude`, or the silent `create` fallback); both give a page thread that a watching Claude does not act on.
