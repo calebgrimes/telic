@@ -15,7 +15,7 @@ import embed_feedback as ef
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = {"publish_files", "publish_version", "edit_version"}
 OFF_HOW = 'To skip a page on purpose, put <meta name="telic" content="off"> in its <head>.'
-CAPS = 'If the artifact has no comments capability, declare it as the feedback-controls skill says: {"comments": {}}, the full grant, so notes can go to Claude directly with sendToClaude (keep desktop if it has it). If it already has {"comments": {"composer_only": true}}, declare {"comments": {"composer_only": false}} instead: the server refuses a plain {} over a stored composer_only.'
+CAPS = 'If the artifact has no comments capability, declare it as the feedback-controls skill says: {"comments": {}}, so a Point click opens the comment box where the viewer presses Send to Claude (keep desktop if it has it). If it already has {"comments": {"composer_only": true}}, declare {"comments": {"composer_only": false}} instead: the server refuses a plain {} over a stored composer_only.'
 
 
 def tool_kind(name):
