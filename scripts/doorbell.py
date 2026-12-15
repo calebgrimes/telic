@@ -16,7 +16,6 @@ import hmac
 import json
 import os
 import pathlib
-import pty
 import re
 import select
 import shutil
@@ -30,6 +29,11 @@ import urllib.error
 import urllib.request
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+try:
+    import pty  # Unix only: attach_send types into a running worker through it
+except ImportError:  # Windows: the MCP server and the rest still work; attach_send says it cannot type
+    pty = None
 
 # pty.fork() warns in a program with threads; the child calls exec at once, so the warning does not apply.
 warnings.filterwarnings("ignore", "This process", DeprecationWarning)
@@ -97,9 +101,11 @@ def token_ok(s, auth):
 # ---- the claude commands (the same forms as templates/site-review/review.html) ----
 
 def run_claude(claude, args, cwd):
-    """Through a login shell, like the page, so the worker gets the person's PATH even under launchd."""
-    return subprocess.run(["/bin/zsh", "-lc", 'exec "$0" "$@"', claude, *args], cwd=cwd, stdin=subprocess.DEVNULL,
-                          capture_output=True, text=True, timeout=120)
+    """Through a login shell, like the page, so the worker gets the person's PATH even under launchd.
+    Windows has no zsh: there the command runs as it is, with the PATH of the program that started the doorbell."""
+    cmd = [claude, *args] if os.name == "nt" else ["/bin/zsh", "-lc", 'exec "$0" "$@"', claude, *args]
+    return subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120,
+                          encoding="utf-8", errors="replace")
 
 
 def find_worker(claude, name):
@@ -167,6 +173,8 @@ def worker_waits(w):
 
 def attach_send(claude, wid, text):
     """Types text into a running worker through `claude attach` in a pty: wait for its screen, paste, Enter, leave."""
+    if pty is None:  # shortcut: no Unix pty on Windows, so a running worker cannot be typed into; port with ConPTY if needed
+        return False
     env = dict(os.environ, TERM=os.environ.get("TERM") or "xterm-256color", COLUMNS="120", LINES="40")
     pid, fd = pty.fork()
     if pid == 0:

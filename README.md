@@ -213,7 +213,7 @@ Both targets:
 - An AI agent on the same computer to run the worker. Claude Code (the `claude` command) is the only one the worker start supports today.
 - `python3` and `node` 22 or newer for the checks. Google Chrome for screenshots.
 - Before the first change, run `claude` once in the app's folder and accept the trust question. Otherwise Claude Code refuses to start the worker there ("Workspace not trusted").
-- macOS first. The starter app runs its commands through `/bin/zsh`, so it does not work on Windows as is.
+- macOS first. The starter app runs its commands through `/bin/zsh`, so it does not work on Windows as is. On Windows, the MCP server and the Blender add-on work (0.27.1), but the doorbell cannot yet type into a running worker, and `python3` must be a real Python (not the Microsoft Store alias).
 
 Artifact:
 - The Claude desktop app, with "Install as app" for artifacts.
