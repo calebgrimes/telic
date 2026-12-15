@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.1 (2026-12-15)
+The MCP server now starts on Windows.
+- `scripts/doorbell.py` loads `pty` only where it exists. The server imports this file, so on Windows it stopped at start with "No module named 'termios'".
+- On Windows, `run_claude` runs `claude` directly (no `/bin/zsh`). Typing into a running worker (`attach_send`) still needs a Unix pty, so on Windows it reports that it could not type.
+- `.mcp.json` sets `PYTHONUTF8=1`, so notes with marks like ◐ and ✔ read correctly on Windows.
+- Tested on Windows 10: a node note from the Blender add-on, then `collect_notes` (row WORKING), then `mark_done` (row DONE). `mcp/selftest.py`: 49 of 55 pass; the 6 that fail start a fake Unix `claude` for `wake`.
+- Windows needs a real `python3` command. If `python3` opens the Microsoft Store, copy `python.exe` to `python3.exe` in the Python folder, or turn off the App execution alias.
+
 ## 0.27.0 (2026-12-15)
 The owner's ask: a way to work with Blender's nodes in an intuitive way.
 - **Node pins.** The Blender add-on now has its Telic tab in the Shader Editor and the Geometry Node Editor too. Select one or more nodes, write a note, press Send. Each node goes to the worker as one part (kind `tool-part`) with the tree, the node name and type, and its inputs.
