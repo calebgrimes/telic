@@ -1,7 +1,8 @@
 """The Blender surface: the website surface, with the folder of the .blend file as the project.
 
 The Blender add-on (templates/blender/) writes <folder>/.kit/notes.json in the Site Review form, with one part for
-each selected object (kind "object"), each pin (kind "point"), and each Edit Mode selection (kind "region").
+each selected object (kind "object"), each pin (kind "point"), each Edit Mode selection (kind "region"), and each
+selected node in a Shader or Geometry Node Editor (kind "tool-part", with state.tree_key and state.node_name).
 Questions use <folder>/ask/ and DONE is the row in <folder>/changes.md, so ask, answers, mark_done, and whats_new
 work as in website.py.
 

@@ -1,6 +1,6 @@
 # The Blender surface
 
-Select objects in the 3D viewport, mark a point on a mesh, or select part of a mesh. Write a note, and an AI worker gets it with the object names and the spot. The worker asks questions that show in Blender. It makes changes and marks the notes done. Blender then shows "✔ DONE" on those objects.
+Select objects in the 3D viewport, mark a point on a mesh, select part of a mesh, or select nodes in the Shader or Geometry Node Editor. Write a note, and an AI worker gets it with the object names and the spot. The worker asks questions that show in Blender. It makes changes and marks the notes done. Blender then shows "✔ DONE" on those objects.
 
 Needs Blender 4.2 or newer (tested in 5.3).
 
@@ -43,7 +43,12 @@ Press **Point** in the Feedback panel. Click on a mesh in the viewport: a pin (a
 ### Mark part of a mesh
 Go into Edit Mode on a mesh and select faces (or vertices). Write the note and press Send. The selection is sent as one part, like "Pillar, 14 faces". It replaces the whole-object part of that mesh. The overlay shows its mark at the middle of the selection.
 
+### Mark nodes
+Open a material in the Shader Editor, or a Geometry Nodes tree. Press N and open the "Telic" tab there. Select one or more nodes, write the note, and press Send. Each node is one part, like "Shimmer noise node, Material Stone". A node of an open note gets a frame and its mark word in the node editor ("◐ WAIT", "◐ SENT", "◐ WORKING", "✔ DONE").
+
 ### For the worker
+A part of kind `tool-part` is a node. Its `state` has `tree_key` ("material:Stone", "world:World", or "nodegroup:Ripples"), `tree_type` ("ShaderNodeTree" or "GeometryNodeTree"), `tree_name`, `owner` (for example "Material Stone" or "Object Cube"), `group_path` (the groups opened inside the top tree), `node_name` (unique in its tree), `node_type` (the bl_idname), `node_label`, `inputs`, and `linked_inputs`. To change it with the Blender MCP server, find the tree from `tree_key` (`bpy.data.materials["Stone"].node_tree`, or `bpy.data.node_groups["Ripples"]`), then `tree.nodes[node_name]`. Change the tree with `execute_blender_code`, then check the result with the `look` tool in `material` or `rendered` mode.
+
 A part of kind `point` has `state.object_name`, `state.face_index`, and `state.local` (x, y, z in the object's own space: multiply by the object's `matrix_world` to get the scene position). A part of kind `region` has `state.element` ("faces" or "vertices"), `state.indices` (the first 500, sorted), `state.count`, and `state.local` (the middle of the selection, same space).
 
 ## Files the add-on writes
@@ -64,6 +69,7 @@ It uses a temp folder and a temp profile. It does not touch your real Blender se
 - "● NEW" is a shape and a word, with no color icon (Blender's color swatch icons hold red). What you have read is kept in `.kit/blender-read.json`, so NEW stays correct after a restart.
 - One send at a time. A failed ring keeps the notes saved. Press Send now to ring again.
 - Edit works for a note that has not gone yet. Delete works for any note.
-- The overlay draws only in a visible 3D viewport.
+- The overlay draws only in a visible 3D viewport or node editor.
+- A node part is found by its node name. A renamed node loses its mark. A material part is found by the material name.
 - A pin stores the face index of the shown mesh. If the object has modifiers, that index can differ from the base mesh. The local point is still right.
 - A pin is found by the object's `afl_id`, so a rename is fine. A deleted object has no overlay mark.
