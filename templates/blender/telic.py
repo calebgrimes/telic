@@ -1,4 +1,4 @@
-"""Telic for Blender: select objects, write a note, and the worker gets it with the object names.
+"""Telic for Blender: select objects or nodes, write a note, and the worker gets it with their names.
 
 A single-file add-on. It is the sensor of the "blender" surface (see README.md next to this file).
 It writes <folder of the .blend>/.kit/notes.json in the form every surface writes, reads questions from
@@ -8,10 +8,10 @@ Python standard library plus bpy only. Nothing here blocks the interface: one ti
 bl_info = {
     "name": "Telic",
     "author": "telic",
-    "version": (0, 23, 0),
+    "version": (0, 27, 0),
     "blender": (4, 2, 0),
-    "location": "3D Viewport > Sidebar (N) > Telic",
-    "description": "Select objects, mark points, or select part of a mesh. Write a note, send it to an AI worker. See its questions and DONE stamps.",
+    "location": "3D Viewport or Shader / Geometry Node Editor > Sidebar (N) > Telic",
+    "description": "Select objects or nodes, mark points, or select part of a mesh. Write a note, send it to an AI worker. See its questions and DONE stamps.",
     "category": "Interface",
 }
 
@@ -47,7 +47,7 @@ THREAD_KEEP = 200      # messages kept in one thread file (the oldest go first)
 THREAD_SHOW = 20       # messages shown in the panel
 PIN_BOX = 12.0         # side of the small square around a projected point, in pixels
 INDEX_MAX = 500        # face or vertex indices kept in one region part
-S = {"done_seen": {}, "queue": [], "notes": [], "done": set(), "working": set(), "spots": [], "pins": [], "point_mode": False,
+S = {"done_seen": {}, "queue": [], "notes": [], "done": set(), "working": set(), "spots": [], "nodes": [], "pins": [], "point_mode": False,
      "questions": [], "threads": {}, "read": {}, "marks": {}, "asks": set(), "edit": None,
      "wait_left": None, "paused": False, "last": 0.0, "n": 0, "msg": "", "ring": {"state": "idle"},
      "unrung": 0, "draw_err": None, "err": None, "loaded": None}
@@ -198,6 +198,68 @@ def edit_selection(obj):
     return obj, element, [i.index for i in items], tuple(c)
 
 
+def tree_key(tree, owner):
+    """A stable key for a node tree. A material's own tree is embedded and always named 'Shader Nodetree', so it goes by
+    its owner (material:Stone, world:World). A node group goes by its own name (nodegroup:Ripples)."""
+    if getattr(tree, "is_embedded_data", False) and owner is None:  # a pinned editor can show a tree with no owner set
+        owner = next((d for c in (bpy.data.materials, bpy.data.worlds, bpy.data.lights)
+                      for d in c if getattr(d, "node_tree", None) == tree), None)
+    if getattr(tree, "is_embedded_data", False) and owner is not None:
+        return f"{type(owner).__name__.lower()}:{owner.name}"
+    return "nodegroup:" + tree.name
+
+
+def node_view(space):
+    """(tree, key, owner words, group path) of the tree open in a node editor, or None when it shows no tree."""
+    tree = getattr(space, "edit_tree", None)
+    if tree is None:
+        return None
+    owner = getattr(space, "id", None)
+    path = [p.node_tree.name for p in getattr(space, "path", [])][1:]  # the groups opened inside the top tree
+    key = tree_key(tree, owner)
+    words = f"{type(owner).__name__} {owner.name}" if owner is not None else key.replace(":", " ", 1).capitalize()
+    return tree, key, words, path
+
+
+def node_box(node, region):
+    """The 2D box of a node in its editor region (origin bottom left) as x0, y0, x1, y1, or None.
+    Node location is the top left corner in view space; dimensions are in pixels at zoom 1 (with the UI scale)."""
+    if region is None or not hasattr(region, "view2d"):
+        return None
+    ui = bpy.context.preferences.system.ui_scale or 1.0
+    loc = getattr(node, "location_absolute", node.location)
+    w = (node.dimensions.x / ui) or node.width
+    h = (node.dimensions.y / ui) or 100.0  # shortcut: a node never drawn (background run) has no height; 100 is a guess
+    x0, y1 = region.view2d.view_to_region(loc.x, loc.y, clip=False)
+    x1, y0 = region.view2d.view_to_region(loc.x + w, loc.y - h, clip=False)
+    return x0, y0, x1, y1
+
+
+def node_part(node, view, region):
+    """A node as one part (kind tool-part). Its id is the tree key and the node name: node names are unique in a tree."""
+    tree, key, words, path = view
+    vw, vh = (region.width, region.height) if region is not None else (1920, 1080)
+    b = node_box(node, region)
+    box = fit_box([(b[0], b[1]), (b[2], b[3])], vw, vh) if b else None
+    box = box or {"x": 0, "y": 0, "w": 0, "h": 0}
+    label = node.label or node.name
+    where = words if getattr(tree, "is_embedded_data", False) else tree.name  # "Material Stone", not "Shader Nodetree"
+    return {"id": f"{key}:node:{node.name}", "name": f"{label} node, {where}"[:80], "kind": "tool-part",
+            "surface": cfg("surface_id"), "location": words, "selector": f"node:{key}/{node.name}",
+            "box": {**box, "unit": "surface-px", "viewport": {"w": vw, "h": vh}},
+            "state": {"tree_key": key, "tree_type": tree.bl_idname, "tree_name": tree.name, "owner": words, "group_path": path,
+                      "node_name": node.name, "node_type": node.bl_idname, "node_label": node.label,
+                      "inputs": [i.name for i in node.inputs if i.enabled][:30],
+                      "linked_inputs": [i.name for i in node.inputs if i.is_linked][:30],
+                      "box_stored": bool(box["w"] or box["h"])}}
+
+
+def selected_nodes(space):
+    """(view, selected nodes) in a node editor, or (None, [])."""
+    v = node_view(space)
+    return (v, [n for n in v[0].nodes if n.select]) if v else (None, [])
+
+
 # ---- stores -------------------------------------------------------------------------------------
 
 def kit():
@@ -280,7 +342,7 @@ def refresh():
     """Read every store once. Called by the timer and after each operator."""
     p = project()
     if p is None:
-        S.update(queue=[], notes=[], threads={}, done=set(), working=set(), spots=[], pins=[], questions=[], marks={}, asks=set(), loaded=None)
+        S.update(queue=[], notes=[], threads={}, done=set(), working=set(), spots=[], nodes=[], pins=[], questions=[], marks={}, asks=set(), loaded=None)
         return
     if S["loaded"] != str(p):
         S["queue"] = read_json(p / ".kit" / "blender-queue.json", {}).get("queue", [])
@@ -311,6 +373,8 @@ def refresh():
             marks[part["id"]] = "queued"
     S["spots"] = list({part["id"]: (part, marks[part["id"]]) for n in [*S["notes"], *S["queue"]] for part in n.get("parts", [])
                        if part.get("kind") in ("point", "region") and part["id"] in marks}.values())
+    S["nodes"] = list({part["id"]: (part, marks[part["id"]]) for n in [*S["notes"], *S["queue"]] for part in n.get("parts", [])
+                       if part.get("kind") == "tool-part" and part.get("state", {}).get("tree_key") and part["id"] in marks}.values())
     if marks != S["marks"]:
         redraw()
     S["marks"] = marks
@@ -325,7 +389,7 @@ def redraw():
     """Ask every 3D view to draw again (a mark changed)."""
     for w in bpy.context.window_manager.windows:
         for a in w.screen.areas:
-            if a.type == "VIEW_3D":
+            if a.type in ("VIEW_3D", "NODE_EDITOR"):
                 a.tag_redraw()
 
 
@@ -346,20 +410,21 @@ def refuse(reason):
     return False
 
 
-def add_note(text, objs, region=None, rv3d=None, pins=(), sel=None):
+def add_note(text, objs, region=None, rv3d=None, pins=(), sel=None, nodes=()):
     """Put one note in the queue. A refusal keeps the text (the caller leaves the field alone).
-    pins: (object name, face, local point, short id) for each pin. sel: edit_selection() of the mesh in Edit Mode."""
+    pins: (object name, face, local point, short id) for each pin. sel: edit_selection() of the mesh in Edit Mode.
+    nodes: node parts made by node_part()."""
     if project() is None:
         return refuse("Save the file first")
     text = text.strip()
     if not text:
         return refuse("Write a note first")
-    if not objs and not pins and not sel:
-        return refuse("Select an object, mark a point, or select part of a mesh first")
+    if not objs and not pins and not sel and not nodes:
+        return refuse("Select an object or a node, mark a point, or select part of a mesh first")
     if len(text) > TEXT_MAX:
         return refuse(f"The note has {len(text)} characters. {TEXT_MAX} at most. Your words are kept")
-    if len(objs) + len(pins) + bool(sel) > PARTS_MAX:
-        return refuse(f"{len(objs) + len(pins) + bool(sel)} parts are marked. {PARTS_MAX} at most. Your words are kept")
+    if len(objs) + len(pins) + bool(sel) + len(nodes) > PARTS_MAX:
+        return refuse(f"{len(objs) + len(pins) + bool(sel) + len(nodes)} parts are marked. {PARTS_MAX} at most. Your words are kept")
     gone = [name for name, *_ in pins if name not in bpy.data.objects]
     if gone:
         return refuse(f"The object of a pin is gone or renamed: {gone[0]}. Clear the pins and mark again")
@@ -367,6 +432,7 @@ def add_note(text, objs, region=None, rv3d=None, pins=(), sel=None):
     parts += [pin_part(bpy.data.objects[name], face, local, short, region, rv3d) for name, face, local, short in pins]
     if sel:
         parts.append(region_part(*sel[:4], region, rv3d))
+    parts += list(nodes)
     note = {"id": str(uuid.uuid4()), "text": text, "parts": parts,
             "created": now_iso(), "status": "waiting"}
     size = len(json.dumps(note, ensure_ascii=False).encode("utf-8"))
@@ -653,6 +719,37 @@ def draw_cb():
         S["draw_err"] = str(e)[:120]  # shown in the panel; one bad frame must not spam the console
 
 
+def draw_node_cb():
+    """In a node editor: a frame and the mark word on each node of an open or recent note, as in the 3D view."""
+    try:
+        import blf
+        from gpu_extras.batch import batch_for_shader
+        ctx = bpy.context
+        v = node_view(ctx.space_data) if S["marks"] else None
+        if v is None:
+            return
+        shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+        for part, kind in S["nodes"]:
+            if part["state"].get("tree_key") != v[1]:
+                continue
+            node = v[0].nodes.get(part["state"].get("node_name", ""))
+            b = node_box(node, ctx.region) if node is not None else None
+            if not b:
+                continue
+            x0, y0, x1, y1 = b[0] - 4, b[1] - 4, b[2] + 4, b[3] + 4
+            col = BLUE if kind == "done" else ORANGE
+            shader.bind()
+            shader.uniform_float("color", col)
+            gpu.state.line_width_set(2.0)
+            batch_for_shader(shader, "LINE_LOOP", {"pos": [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]}).draw(shader)
+            blf.size(0, 14)
+            blf.color(0, *col)
+            blf.position(0, x0, y1 + 6, 0)
+            blf.draw(0, WORDS[kind])
+    except Exception as e:
+        S["draw_err"] = str(e)[:120]
+
+
 # ---- the interface ------------------------------------------------------------------------------
 
 def hotkey_text(op=None):
@@ -683,6 +780,15 @@ class AFL_OT_send(bpy.types.Operator):
 
     def execute(self, context):
         wm = context.window_manager
+        if context.area is not None and context.area.type == "NODE_EDITOR":
+            view, chosen = selected_nodes(context.space_data)
+            reg = next((r for r in context.area.regions if r.type == "WINDOW"), None)
+            parts = [node_part(n, view, reg) for n in chosen]
+            if not parts:
+                refuse("Select one or more nodes first")
+            elif add_note(wm.afl_text, [], nodes=parts):
+                wm.afl_text, S["paused"] = "", False
+            return {"FINISHED"}
         region, rv3d = view_ctx(context)
         sel = edit_selection(context.object)
         objs = [o for o in context.selected_objects if not (sel and o is sel[0])]  # the selection replaces its object
@@ -929,6 +1035,8 @@ class AFL_PT_panel(bpy.types.Panel):
             lay.label(text="✖ Add-on error: " + S["err"])
         if S["draw_err"]:
             lay.label(text="✖ Overlay failed: " + S["draw_err"])
+        if context.area is not None and context.area.type == "NODE_EDITOR":
+            return panel_nodes(context, lay, wm)
         sel = [o.name for o in context.selected_objects]
         lay.label(text=("Selected: " + ", ".join(sel[:3]) + (f" +{len(sel) - 3}" if len(sel) > 3 else "")) if sel
                   else "Select objects, or press Point")
@@ -954,21 +1062,43 @@ class AFL_PT_panel(bpy.types.Panel):
         else:
             row.operator("afl.send", text="Send")
             row.operator("afl.point", text="Point (Esc ends)" if S["point_mode"] else "Point", depress=S["point_mode"])
-        if S["queue"]:
-            lay.label(text=f"◐ {len(S['queue'])} note(s) wait" + (", paused" if S["paused"] else ""))  # no seconds shown on purpose
-        if S["msg"]:
-            lay.label(text=S["msg"])
-        for q in S["questions"]:
-            box = lay.box()
-            box.label(text="? " + q["text"])
-            choices = q.get("choices") or []
-            for c in choices:
-                op = box.operator("afl.answer", text=c)
-                op.qid, op.choice = q["id"], c
-            if not choices:
-                box.prop(wm, "afl_answer", text="")
-                op = box.operator("afl.answer", text="Answer")
-                op.qid, op.choice = q["id"], ""
+        panel_tail(lay, wm)
+
+
+def panel_nodes(context, lay, wm):
+    view, chosen = selected_nodes(context.space_data)
+    if view is None:
+        lay.label(text="Open a material or a Geometry Nodes tree")
+    else:
+        names = [n.label or n.name for n in chosen]
+        lay.label(text=("Nodes: " + ", ".join(names[:3]) + (f" +{len(names) - 3}" if len(names) > 3 else "")) if names
+                  else f"Select nodes in {view[2]}")
+    lay.prop(wm, "afl_text", text="")
+    row = lay.row(align=True)
+    if S["edit"]:
+        row.operator("afl.save_edit", text="Save edit")
+        row.operator("afl.cancel_edit", text="Cancel")
+    else:
+        row.operator("afl.send", text="Send")
+    panel_tail(lay, wm)
+
+
+def panel_tail(lay, wm):
+    if S["queue"]:
+        lay.label(text=f"◐ {len(S['queue'])} note(s) wait" + (", paused" if S["paused"] else ""))  # no seconds shown on purpose
+    if S["msg"]:
+        lay.label(text=S["msg"])
+    for q in S["questions"]:
+        box = lay.box()
+        box.label(text="? " + q["text"])
+        choices = q.get("choices") or []
+        for c in choices:
+            op = box.operator("afl.answer", text=c)
+            op.qid, op.choice = q["id"], c
+        if not choices:
+            box.prop(wm, "afl_answer", text="")
+            op = box.operator("afl.answer", text="Answer")
+            op.qid, op.choice = q["id"], ""
 
 
 def wrap(text, width=34, lines=3):
@@ -1053,9 +1183,31 @@ def note_box(lay, n):
             tb.prop(wm, "afl_reply", text="")
             tb.operator("afl.reply", text="Reply").note_id = nid
 
+class AFL_PT_node_panel(bpy.types.Panel):
+    """The same panel in the Shader and Geometry Node editors."""
+    bl_label = "Telic"
+    bl_idname = "AFL_PT_node_panel"
+    bl_space_type = "NODE_EDITOR"
+    bl_region_type = "UI"
+    bl_category = "Telic"
+    draw_header, draw = AFL_PT_panel.draw_header, AFL_PT_panel.draw
+
+
+class AFL_PT_node_notes(bpy.types.Panel):
+    bl_label = ""
+    bl_idname = "AFL_PT_node_notes"
+    bl_space_type = "NODE_EDITOR"
+    bl_region_type = "UI"
+    bl_category = "Telic"
+    bl_parent_id = "AFL_PT_node_panel"
+    poll, draw_header, draw = AFL_PT_notes.poll, AFL_PT_notes.draw_header, AFL_PT_notes.draw
+
+
 CLASSES = (AFL_Prefs, AFL_OT_send, AFL_OT_point, AFL_OT_pin_here, AFL_OT_clear_pins, AFL_OT_send_now, AFL_OT_edit, AFL_OT_save_edit, AFL_OT_cancel_edit,
-           AFL_OT_delete, AFL_OT_delete_all, AFL_OT_answer, AFL_OT_thread, AFL_OT_reply, AFL_PT_panel, AFL_PT_notes)
+           AFL_OT_delete, AFL_OT_delete_all, AFL_OT_answer, AFL_OT_thread, AFL_OT_reply, AFL_PT_panel, AFL_PT_notes,
+           AFL_PT_node_panel, AFL_PT_node_notes)
 _handle = None
+_node_handle = None
 HOTKEY_OP = "afl.point"   # the key starts Point mode, the same as the Point button
 _keys = []                # (keymap, item) pairs we added; unregister removes them
 
@@ -1067,7 +1219,7 @@ def on_load(_):
 
 
 def register():
-    global _handle
+    global _handle, _node_handle
     for c in CLASSES:
         bpy.utils.register_class(c)
     bpy.types.WindowManager.afl_text = bpy.props.StringProperty(name="Note", description="Your note about the selected objects")
@@ -1084,15 +1236,19 @@ def register():
     bpy.app.timers.register(timer, first_interval=1.0, persistent=True)
     try:
         _handle = bpy.types.SpaceView3D.draw_handler_add(draw_cb, (), "WINDOW", "POST_PIXEL")
+        _node_handle = bpy.types.SpaceNodeEditor.draw_handler_add(draw_node_cb, (), "WINDOW", "POST_PIXEL")
     except Exception as e:
         S["draw_err"] = str(e)[:120]
 
 
 def unregister():
-    global _handle
+    global _handle, _node_handle
     if _handle is not None:
         bpy.types.SpaceView3D.draw_handler_remove(_handle, "WINDOW")
         _handle = None
+    if _node_handle is not None:
+        bpy.types.SpaceNodeEditor.draw_handler_remove(_node_handle, "WINDOW")
+        _node_handle = None
     if bpy.app.timers.is_registered(timer):
         bpy.app.timers.unregister(timer)
     for km, kmi in _keys:

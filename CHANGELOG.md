@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.0 (2026-12-15)
+The owner's ask: a way to work with Blender's nodes in an intuitive way.
+- **Node pins.** The Blender add-on now has its Telic tab in the Shader Editor and the Geometry Node Editor too. Select one or more nodes, write a note, press Send. Each node goes to the worker as one part (kind `tool-part`) with the tree, the node name and type, and its inputs.
+- **The same marks on nodes.** A node of an open note gets a frame and "◐ WAIT", "◐ SENT", "◐ WORKING" or "✔ DONE" in the node editor, as objects do in the 3D view.
+- A material's own tree is always named "Shader Nodetree", so its parts go by the material ("material:Stone"); a node group goes by its own name ("nodegroup:Ripples").
+- `scripts/blender_check.py` has 9 new checks. With the 0.26.0 add-on, 4 of them fail.
+
 ## 0.26.0 (2026-12-12)
 The owner's ask: a one-line change took about 3 minutes, because the note went to a long build session.
 - **The quick path.** On an artifact that declares `sample` and `artifact` as well as `comments`, Send in the kit's box asks Haiku (`claude-haiku-5-5`, tier quick, on the viewer's own Claude account) for a small edit to the page's stored source (`fetch("index.html")`, checked on a live artifact). The page applies at most 6 find-and-replace edits, each found exactly once, with no scripts, links, URLs, handlers or comments, and the kit block untouched, then publishes itself with `artifact.publish`. The page reloads with the change and says "✔ Changed: …".

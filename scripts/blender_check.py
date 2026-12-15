@@ -492,6 +492,66 @@ with bpy.context.temp_override(window=bpy.context.window, area=area, region=reg,
     ok_edit = afl.AFL_OT_pin_here.poll(bpy.context)
     bpy.ops.object.mode_set(mode="OBJECT")
 check("the Alt+click operator polls True in Object Mode and False in Edit Mode", ok_obj is True and ok_edit is False, (ok_obj, ok_edit))
+# node editors: select nodes in a Shader or Geometry Nodes tree, write a note, send it
+mat = bpy.data.materials.new("Stone")
+mat.use_nodes = True
+bsdf = mat.node_tree.nodes.get("Principled BSDF")
+gn = bpy.data.node_groups.new("Ripples", "GeometryNodeTree")
+gn.nodes.new("NodeGroupInput")
+wave = gn.nodes.new("ShaderNodeTexWave")
+wave.label = "Ring waves"
+narea = next(a for a in bpy.data.screens["Layout"].areas if a != area and a.type != "VIEW_3D")
+old_type = narea.type
+narea.type = "NODE_EDITOR"
+
+
+def node_editor(kind, tree):
+    narea.ui_type = kind
+    sp = narea.spaces.active
+    sp.pin = True
+    sp.node_tree = tree
+    return bpy.context.temp_override(window=bpy.context.window, area=narea, region=next(r for r in narea.regions if r.type == "WINDOW"), space_data=sp)
+
+
+for nd in mat.node_tree.nodes:
+    nd.select = nd == bsdf
+n0 = len(afl.S["queue"])
+wm.afl_text = "Make the stone tops shimmer"
+with node_editor("ShaderNodeTree", mat.node_tree):
+    bpy.ops.afl.send()
+sp_ = afl.S["queue"][-1]["parts"][0] if len(afl.S["queue"]) == n0 + 1 else {"state": {}}
+check("Send in a Shader Editor queues one note with the selected node as a tool-part",
+      sp_.get("kind") == "tool-part" and sp_["state"].get("node_name") == "Principled BSDF" and sp_["state"].get("tree_key") == "material:Stone"
+      and sp_.get("id") == "material:Stone:node:Principled BSDF" and wm.afl_text == "", (afl.S["msg"], sp_))
+check("the node part lists the node's inputs for the worker", "Base Color" in sp_["state"].get("inputs", []), sp_["state"].get("inputs"))
+for nd in gn.nodes:
+    nd.select = nd == wave
+wm.afl_text = "Slow the rings down"
+with node_editor("GeometryNodeTree", gn):
+    bpy.ops.afl.send()
+gp = afl.S["queue"][-1]["parts"][0]
+check("Send in a Geometry Nodes editor keys the part by the group and names it by the node label",
+      gp["state"].get("tree_key") == "nodegroup:Ripples" and gp["name"].startswith("Ring waves node") and gp["state"].get("tree_type") == "GeometryNodeTree", gp)
+for nd in gn.nodes:
+    nd.select = False
+wm.afl_text = "No node here"
+with node_editor("GeometryNodeTree", gn):
+    bpy.ops.afl.send()
+check("Send with no node selected says ✖ and keeps the words", afl.S["msg"].startswith("✖") and wm.afl_text == "No node here", afl.S["msg"])
+wm.afl_text = ""
+seen.clear()
+with node_editor("GeometryNodeTree", gn):
+    afl.AFL_PT_node_panel.draw(me, bpy.context)
+check("the node editor panel asks for nodes, not objects", any("Select nodes in" in t for t in seen) and not any(t.startswith("Selected:") for t in seen), seen)
+errs = conformance.check(json.loads((ROOT / "protocol" / "examples" / "blender" / "surface.json").read_text()), afl.S["queue"][-2:], [])
+check("notes with node parts pass protocol/conformance.py", not errs, errs)
+afl.refresh()
+check("a queued node part is in the node overlay list as ◐ WAIT", any(p["id"] == gp["id"] and k == "queued" for p, k in afl.S["nodes"]), afl.S["nodes"])
+nb = afl.node_box(wave, next(r for r in narea.regions if r.type == "WINDOW"))
+check("node_box gives a box with a width and a height in the editor", nb is not None and nb[2] > nb[0] and nb[3] > nb[1], nb)
+check("the node editor draw handler is registered", afl._node_handle is not None)
+narea.type = old_type
+
 addon_utils.disable("telic", default_set=False)
 check("the key is gone after unregister", not kmi_of() and not afl._keys, len(kmi_of()))
 check("the Alt+click key is gone after unregister", not kmi_pin(), len(kmi_pin()))
