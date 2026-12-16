@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.2 (2026-12-15)
+The owner's ask: an automated doorbell on Windows.
+- **Windows wake.** Windows has no pty, so the doorbell cannot type into a running worker. Now, on Windows, a worker whose turn has ended gets the line as a new turn with `claude --bg --resume <session> "<line>"` (the same session, the same id). A busy worker is left alone: one thread looks every 15 s and sends the line when its turn ends (it gives up after 15 minutes; the next ring tries again). The log says "queued" for that case.
+- **Start at log-in on Windows.** A shortcut in the Startup folder runs `pythonw -X utf8 scripts\doorbell.py` (no window). A log-in task in Task Scheduler needs admin rights; the shortcut does not.
+- Tested on Windows 10 with Blender 5.3.1: ring 1 started the worker "Blender change"; ring 2 reached the same worker through `--resume`. Both notes got a reply and DONE, with no prompt.
+
 ## 0.27.1 (2026-12-15)
 The MCP server now starts on Windows.
 - `scripts/doorbell.py` loads `pty` only where it exists. The server imports this file, so on Windows it stopped at start with "No module named 'termios'".

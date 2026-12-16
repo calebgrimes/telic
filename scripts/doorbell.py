@@ -235,7 +235,7 @@ def brief(s, count, first=None):
     if s.get("brief_file"):
         own = pathlib.Path(s["project"], os.path.expanduser(s["brief_file"])).read_text()
     return "\n".join([
-        first or f"{count} new note{'s are' if count != 1 else ' is'} waiting on {s['name']}. A doorbell on this Mac started you.",
+        first or f"{count} new note{'s are' if count != 1 else ' is'} waiting on {s['name']}. A doorbell on this computer started you.",
         "",
         own.strip(),
         "",
@@ -311,7 +311,8 @@ class Bell:
         action, detail = wake_worker(self.claude, s, text, brief(s, n))
         msg = {"held": f"worker {detail} waits on a question; nothing typed", "sent": f"message to worker {detail} ({n} notes)",
                "unreached": f"could not reach worker {detail} ({n} notes)", "running": f"agent {detail} runs; no second start ({n} notes)",
-               "started": f"worker {detail} ({n} notes)", "replaced": f"old worker stopped (kit updated); new worker {detail} ({n} notes)"}
+               "started": f"worker {detail} ({n} notes)", "replaced": f"old worker stopped (kit updated); new worker {detail} ({n} notes)",
+               "queued": f"worker {detail} is busy; the line goes when its turn ends ({n} notes)"}
         self.log("-", "error" if action in ("unreached", "error") else action, f"{s['name']}: " + msg.get(action, detail))
 
 
@@ -389,6 +390,8 @@ def wake_worker(claude, s, line, start_brief):
             return "held", w["id"]
         # A worker keeps the kit tools it started with, so after a kit update it cannot see new tools (for example
         # the thread). Replace it only when its turn has ended ("blocked" and not waiting); a busy one gets the line.
+        if os.name == "nt" and not stale(s, w):
+            return resume_send(claude, s, w, line)
         if not stale(s, w) or w.get("state") != "blocked":
             return ("sent" if attach_send(claude, w["id"], line) else "unreached"), w["id"]
         run_claude(claude, ["stop", w["id"]], s["project"])
@@ -402,6 +405,36 @@ def wake_worker(claude, s, line, start_brief):
             pass  # without the record the next ring replaces this worker once; that is safe
         return ("replaced" if replaced else "started"), m.group(1)
     return "error", f"start failed, exit {r.returncode}: {(r.stderr or r.stdout).strip()[:200]}"
+
+
+RESUME_WAIT = 15.0     # Windows: seconds between looks at a busy worker
+RESUME_GIVE_UP = 900.0  # Windows: stop waiting for a busy worker after this long; the next ring tries again
+
+
+def resume_send(claude, s, w, line):
+    """Windows has no pty, so a worker cannot be typed into. A worker whose turn has ended ("blocked") gets the line
+    as a new turn: claude --bg --resume <session> continues the same session in the background, under the same id.
+    A busy worker is left alone: one thread waits until its turn ends, then sends the line the same way."""
+    def resume():
+        r = run_claude(claude, ["--bg", "--resume", w["sessionId"], line], s["project"])
+        return r.returncode == 0
+
+    if w.get("state") == "blocked" and w.get("sessionId"):
+        return ("sent" if resume() else "unreached"), w["id"]
+
+    def later():
+        end = time.monotonic() + RESUME_GIVE_UP
+        while time.monotonic() < end:
+            time.sleep(RESUME_WAIT)
+            cur = find_worker(claude, s["worker"])
+            if cur is None or cur.get("id") != w["id"]:
+                return  # it stopped or was replaced; the next ring starts or reaches the new one
+            if cur.get("state") == "blocked" and not worker_waits(cur):
+                w.update(cur)
+                resume()
+                return
+    threading.Thread(target=later, daemon=True).start()
+    return "queued", w["id"]
 
 
 def make_handler(bell):
