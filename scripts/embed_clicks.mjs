@@ -101,6 +101,8 @@ const N = {
   quickPass: "quick path: a pass answer publishes nothing, the button turns to Send to Claude, and its click opens Claude's comment box on the part",
   quickBad: "quick path: an edit that adds a script or a link publishes nothing and offers Send to Claude",
   quickConflict: "quick path: a publish conflict says the page changed and does not open the comment box",
+  hostSvg: "a host page rule for every svg (min-width 900px) does not stretch the kit's icons: each bar button is on top at its own place, and a real click on Point starts pointing with the bar open",
+  subPage: "quick path: on a page that is not the artifact's index.html there is no Haiku call and no publish; the Point click opens Claude's comment box",
 };
 const SNAP = `(() => { const P = ["display","position","fontFamily","fontSize","fontWeight","lineHeight","color","backgroundColor","marginTop","marginLeft","paddingTop","paddingLeft","borderTopWidth","boxSizing","width","height","cursor","outlineStyle"], o = {}; for (const s of ["body","#title","#lead","#second","#tbl","#tbl td","#hostBtn","#lnk"]) { const e = document.querySelector(s), c = getComputedStyle(e), r = e.getBoundingClientRect(); o[s] = P.map((k) => c[k]).concat([r.x, r.y, r.width, r.height]).join("|"); } o.doc = [document.documentElement.scrollWidth, document.documentElement.scrollHeight].join("x"); return "SNAP " + JSON.stringify(o); })()`;
 const vis = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].filter((x) => x.getClientRects().length)`;
@@ -225,6 +227,14 @@ const RUNS = [
         check(N.quickConflict, `__q.pub.length === 1 && ${say}.startsWith("✖ The page changed meanwhile") && !window.__comp`)]),
     ];
   },
+  // 13: a host page that styles every svg (a page of wide drawings does this)
+  (brk) => desk(write(withEmbed(PAGE("<style>svg{display:block;min-width:900px;width:100%;height:auto}</style>"), brk)), ["click=#aflFab", "click=#aflPoint",
+    check(N.hostSvg, `["aflPoint", "aflReq", "aflSet", "aflMin"].every((id) => { const r = document.getElementById(id).getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return t && t.closest("button") && t.closest("button").id === id; }) && document.getElementById("aflKit").dataset.open === "1" && document.getElementById("aflPoint").getAttribute("aria-pressed") === "true" && document.getElementById("aflSay").textContent.startsWith("✔ Pointing")`),
+  ]),
+  // 14: the quick path on a sub-page of a multi-file artifact
+  (brk) => desk(write(withEmbed(PAGE(QUICK + `<script>window.__pathFake = "/_f/v1/proof/map.html";</script>`), brk)), ["click=#aflFab", "click=#aflPoint", "click=#second", "wait=400",
+    check(N.subPage, `__afl.route() === "composer" && window.__comp && __comp.tag === "second" && document.getElementById("aflBox").hidden && __q.calls.length === 0 && __q.pub.length === 0`),
+  ]),
 ];
 
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
@@ -273,6 +283,8 @@ const BREAKS = [
   ["t.slow = true; go.textContent = \"Send to Claude\";", "go.textContent = \"Send to Claude\";", N.quickPass, [12]],
   ["if (f.includes(KIT) || BAD.test(f) || BAD.test(r) || inScript(p, i))", "if (f.includes(KIT) || inScript(p, i))", N.quickBad, [12]],
   ['if (e && e.code === "conflict") {', "if (false) {", N.quickConflict, [12]],
+  ["#aflKit svg{display:block;flex:none;min-width:0;min-height:0;max-width:none;max-height:none;pointer-events:none}", "#aflKit svg{display:block;flex:none}", N.hostSvg, [13]],
+  ["if (ENTRY && s && typeof s.json", "if (s && typeof s.json", N.subPage, [14]],
 ];
 const failsOf = (lines) => lines.filter((l) => l.startsWith("✖")).map((l) => l.replace(/^✖ (FAIL )?/, ""));
 const SHOTS = process.env.SHOTS;
