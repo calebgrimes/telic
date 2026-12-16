@@ -1,4 +1,4 @@
-<!-- telic:embed v5 -->
+<!-- telic:embed v6 -->
 <style id="aflKitStyle">
 /* telic embed: every rule starts with #aflKit, so the page's own styles are never touched. */
 #aflKit{--ink:#1F2A30;--muted:#55626A;--surf:#fff;--on:#fff;--accent:#0072B2;--bad:#B84F00;--wait:#B25000;--ir:31 42 48;--hair:rgb(var(--ir)/.14);--field:#F6F9FF;--shp:0 6px 20px #1018282e;--ag:#D97757;
@@ -12,7 +12,8 @@
 #aflKit [hidden]{display:none!important}
 #aflKit button{all:unset;box-sizing:border-box;cursor:pointer;pointer-events:auto;font:inherit;color:var(--ink)}
 #aflKit button:focus-visible,#aflKit textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#aflKit svg{display:block;flex:none}
+/* a host rule for every svg (a min-width for wide drawings) must not stretch an icon over the bar; the button is the only click target */
+#aflKit svg{display:block;flex:none;min-width:0;min-height:0;max-width:none;max-height:none;pointer-events:none}
 #aflKit .ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #aflKit .mk{width:20px;height:20px}#aflKit .mk path.f{stroke:none}
 /* collapsed: one small, quiet circle */
@@ -350,7 +351,7 @@ async function detect() {
   try { C = window.claude?.use ? await window.claude.use("comments") : null; } catch { C = null; }
   route = C && typeof C.openComposer === "function" ? "composer" : C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : "none";
   if (route === "composer") Promise.all(["sample", "artifact"].map((n) => Promise.resolve().then(() => window.claude.use(n)).catch(() => null)))
-    .then(([s, a]) => { if (s && typeof s.json === "function" && a && typeof a.publish === "function") FAST = { s, a }; });
+    .then(([s, a]) => { if (ENTRY && s && typeof s.json === "function" && a && typeof a.publish === "function") FAST = { s, a }; });
   return route;
 }
 API.detect = detect; API.route = () => route; API.queue = () => queue; API.sent = () => sent; API.dir = () => DIR;
@@ -503,6 +504,9 @@ const QUICK_MODEL = "claude-haiku-5-5"; // the owner's pick (2026-12-12): small 
 const KIT = "<" + "!-- telic kit block -->"; // built in two parts: the HTML parser must never see a comment opener inside this script
 const BAD = /<\s*\/?\s*(script|iframe|object|embed|link|meta|base|form|input|textarea|svg|math|style)\b|\bon[a-z]+\s*=|\b(href|src|srcset|action|formaction|poster|data|srcdoc)\s*=|javascript:|@import|url\s*\(|expression\s*\(|<!-{2}/i;
 let FAST = null; // {s: sample, a: artifact} once both resolve
+// shortcut: the quick path runs only on the artifact's entry page (/_f/<version>/ or its index.html). publish(html) replaces index.html,
+// so from a sub-page it would put that page in its place. Upgrade with the files form of publish when a sub-page needs quick changes.
+const ENTRY = /^\/_f\/[^/]+\/(index\.html)?$/.test(window.__pathFake || (window.__srcFake ? "/_f/t/" : location.pathname));
 const pageSource = () => (window.__srcFake ? window.__srcFake() : fetch("index.html", { cache: "no-store" }).then((r) => (r.ok ? r.text() : Promise.reject(new Error("source " + r.status)))));
 const inScript = (p, i) => { const l = p.slice(0, i).toLowerCase(); return l.lastIndexOf("<" + "script") > l.lastIndexOf("<\/script"); };
 function applyEdits(ans, page) { // throws {code:"big"} unless the answer is a few safe text or style edits, each found once
@@ -582,4 +586,4 @@ paintLook(); if (load("open", false)) setOpen(true, true); else { $("aflFab").se
 detect().then(() => { if (queue.length) arm(); notesDirty(); });
 })();
 </script>
-<!-- telic:embed v5 -->
+<!-- telic:embed v6 -->

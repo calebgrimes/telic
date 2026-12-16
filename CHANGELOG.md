@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.3 (2026-12-16)
+The owner's report: on a live artifact, a click on Point closed the bar.
+- **The cause.** The page had a rule for every svg (`svg{min-width:900px}`, for wide drawings). The rule reached the kit's icons. Each icon became 900 px wide, and the Collapse icon covered the whole bar, so each click on the bar was a click on Collapse.
+- **The fix.** The kit's svg rule now sets `min-width`, `min-height`, `max-width` and `max-height` again and takes no clicks. The button is the only click target. The embed marker is now v6: run `scripts/embed_feedback.py` on a page again to get the fix.
+- **The quick path stays on the entry page.** `artifact.publish(html)` replaces `index.html`. On a sub-page of a multi-file artifact, the quick path read `index.html` and could publish over it. Now a sub-page has no quick path: the Point click opens Claude's comment box.
+- `scripts/embed_clicks.mjs` has 2 new checks (40 in all), each with a break. Both failed on 0.27.2. The older checks did not see the fault, because their sample page had no svg rule.
+
 ## 0.27.2 (2026-12-15)
 The owner's ask: an automated doorbell on Windows.
 - **Windows wake.** Windows has no pty, so the doorbell cannot type into a running worker. Now, on Windows, a worker whose turn has ended gets the line as a new turn with `claude --bg --resume <session> "<line>"` (the same session, the same id). A busy worker is left alone: one thread looks every 15 s and sends the line when its turn ends (it gives up after 15 minutes; the next ring tries again). The log says "queued" for that case.
