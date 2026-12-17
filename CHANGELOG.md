@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.27.5 (2026-12-17)
+The owner's ask: the worker's replies must show in the app, not only in the MCP tools.
+- **A reply window in the embed block.** On the desktop route, the block reads `.kit/threads/<note id>.json` of each note about every 6 s. If a note has an agent message that the person has not marked as read, a small window shows the note, the last 3 messages ("Claude" or "You"), a field "Reply to Claude", a Reply button and a Got it button. Reply adds a `person` message to the file (the file is read again right before the write, at most 200 messages are kept, the folder is made first). A write error shows "✖ Not saved" on the button. Got it keeps the read message ids in the block's own store. A missing or damaged file means no messages. Thread text is set as text only. The window does not redraw while the person types.
+- **Opt out.** A page with its own reader sets `window.__afl_threads = false`: the block then does not poll and shows no window. `window.__afl.threads()` gives the messages of each note.
+- **Requests list.** A row with a reply shows "◆ 1 reply".
+- **The worker prompt** has a new step: answer each note in its thread, with the `reply` tool or by writing the thread file; a `person` message is the person's reply.
+- **The embed marker is now v7.** A page with v6 reads as old: run `scripts/embed_feedback.py` on it again.
+- `scripts/embed_clicks.mjs`: 5 new checks (45 in all) and 5 new breaks.
+
 ## 0.27.4 (2026-12-16)
 The owner's ask: note 42 on the TV. Reply threads on the Fire TV surface.
 - **`reply` works on the TV.** It runs `tv_notes.py reply <note id> <text>`. It refuses a note id that is not a number, and a text of 0 or more than 1,000 characters, before it runs anything. If the TV does not know the note, the script says no and the worker sees the error.
