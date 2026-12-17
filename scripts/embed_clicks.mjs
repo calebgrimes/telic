@@ -102,6 +102,11 @@ const N = {
   quickBad: "quick path: an edit that adds a script or a link publishes nothing and offers Send to Claude",
   quickConflict: "quick path: a publish conflict says the page changed and does not open the comment box",
   hostSvg: "a host page rule for every svg (min-width 900px) does not stretch the kit's icons: each bar button is on top at its own place, and a real click on Point starts pointing with the bar open",
+  thrShow: "desktop route: a thread file with an agent message shows the reply window with that text and the note",
+  thrReply: "Reply writes a person message to the thread file and keeps the agent message",
+  thrGot: "Got it hides the reply window",
+  thrOff: "with window.__afl_threads === false no reply window shows and no thread is read",
+  thrXss: "thread text with an img tag shows as text and makes no element",
   subPage: "quick path: on a page that is not the artifact's index.html there is no Haiku call and no publish; the Point click opens Claude's comment box",
 };
 const SNAP = `(() => { const P = ["display","position","fontFamily","fontSize","fontWeight","lineHeight","color","backgroundColor","marginTop","marginLeft","paddingTop","paddingLeft","borderTopWidth","boxSizing","width","height","cursor","outlineStyle"], o = {}; for (const s of ["body","#title","#lead","#second","#tbl","#tbl td","#hostBtn","#lnk"]) { const e = document.querySelector(s), c = getComputedStyle(e), r = e.getBoundingClientRect(); o[s] = P.map((k) => c[k]).concat([r.x, r.y, r.width, r.height]).join("|"); } o.doc = [document.documentElement.scrollWidth, document.documentElement.scrollHeight].join("x"); return "SNAP " + JSON.stringify(o); })()`;
@@ -235,6 +240,25 @@ const RUNS = [
   (brk) => desk(write(withEmbed(PAGE(QUICK + `<script>window.__pathFake = "/_f/v1/proof/map.html";</script>`), brk)), ["click=#aflFab", "click=#aflPoint", "click=#second", "wait=400",
     check(N.subPage, `__afl.route() === "composer" && window.__comp && __comp.tag === "second" && document.getElementById("aflBox").hidden && __q.calls.length === 0 && __q.pub.length === 0`),
   ]),
+  // 15: the reply window (desktop route): thread files, Reply, Got it, the opt-out, and untrusted text
+  (brk) => {
+    const D = "/Users/example/telic/quarterly-report", T = (u) => `${D}/.kit/threads/${u}.json`, rep = `document.getElementById("aflRep")`;
+    const note = ["eval=(__afl.sendWait = 90000, \"ok\")", "click=#aflFab", "click=#aflPoint", "click=#lead", "type=#aflText::Shorten this sentence", "click=#aflGo", "wait=300"];
+    const put = `eval=((u => { __mem["${D}/.kit/threads/" + u + ".json"] = JSON.stringify({ note: u, messages: [{ id: "a1", from: "agent", text: "I made it shorter.", at: "2026-12-17T10:00:00Z" }, { id: "a2", from: "agent", text: "<img src=x onerror=window.__xss=1>", at: "2026-12-17T10:01:00Z" }] }); })(__afl.queue()[0].uid), "ok")`;
+    return [
+      ...desk(write(withEmbed(PAGE(FULL, `<script>window.__afl_pre = 1;</script>`).replace("<head>", "<head><script>" + fake + "</script>"), brk)), [...note, put, "wait=6800",
+        check(N.thrShow, `(() => { const r = ${rep}; return !r.hidden && r.getClientRects().length > 0 && r.textContent.includes("I made it shorter.") && r.textContent.includes("Shorten this sentence") && r.textContent.includes("Claude") && Object.keys(__afl.threads()).length === 1; })()`),
+        check(N.thrXss, `(() => { const r = ${rep}; return r.textContent.includes("<img src=x") && !r.querySelector("img") && !document.querySelector("#aflKit img") && !window.__xss; })()`),
+        "type=#aflRepIn::Thanks, one more thing", "click=#aflRepGo", "wait=500",
+        check(N.thrReply, `(() => { const u = __afl.queue()[0].uid, j = JSON.parse(__mem["${D}/.kit/threads/" + u + ".json"]), l = j.messages[j.messages.length - 1]; return j.note === u && j.messages.length === 3 && j.messages[0].id === "a1" && j.messages[0].from === "agent" && l.from === "person" && /^p[0-9a-f]{8}$/.test(l.id) && l.text === "Thanks, one more thing" && !isNaN(Date.parse(l.at)) && !("${D}/.kit/threads/" + u + ".json.page.tmp" in __mem); })()`),
+        "click=#aflRepOk", "wait=300",
+        check(N.thrGot, `${rep}.hidden && !${rep}.getClientRects().length`),
+      ]),
+      ...desk(write(withEmbed(PAGE(FULL, `<script>window.__afl_threads = false;</script>`).replace("<head>", "<head><script>" + fake + "</script>"), brk)), [...note, put, "wait=6800",
+        check(N.thrOff, `${rep}.hidden && !${rep}.getClientRects().length && Object.keys(__afl.threads()).length === 0`),
+      ]),
+    ];
+  },
 ];
 
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
@@ -285,6 +309,11 @@ const BREAKS = [
   ['if (e && e.code === "conflict") {', "if (false) {", N.quickConflict, [12]],
   ["#aflKit svg{display:block;flex:none;min-width:0;min-height:0;max-width:none;max-height:none;pointer-events:none}", "#aflKit svg{display:block;flex:none}", N.hostSvg, [13]],
   ["if (ENTRY && s && typeof s.json", "if (s && typeof s.json", N.subPage, [14]],
+  ["if (route !== \"desktop\" || window.__afl_threads === false || tBusy) return;", "if (route !== \"desktop\" || tBusy) return;", N.thrOff, [15]],
+  ["$(\"aflRep\").hidden = !uid; if (!uid) return;", "$(\"aflRep\").hidden = true; if (!uid) return;", N.thrShow, [15]],
+  ["li.append(el(\"b\", null, m.from === \"agent\" ? \"Claude\" : \"You\"), document.createTextNode(m.text));", "li.insertAdjacentHTML(\"beforeend\", m.text);", N.thrXss, [15]],
+  ["...cur, { id, from: \"person\"", "{ id, from: \"person\"", N.thrReply, [15]],
+  ["for (const m of unread(uid)) read.add(uid + \"/\" + m.id); save(\"read\", [...read]);", "", N.thrGot, [15]],
 ];
 const failsOf = (lines) => lines.filter((l) => l.startsWith("✖")).map((l) => l.replace(/^✖ (FAIL )?/, ""));
 const SHOTS = process.env.SHOTS;

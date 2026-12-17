@@ -1,4 +1,4 @@
-<!-- telic:embed v6 -->
+<!-- telic:embed v7 -->
 <style id="aflKitStyle">
 /* telic embed: every rule starts with #aflKit, so the page's own styles are never touched. */
 #aflKit{--ink:#1F2A30;--muted:#55626A;--surf:#fff;--on:#fff;--accent:#0072B2;--bad:#B84F00;--wait:#B25000;--ir:31 42 48;--hair:rgb(var(--ir)/.14);--field:#F6F9FF;--shp:0 6px 20px #1018282e;--ag:#D97757;
@@ -69,6 +69,16 @@
 #aflKit .btn{display:flex;align-items:center;justify-content:center;height:32px;padding:0 14px;border-radius:16px;border:1.5px solid var(--hair);font-weight:700}
 #aflKit .btn.go{background:var(--ink);border-color:var(--ink);color:var(--surf)}
 #aflKit .btn.sent{border-color:var(--wait);color:var(--wait)}
+/* reply window: the worker's answer to a note. No shadow; a shape and a word, not color alone */
+#aflKit .rep{position:fixed;z-index:4;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(max(12px,env(safe-area-inset-bottom,0px)) + 50px);width:min(320px,calc(100vw - 24px));max-height:min(60vh,calc(100vh - 80px));overflow:auto;padding:10px 14px;border-radius:12px;background:var(--surf);border:1.5px solid var(--accent);pointer-events:auto}
+#aflKit .rep h4{margin:0 0 4px;font:700 13px/1.3 system-ui,sans-serif;color:var(--accent)}
+#aflKit .rep .nt{margin:0 0 6px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+#aflKit .rep ul{list-style:none;margin:0;padding:0}
+#aflKit .rep li{display:block;padding:5px 0;border-top:1px solid var(--hair);overflow-wrap:anywhere;white-space:pre-wrap}
+#aflKit .rep li b{margin-right:6px}
+#aflKit .rep input{display:block;width:100%;margin:8px 0 0;padding:7px 10px;border:2px solid var(--accent);border-radius:9px;background:var(--field);color:var(--ink);font:600 14px/1.35 system-ui,sans-serif;pointer-events:auto}
+#aflKit .rep input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#aflKit .rep .row{padding:8px 0 0}
 @media print{#aflKit{display:none!important}}
 @media (prefers-reduced-motion:reduce){#aflKit *{transition:none!important;animation:none!important}}
 </style>
@@ -99,6 +109,11 @@
     <textarea id="aflText" rows="1" maxlength="4000" aria-label="Your comment" placeholder="What should change here?"></textarea>
     <p id="aflBoxErr" class="err" hidden></p>
     <div class="row"><button id="aflCopy" class="btn" type="button" hidden>Copy</button><button id="aflCancel" class="btn" type="button">Cancel</button><button id="aflGo" class="btn go" type="button">Send</button></div>
+  </div>
+  <div id="aflRep" class="rep" role="dialog" aria-label="Reply from Claude" hidden>
+    <h4>◆ Claude replied</h4><p id="aflRepNote" class="nt"></p><ul id="aflRepMsgs"></ul>
+    <input id="aflRepIn" type="text" maxlength="1000" autocomplete="off" aria-label="Reply to Claude" placeholder="Reply to Claude">
+    <div class="row"><button id="aflRepOk" class="btn" type="button">Got it</button><button id="aflRepGo" class="btn go" type="button">Reply</button></div>
   </div>
   <div id="aflHl" hidden></div><div id="aflMq" hidden></div>
 </div>
@@ -296,7 +311,8 @@ function renderList() {
   const all = [...sent, ...queue];
   $("aflList").replaceChildren(...(all.length ? all.map((x) => {
     const li = el("li"), tx = el("span"), [w, c] = stateOf(x), rm = el("button", "link", "✕ Delete"); rm.type = "button"; rm.setAttribute("aria-label", "Delete this request");
-    tx.append(el("span", null, x.text), el("small", c, w + (x.where ? " · " + humanFromWhere(x.where) : "")));
+    const nr = (threads[x.uid] || []).filter((m) => m.from === "agent").length;
+    tx.append(el("span", null, x.text), el("small", c, w + (x.where ? " · " + humanFromWhere(x.where) : "") + (nr ? ` · ◆ ${nr} repl${nr === 1 ? "y" : "ies"}` : "")));
     rm.onclick = () => { queue = queue.filter((q) => q !== x); sent = sent.filter((q) => q !== x); persist(); renderList(); drawPins(); paintChip(); };
     li.append(tx, rm); return li;
   }) : [el("li", null, "No requests yet. Use Point and comment.")]));
@@ -396,7 +412,8 @@ function brief(q) {
     `1. Read intent.md and changes.md in ${DIR} if they exist. Add one row to ${DIR}/changes.md for each note, and put the note's id (the text after "Note") in the # column exactly as given. Mark the row DONE when the change is published.`,
     "2. Find the source file of this page. If you cannot find it, say so in your result line and stop.",
     "3. Make the change. Keep the Telic embed block (between its two marker comments) in the page. Republish the same artifact once, to the same link.",
-    "4. End with one result line that says what changed.",
+    `4. Answer each note in its thread. If you have the Telic MCP tool reply, use it. If not, write ${DIR}/.kit/threads/<note id>.json as {"note": "<note id>", "messages": [{"id": "a" + 8 hex digits, "from": "agent", "text": "...", "at": "<ISO time>"}]}: keep the old messages and add your own at the end. A message with from "person" in a thread is the person's reply to you: answer it there.`,
+    "5. End with one result line that says what changed.",
     "Ask the person in the page only with the Telic ask tool, one short question at a time.",
     "Stay in this one session for every later note."].join("\n");
 }
@@ -582,8 +599,53 @@ $("aflGo").onclick = async () => {
   $("aflBox").hidden = true; clearGroup(); setPointing(false); drawPins();
   say(`◐ Note ${queue.length} waits. Notes go to ${agm()} ${Math.round(API.sendWait / 1000)} s after the last one.`);
 };
+// ---- replies: the worker's answers, read from DIR/.kit/threads/<note id>.json (desktop route only) ----
+// A page can keep its own reader: window.__afl_threads === false turns this off.
+const UID = /^[\w-]+$/, THREAD_KEEP = 200; // the same count as THREAD_KEEP in mcp/adapters/website.py
+let threads = {}, tKey = "", tBusy = false, read = new Set(load("read", []));
+API.threads = () => threads;
+const tfile = (uid) => DIR + "/.kit/threads/" + uid + ".json";
+async function readThread(uid) { // a missing file is no messages; a damaged file throws
+  if (!(await D.fs.exists(tfile(uid)))) return [];
+  const m = JSON.parse(await D.fs.readFile(tfile(uid), "utf8")).messages; if (!Array.isArray(m)) throw new Error("damaged");
+  return m;
+}
+const goodMsg = (m) => m && typeof m.id === "string" && (m.from === "agent" || m.from === "person") && typeof m.text === "string";
+const unread = (uid) => (threads[uid] || []).filter((m) => m.from === "agent" && !read.has(uid + "/" + m.id));
+function drawReplies(force) {
+  const inp = $("aflRepIn"), uid = Object.keys(threads).find((u) => unread(u).length);
+  if (!force && document.activeElement === inp) return; // a redraw would delete what the person types
+  const key = Object.entries(threads).map(([u, m]) => u + ":" + m.map((x) => x.id).join(",")).join(";") + "|" + read.size;
+  if (!force && key === tKey) return; tKey = key;
+  $("aflRep").hidden = !uid; if (!uid) return;
+  const x = [...sent, ...queue].find((q) => q.uid === uid); $("aflRep").dataset.uid = uid; $("aflRepNote").textContent = x ? x.text.slice(0, 120) : "";
+  $("aflRepMsgs").replaceChildren(...threads[uid].slice(-3).map((m) => { const li = el("li"); li.append(el("b", null, m.from === "agent" ? "Claude" : "You"), document.createTextNode(m.text)); return li; }));
+}
+async function pollThreads() {
+  if (route !== "desktop" || window.__afl_threads === false || tBusy) return;
+  tBusy = true;
+  try {
+    const t = {};
+    for (const x of [...sent, ...queue]) if (UID.test(x.uid)) { try { const m = (await readThread(x.uid)).filter(goodMsg); if (m.length) t[x.uid] = m; } catch {} }
+    threads = t; drawReplies(false); if (!$("aflReqPop").hidden) renderList();
+  } finally { tBusy = false; }
+}
+setInterval(pollThreads, 6000);
+$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid; for (const m of unread(uid)) read.add(uid + "/" + m.id); save("read", [...read]); $("aflRepIn").blur(); drawReplies(true); };
+$("aflRepGo").onclick = async () => {
+  const uid = $("aflRep").dataset.uid, text = $("aflRepIn").value.trim().slice(0, 1000), b = $("aflRepGo"); if (!text || !UID.test(uid)) return;
+  try {
+    const cur = await readThread(uid), f = tfile(uid), id = "p" + Array.from(crypto.getRandomValues(new Uint8Array(4)), (n) => n.toString(16).padStart(2, "0")).join(""); // read again right before the write
+    await D.fs.mkdir(DIR + "/.kit/threads", { recursive: true });
+    await D.fs.writeFile(f + ".page.tmp", JSON.stringify({ note: uid, messages: [...cur, { id, from: "person", text, at: new Date().toISOString() }].slice(-THREAD_KEEP) }, null, 1), "utf8");
+    await D.fs.rename(f + ".page.tmp", f);
+    $("aflRepIn").value = ""; $("aflRepIn").blur(); await pollThreads(); drawReplies(true);
+  } catch { b.textContent = "✖ Not saved"; setTimeout(() => { b.textContent = "Reply"; }, 3000); }
+};
+$("aflRepIn").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); $("aflRepGo").click(); } });
+
 paintLook(); if (load("open", false)) setOpen(true, true); else { $("aflFab").setAttribute("aria-expanded", "false"); paintChip(); }
-detect().then(() => { if (queue.length) arm(); notesDirty(); });
+detect().then(() => { if (queue.length) arm(); notesDirty(); pollThreads(); });
 })();
 </script>
-<!-- telic:embed v6 -->
+<!-- telic:embed v7 -->
