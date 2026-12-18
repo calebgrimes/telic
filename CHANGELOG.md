@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.28.0 (2026-12-18)
+The owner's ask: a key that turns Point mode on, with a default, a setting at install, and a way to change it.
+- **The Point key.** Alt+P (Option+P on a Mac) turns Point mode on and off in the app page, in Site Review, and in the embed block. In Site Review it also works with the focus inside the page copy. On the embed block it opens the collapsed bar first. The key does nothing while the focus is in a field. The page reads the key from `KeyP`-style codes, so Option+P on a Mac (which types π) still counts.
+- **A plugin setting.** `userConfig.point_key` in `plugin.json` (default `Alt+P`). Change it with `/plugin configure telic@telic` or in `/config`. The new-app and Site Review skills pass it to `scaffold.py` and `site_review.py make` as `--point-key`. The artifact hook reads it from `CLAUDE_PLUGIN_OPTION_POINT_KEY` and adds `--point-key` to the `embed_feedback.py` command it gives Claude.
+- **One rule for a valid key.** Ctrl, Alt (Option) or Meta (Cmd) with a letter or digit, or F1-F12. A plain letter, Shift with a letter, a doubled modifier, or another key is refused with a message. An empty setting gives Alt+P. `point_key()` in `scripts/embed_feedback.py` and `PK.norm` in each page use the same rule.
+- **Change it on one page.** Settings > Point key: click, then press the new key (Esc cancels). Default (Reset on the embed block) goes back to the page's own key. The Point button's tooltip names the key.
+- **Where the key is stored.** The app page: `<meta name="telic-point-key">`. Site Review: `SITE.pointKey`. The embed block: `data-point-key` on `#aflKit`. The embed marker is now v8: run `scripts/embed_feedback.py` on a page again to get the key.
+- **Checks.** `scripts/embed_feedback.py --selftest`: 4 new rows (18 in all) and 3 new breaks. `templates/qa/clicks.mjs` and `scripts/site_clicks.mjs`: 5 and 6 new checks, each with a break. `scripts/embed_clicks.mjs`: 7 new checks and 5 new breaks. `templates/qa/desk.mjs` now sends `KeyP`-style codes for letter and digit keys, as a real keyboard does.
+
 ## 0.27.5 (2026-12-17)
 The owner's ask: the worker's replies must show in the app, not only in the MCP tools.
 - **A reply window in the embed block.** On the desktop route, the block reads `.kit/threads/<note id>.json` of each note about every 6 s. If a note has an agent message that the person has not marked as read, a small window shows the note, the last 3 messages ("Claude" or "You"), a field "Reply to Claude", a Reply button and a Got it button. Reply adds a `person` message to the file (the file is read again right before the write, at most 200 messages are kept, the folder is made first). A write error shows "✖ Not saved" on the button. Got it keeps the read message ids in the block's own store. A missing or damaged file means no messages. Thread text is set as text only. The window does not redraw while the person types.

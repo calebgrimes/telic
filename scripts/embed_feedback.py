@@ -2,28 +2,62 @@
 """Put the minimized feedback loop into a page, so every artifact has it.
 
   python3 embed_feedback.py PAGE.html          insert the block (or replace an old one); a page with the opt-out meta is left alone
+  python3 embed_feedback.py --point-key Alt+P PAGE.html   the same, with the key that turns Point mode on (default: Alt+P)
   python3 embed_feedback.py --check PAGE.html  exit 0 if the page has the current block or opted out, 1 if not
   python3 embed_feedback.py --selftest [--break]
 
 The block is templates/embed/feedback-embed.html: one <style>, markup, one <script>, all under #aflKit, between two
 `<!-- telic:embed vN -->` comments. Opt out with: <meta name="telic" content="off">
 """
-import re, sys, tempfile
+import os, re, sys, tempfile
 from pathlib import Path
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "embed" / "feedback-embed.html"
 # Pages made before the rename carry the old name, ai-feedback-loops. Both names count, so no page gets a second block.
 MARK = re.compile(r"<!-- (?:telic|ai-feedback-loops):embed v([\w.]+) -->")
 FULL = re.compile(r"id=[\"']pointBtn[\"']")  # the app template and Site Review already carry the whole feedback loop
+POINT_KEY_DEFAULT = "Alt+P"
+POINT_KEY_ATTR = 'data-point-key="Alt+P"'  # the template's spot for the key
+_MODS = ("Ctrl", "Alt", "Shift", "Meta")
+_ALIAS = {"ctrl": "Ctrl", "control": "Ctrl", "alt": "Alt", "option": "Alt", "opt": "Alt", "shift": "Shift", "meta": "Meta", "cmd": "Meta", "command": "Meta"}
 OFF = re.compile(r"<meta\b(?=[^>]*\bname=[\"'](?:telic|ai-feedback-loops)[\"'])(?=[^>]*\bcontent=[\"']off[\"'])[^>]*>", re.I)
 
 
-def block():
+def point_key(raw):
+    """The Point key in its one written form ("Alt+P"), or None if it is not a valid key.
+    Empty, or a plugin setting that was not filled in ("${user_config...}"), gives the default.
+    Valid: a letter or digit with Ctrl, Alt or Meta (Cmd), or F1-F12, with or without modifiers. A plain letter would eat typing.
+    The pages use the same rules (PK.norm in their script)."""
+    s = str(raw or "").strip()
+    if not s or s.startswith("${"):
+        return POINT_KEY_DEFAULT
+    *mods, key = [x.strip() for x in s.split("+")]
+    key, got = key.upper(), set()
+    for m in mods:
+        n = _ALIAS.get(m.lower())
+        if not n or n in got:
+            return None
+        got.add(n)
+    fkey = re.fullmatch(r"F([1-9]|1[0-2])", key)
+    if not fkey and not (re.fullmatch(r"[A-Z0-9]", key) and got & {"Ctrl", "Alt", "Meta"}):
+        return None
+    return "+".join([m for m in _MODS if m in got] + [key])
+
+
+def point_key_or_exit(raw):
+    """point_key() for a script's --point-key, else the plugin setting (hooks get it as CLAUDE_PLUGIN_OPTION_POINT_KEY)."""
+    k = point_key(raw if raw else os.environ.get("CLAUDE_PLUGIN_OPTION_POINT_KEY"))
+    if not k:
+        raise SystemExit(f"✖ The Point key {raw!r} is not valid. Use Ctrl, Alt or Cmd with a letter or digit (for example Alt+P), or F1-F12.")
+    return k
+
+
+def block(key=POINT_KEY_DEFAULT):
     b = TEMPLATE.read_text(encoding="utf-8").strip() + "\n"
     ms = MARK.findall(b)
-    if len(ms) != 2 or ms[0] != ms[1]:
-        raise SystemExit(f"✖ {TEMPLATE} must start and end with the same embed marker")
-    return b
+    if len(ms) != 2 or ms[0] != ms[1] or b.count(POINT_KEY_ATTR) != 1:
+        raise SystemExit(f"✖ {TEMPLATE} must start and end with the same embed marker and hold {POINT_KEY_ATTR} once")
+    return b.replace(POINT_KEY_ATTR, f'data-point-key="{point_key(key) or POINT_KEY_DEFAULT}"')
 
 
 def current_version():
@@ -46,8 +80,8 @@ def state(html):
     return "current" if ms[0].group(1) == current_version() and ms[0].group(1) == ms[1].group(1) else "old"
 
 
-def embed(html):
-    """Return (new html, what happened). Raises ValueError for a page with one stray marker."""
+def embed(html, key=POINT_KEY_DEFAULT):
+    """Return (new html, what happened). key: the Point key for the block. Raises ValueError for a page with one stray marker."""
     s = state(html)
     if s == "off":
         return html, "opted out (meta telic = off): not changed"
@@ -55,7 +89,7 @@ def embed(html):
         return html, "the page has the full feedback loop already: not changed"
     if s == "broken":
         raise ValueError("the page has one embed marker, not two: remove it by hand, then run again")
-    b = block()
+    b = block(key)
     if s in ("current", "old"):
         ms = list(MARK.finditer(html))
         new = html[: ms[0].start()] + b.rstrip("\n") + html[ms[1].end():]
@@ -70,7 +104,14 @@ def main(argv):
     if "--selftest" in argv:
         return selftest("--break" in argv)
     check = "--check" in argv
-    files = [a for a in argv if not a.startswith("--")]
+    raw, files, it = "", [], iter(argv)
+    for a in it:
+        if a == "--point-key":
+            raw = next(it, "")
+        elif a.startswith("--point-key="):
+            raw = a.split("=", 1)[1]
+        elif not a.startswith("--"):
+            files.append(a)
     if len(files) != 1:
         print(__doc__, file=sys.stderr)
         return 2
@@ -85,13 +126,18 @@ def main(argv):
         print(f"{'✔' if s in ('current', 'off', 'full') else '✖'} {p}: {s}")
         return 0 if s in ("current", "off", "full") else 1
     try:
-        new, what = embed(html)
+        key = point_key_or_exit(raw)
+    except SystemExit as e:
+        print(e, file=sys.stderr)
+        return 2
+    try:
+        new, what = embed(html, key)
     except ValueError as e:
         print(f"✖ {p}: {e}", file=sys.stderr)
         return 1
     if new != html:
         p.write_text(new, encoding="utf-8")
-    print(f"✔ {p}: {what}")
+    print(f"✔ {p}: {what} (Point key {key})")
     return 0
 
 
@@ -133,11 +179,19 @@ def rows():
         c1 = main(["--check", str(f)]); main([str(f)]); c2 = main(["--check", str(f)])
     row("--check: exit 1 before the insert, exit 0 after", c1 == 1 and c2 == 0)
     row("the block holds no </body> text and one </script>, so it cannot cut the page", "</body>" not in block().lower() and block().lower().count("</script>") == 1)
+    row("point key: the forms people type become one form", [point_key(x) for x in ("alt+p", " Option + p ", "cmd+shift+k", "Shift+Ctrl+9", "f5", "", "${user_config.point_key}")] == ["Alt+P", "Alt+P", "Shift+Meta+K", "Ctrl+Shift+9", "F5", "Alt+P", "Alt+P"])
+    row("point key: a plain letter, Shift with a letter, an odd key, or a doubled modifier is refused", [point_key(x) for x in ("p", "Shift+P", "Alt+Space", "Alt+Alt+P", "Hyper+P", "Alt+", "F13", 'Alt+P"><script>')] == [None] * 8)
+    n8, _ = embed(page, "Ctrl+Alt+K")
+    row("point key: the block carries the chosen key, and a second run with another key changes it", 'data-point-key="Ctrl+Alt+K"' in n8 and 'data-point-key="Alt+P"' in embed(n8)[0] and state(n8) == "current")
+    with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        f = Path(d) / "p.html"; f.write_text(page)
+        c3 = main(["--point-key", "p", str(f)]); before = f.read_text(); c4 = main(["--point-key=Alt+F2", str(f)]); after = f.read_text()
+    row("point key: --point-key with a bad key exits 2 and changes nothing; a good one is written", c3 == 2 and before == page and c4 == 0 and 'data-point-key="Alt+F2"' in after)
     return out
 
 
 def selftest(brk):
-    global embed, state, OFF, FULL, MARK
+    global embed, state, OFF, FULL, MARK, point_key
     if not brk:
         res = rows()
         for n, ok in res: print(("✔ PASS " if ok else "✖ FAIL ") + n)
@@ -162,7 +216,10 @@ def selftest(brk):
               ("state is always current", {"state": lambda h: "current"}, "--check: exit 1 before the insert, exit 0 after"),
               ("only the new marker counts", {"MARK": re.compile(r"<!-- telic:embed v([\w.]+) -->")}, "a block under the old name (ai-feedback-loops) counts as current: no second block"),
               ("only the new opt-out counts", {"OFF": re.compile(r"<meta\b(?=[^>]*\bname=[\"']telic[\"'])(?=[^>]*\bcontent=[\"']off[\"'])[^>]*>", re.I)}, "the old opt-out meta (ai-feedback-loops) still opts out"),
-              ("the full loop is not seen", {"FULL": re.compile(r"(?!x)x")}, "a page with the full app loop (pointBtn) gets no second loop, and --check accepts it")]
+              ("the full loop is not seen", {"FULL": re.compile(r"(?!x)x")}, "a page with the full app loop (pointBtn) gets no second loop, and --check accepts it"),
+              ("the key is not normalized", {"point_key": lambda r: str(r or "Alt+P")}, "point key: the forms people type become one form"),
+              ("any key is accepted", {"point_key": lambda r: "Alt+P"}, "point key: a plain letter, Shift with a letter, an odd key, or a doubled modifier is refused"),
+              ("the block ignores the key", {"embed": lambda h, k="Alt+P": real_embed(h)}, "point key: the block carries the chosen key, and a second run with another key changes it")]
     bad = 0
     for what, patch, name in breaks:
         g = globals(); old = {k: g[k] for k in patch}; g.update(patch)
