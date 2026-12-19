@@ -76,11 +76,11 @@ namespace Telic
         public static bool IsElevated(uint pid)
         {
             IntPtr h = OpenProcess(0x1000, false, pid);
-            if (h == IntPtr.Zero) return false;
+            if (h == IntPtr.Zero) return Marshal.GetLastWin32Error() == 5;   // access denied: the process is more privileged than we are
             try
             {
                 IntPtr tok;
-                if (!OpenProcessToken(h, 0x8, out tok)) return false;   // TOKEN_QUERY
+                if (!OpenProcessToken(h, 0x8, out tok)) return Marshal.GetLastWin32Error() == 5;   // TOKEN_QUERY
                 try
                 {
                     int e, ret;

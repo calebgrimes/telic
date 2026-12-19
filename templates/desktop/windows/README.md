@@ -56,6 +56,9 @@ Other switches of `TelicDesktop.exe`:
 - Test variables: `TELIC_DESKTOP_DIR`, `TELIC_NO_WAKE=1` (no worker ring, no dialog), `TELIC_KIT`.
 
 ## Known gaps
+- Not seen and not clicked: the overlay, the comment box, the chip and the cards compile and start, but nobody has looked at them on a screen. No run shows yet that the hit test skips the app's own layered window (if it fails, every click says "nothing to pick here"). A frame drag does up to 100 hit tests on the UI thread and is untested.
+- The administrator card is unverified. It needs a UAC prompt to test. The app treats "access denied" on the target process as "runs as administrator".
+- The wake (`python <kit>/mcp/server.py --wake`) is not proven on Windows. The selftest rows for it fail here because the fake `claude` is a file with no extension, and `shutil.which` does not find it on Windows.
 - `state.url` is empty. The app does not read the address of a browser window yet. Routes by `port` use the window title only.
 - The overlay, the comment box and the cards compile and run, but a person must check them on screen. The tests do not click.
 - The picture is taken at the moment of the click. An outline of a part picked earlier can show in it.

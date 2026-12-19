@@ -54,6 +54,8 @@ namespace Telic
         List<string> seen;
         bool firstRead = true;
         int tickCount;
+        readonly HashSet<string> adminShown = new HashSet<string>();   // the administrator card shows once for each app
+        string keyProblem;
         readonly Dictionary<string, CardForm> cards = new Dictionary<string, CardForm>();
 
         public Controller(Store s) { store = s; }
@@ -71,6 +73,7 @@ namespace Telic
             string keyNote = "";
             if (key == null)
             {
+                keyProblem = "\u2716 point_key '" + Limits.Trim(settings.PointKey ?? "", 30) + "' is not valid. Alt+P is used.";
                 keyNote = " (the point_key '" + settings.PointKey + "' is not valid: the default Alt+P is used)";
                 key = PointKey.Default();
             }
@@ -87,6 +90,7 @@ namespace Telic
             Log.Write("hotkey registered " + key.Text + keyNote);
             Log.Write("store " + store.Root);
             chip = new ChipForm(); chip.Clicked += ShowList;
+            if (keyProblem != null) Say(keyProblem, true, 20);
             tray = new NotifyIcon();
             tray.Icon = SystemIcons.Application; tray.Text = "Telic Desktop (" + key.Text + ")"; tray.Visible = true;
             var menu = new ContextMenuStrip();
@@ -171,7 +175,7 @@ namespace Telic
             string admin;
             var f = FactsAt(px.X, px.Y, out admin);
             if (f == null) { Say("\u25D0 nothing to pick here", false, 3); Redraw(); return; }
-            if (admin != null) ShowCard("notice", admin, "Telic cannot read this window: " + admin + " runs as administrator and Telic does not. The part is the whole window. To read its parts, start Telic as administrator too.", null, null);
+            if (admin != null && adminShown.Add(admin)) ShowCard("notice", admin, "Telic cannot read this window: " + admin + " runs as administrator and Telic does not. The part is the whole window. To read its parts, start Telic as administrator too.", null, null);
             AddPicked(new List<Facts> { f }, shift);
         }
 
@@ -362,6 +366,7 @@ namespace Telic
                 try
                 {
                     var psi = new ProcessStartInfo("python", "\"" + script + "\" --wake " + surface + " --count " + count);
+                    psi.EnvironmentVariables["PYTHONUTF8"] = "1";   // piped output must not use the legacy code page
                     psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardError = true; psi.RedirectStandardOutput = true;
                     using (var p = Process.Start(psi))
                     {

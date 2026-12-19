@@ -28,7 +28,12 @@ namespace Telic
             bool created;
             using (var mutex = new Mutex(true, "Local\\TelicDesktopOverlay", out created))
             {
-                if (!created) { Console.Error.WriteLine("\u2716 Telic Desktop already runs."); return 4; }
+                if (!created)
+                {
+                    Console.Error.WriteLine("\u2716 Telic Desktop already runs.");
+                    if (Environment.GetEnvironmentVariable("TELIC_NO_WAKE") != "1") MessageBox.Show("\u2716 Telic Desktop already runs. Look for its icon in the tray.", "Telic Desktop");
+                    return 4;
+                }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 var c = new Controller(new Store(Store.DefaultRoot()));
