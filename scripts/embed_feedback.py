@@ -191,7 +191,7 @@ def rows():
 
 
 def selftest(brk):
-    global embed, state, OFF, FULL, MARK, point_key
+    global embed, state, OFF, FULL, MARK, point_key, point_key_or_exit
     if not brk:
         res = rows()
         for n, ok in res: print(("✔ PASS " if ok else "✖ FAIL ") + n)
@@ -219,7 +219,8 @@ def selftest(brk):
               ("the full loop is not seen", {"FULL": re.compile(r"(?!x)x")}, "a page with the full app loop (pointBtn) gets no second loop, and --check accepts it"),
               ("the key is not normalized", {"point_key": lambda r: str(r or "Alt+P")}, "point key: the forms people type become one form"),
               ("any key is accepted", {"point_key": lambda r: "Alt+P"}, "point key: a plain letter, Shift with a letter, an odd key, or a doubled modifier is refused"),
-              ("the block ignores the key", {"embed": lambda h, k="Alt+P": real_embed(h)}, "point key: the block carries the chosen key, and a second run with another key changes it")]
+              ("the block ignores the key", {"embed": lambda h, k="Alt+P": real_embed(h)}, "point key: the block carries the chosen key, and a second run with another key changes it"),
+              ("--point-key is ignored", {"point_key_or_exit": lambda raw: "Alt+P"}, "point key: --point-key with a bad key exits 2 and changes nothing; a good one is written")]
     bad = 0
     for what, patch, name in breaks:
         g = globals(); old = {k: g[k] for k in patch}; g.update(patch)

@@ -93,28 +93,35 @@ const RQ = {
 };
 const boxOk = (apart) => `(() => { const p = document.getElementById("pop"), r = p.getBoundingClientRect(), g = document.getElementById("gearPop").getBoundingClientRect(); if (p.hidden || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return false; const pts = [[.5, .5], [.04, .04], [.96, .04], [.04, .96], [.96, .96]].every(([a, b]) => { const t = document.elementFromPoint(r.left + r.width * a, r.top + r.height * b); return !!t && p.contains(t); }); return pts && (${apart ? "r.right <= g.left || r.left >= g.right || r.bottom <= g.top || r.top >= g.bottom" : "true"}); })()`;
 // Each break damages one feature in a copy of the page; its check (the name on the right) must then fail.
-// 0.28: the Point key (default Alt+P) turns Point mode on and off; Settings > Point key changes it. Shared by the checks and their breaks.
+// 0.28: the Point key turns Point mode on and off; Settings > Point key changes it. Shared by the checks and their breaks.
+// The steps set the page's build key to Ctrl+Alt+J and its own key to Alt+P first, so they pass whatever key a new app was made with.
 const KY = {
+  base: "the page's build key (Ctrl+Alt+J here) turns Point mode on",
   on: "the Point key (Alt+P) turns Point mode on, and pressed again turns it off",
   other: "another key (Alt+O) does not turn Point mode on",
   set: "Settings > Point key takes the next key pressed (Ctrl+Alt+K) and shows it",
   use: "the new Point key (Ctrl+Alt+K) works and the old one (Alt+P) no longer does",
-  reset: "Default (or Reset) in Settings brings back Alt+P",
+  reset: "Default (or Reset) in Settings goes back to the page's build key",
   frame: "the Point key works with the focus inside the page copy",
+  opens: "the Point key opens the collapsed kit and turns Point mode on",
 };
-// The steps, for a page whose Point button is #point and whose Settings open with #gear. pre: steps that bring the page to its start.
-const keySteps = (check, point, gear, pk, reset) => {
+// setBase: JS that sets the page's build key to Ctrl+Alt+J.
+const keySteps = (check, point, gear, pk, reset, setBase) => {
   const on = `document.getElementById("${point}").getAttribute("aria-pressed") === "true"`;
-  return ["key=Alt+p", "wait=150", `eval=(window.__k1 = ${on}, "ok")`, "key=Alt+p", "wait=150", check(KY.on, `window.__k1 && !(${on})`),
+  return [`eval=(${setBase}, "ok")`, "key=Control+Alt+j", "wait=150", check(KY.base, on), "key=Escape", "wait=150",
+    `click=#${gear}`, `click=#${pk}`, "key=Alt+p", `click=#${gear}`, "wait=150",
+    "key=Alt+p", "wait=150", `eval=(window.__k1 = ${on}, "ok")`, "key=Alt+p", "wait=150", check(KY.on, `window.__k1 && !(${on})`),
     "key=Alt+o", "wait=150", check(KY.other, `!(${on})`),
     `click=#${gear}`, `click=#${pk}`, "key=Control+Alt+k", "wait=150", check(KY.set, `/^✔ Ctrl\\+(Option|Alt)\\+K$/.test(document.getElementById("${pk}").textContent)`),
     `click=#${gear}`, "wait=150", "key=Control+Alt+k", "wait=150", `eval=(window.__k2 = ${on}, "ok")`, "key=Escape", "wait=150", "key=Alt+p", "wait=150", check(KY.use, `window.__k2 && !(${on})`),
-    "key=Escape", `click=#${gear}`, `click=#${reset}`, `click=#${gear}`, "wait=150", "key=Alt+p", "wait=150", check(KY.reset, on), "key=Escape", "wait=150"];
+    "key=Escape", `click=#${gear}`, `click=#${reset}`, `click=#${gear}`, "wait=150", "key=Control+Alt+j", "wait=150", check(KY.reset, on), "key=Escape", "wait=150"];
 };
 const BREAKS = [
   // 0.28 breaks: the Point key
   ["ev.preventDefault(); setPointing(!pointing);\n}", "ev.preventDefault();\n}", KY.on],
   ["|| PK.of(ev) !== pointKey() ||", "|| !PK.of(ev) ||", KY.other],
+  ['$("pkBtn").onclick = () => { pkRec = !pkRec; pkPaint(); };', '$("pkBtn").onclick = () => {};', KY.set],
+  ["|| PK.norm(SITE.pointKey) ||", "||", KY.base],
   ['save("pointKey", k); return pkPaint', 'return pkPaint', KY.use],
   ['pkRec = false; save("pointKey", ""); pkPaint(', 'pkRec = false; pkPaint(', KY.reset],
   ['  d.addEventListener("keydown", pkKey, true);', '', KY.frame],
@@ -539,8 +546,8 @@ const steps = [
   check(TN.noSend, `document.getElementById("tErr").textContent === "✖ Not sent: disk full" && __review.tools().every((x) => !x.saved)`),
   `eval=(__deskFake.fs.writeFile = __ww, "ok")`, "key=Escape", `eval=(document.getElementById("tClear").click(), "ok")`,
   ...lookSteps(check, { v2: true, def: "light", autoSys: true, gear: "gearBtn", pop: "gearPop", ta: "popText", boxId: "pop", open: ["clicktext=Point and comment", "click=frame:#title"], appJs: `(() => { const e = document.querySelector("iframe").contentDocument.getElementById("title"), s = getComputedStyle(e); return s.color + s.backgroundColor + s.fontSize + getComputedStyle(e.ownerDocument.body).backgroundColor; })()` }),
-  "key=Escape", "wait=300", ...keySteps(check, "pointBtn", "gearBtn", "pkBtn", "pkReset"),
-  "click=frame:#title", "wait=150", "key=Alt+p", "wait=150", check(KY.frame, `document.getElementById("pointBtn").getAttribute("aria-pressed") === "true"`), "key=Escape", "wait=150",
+  "key=Escape", "wait=300", ...keySteps(check, "pointBtn", "gearBtn", "pkBtn", "pkReset", `SITE.pointKey = "Ctrl+Alt+J"`),
+  "click=frame:#title", "wait=150", "key=Control+Alt+j", "wait=150", check(KY.frame, `document.getElementById("pointBtn").getAttribute("aria-pressed") === "true"`), "key=Escape", "wait=150",
 ];
 
 // 0.16.0: the owner's notes on Settings and the comment box (a fresh page, no full access needed).

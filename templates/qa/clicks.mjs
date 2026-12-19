@@ -67,22 +67,28 @@ const circleJs = `(async () => { const bad = []; const set = (id, v, ev) => { co
 const LEDGER = "# Change ledger\n\n## Rows\n| # | Request | Status | Where |\n|---|---|---|---|\n| 1 | First | DONE abc | x |\n| 2 | Second | FAILED | x |\n| 3 | Third | WORKING | x |\n| 4 | Fourth | DONE def | x |\n| 5 | Fifth | DROPPED | x |\n";
 const rows = `document.querySelectorAll("#reqList li").length`, RES = `document.getElementById("reqRes").textContent`;
 const waitNote = (t) => ["clicktext=Point and comment", "click=#starter h2", `type=#pop-text::${t}`, "click=#pop-go", "key=Escape", "wait=300"];
-// 0.28: the Point key (default Alt+P) turns Point mode on and off; Settings > Point key changes it. Shared by the checks and their breaks.
+// 0.28: the Point key turns Point mode on and off; Settings > Point key changes it. Shared by the checks and their breaks.
+// The steps set the page's build key to Ctrl+Alt+J and its own key to Alt+P first, so they pass whatever key a new app was made with.
 const KY = {
+  base: "the page's build key (Ctrl+Alt+J here) turns Point mode on",
   on: "the Point key (Alt+P) turns Point mode on, and pressed again turns it off",
   other: "another key (Alt+O) does not turn Point mode on",
   set: "Settings > Point key takes the next key pressed (Ctrl+Alt+K) and shows it",
   use: "the new Point key (Ctrl+Alt+K) works and the old one (Alt+P) no longer does",
-  reset: "Default (or Reset) in Settings brings back Alt+P",
+  reset: "Default (or Reset) in Settings goes back to the page's build key",
+  frame: "the Point key works with the focus inside the page copy",
+  opens: "the Point key opens the collapsed kit and turns Point mode on",
 };
-// The steps, for a page whose Point button is #point and whose Settings open with #gear. pre: steps that bring the page to its start.
-const keySteps = (check, point, gear, pk, reset) => {
+// setBase: JS that sets the page's build key to Ctrl+Alt+J.
+const keySteps = (check, point, gear, pk, reset, setBase) => {
   const on = `document.getElementById("${point}").getAttribute("aria-pressed") === "true"`;
-  return ["key=Alt+p", "wait=150", `eval=(window.__k1 = ${on}, "ok")`, "key=Alt+p", "wait=150", check(KY.on, `window.__k1 && !(${on})`),
+  return [`eval=(${setBase}, "ok")`, "key=Control+Alt+j", "wait=150", check(KY.base, on), "key=Escape", "wait=150",
+    `click=#${gear}`, `click=#${pk}`, "key=Alt+p", `click=#${gear}`, "wait=150",
+    "key=Alt+p", "wait=150", `eval=(window.__k1 = ${on}, "ok")`, "key=Alt+p", "wait=150", check(KY.on, `window.__k1 && !(${on})`),
     "key=Alt+o", "wait=150", check(KY.other, `!(${on})`),
     `click=#${gear}`, `click=#${pk}`, "key=Control+Alt+k", "wait=150", check(KY.set, `/^✔ Ctrl\\+(Option|Alt)\\+K$/.test(document.getElementById("${pk}").textContent)`),
     `click=#${gear}`, "wait=150", "key=Control+Alt+k", "wait=150", `eval=(window.__k2 = ${on}, "ok")`, "key=Escape", "wait=150", "key=Alt+p", "wait=150", check(KY.use, `window.__k2 && !(${on})`),
-    "key=Escape", `click=#${gear}`, `click=#${reset}`, `click=#${gear}`, "wait=150", "key=Alt+p", "wait=150", check(KY.reset, on), "key=Escape", "wait=150"];
+    "key=Escape", `click=#${gear}`, `click=#${reset}`, `click=#${gear}`, "wait=150", "key=Control+Alt+j", "wait=150", check(KY.reset, on), "key=Escape", "wait=150"];
 };
 const check = (name, js) => `eval=(() => { try { return (${js}) ? "✔ PASS ${name}" : "✖ FAIL ${name}"; } catch (e) { return "✖ FAIL ${name} (" + e.message + ")"; } })()`;
 const steps = [
@@ -374,14 +380,15 @@ const steps = [
   check(PK.cap, `document.getElementById("pop-text").maxLength === 4000`),
   "key=Escape",
   "key=Escape", "size=1000x700",
-  "key=Escape", ...keySteps(check, "pointBtn", "gearBtn", "pkBtn", "pkReset"),
+  "key=Escape", ...keySteps(check, "pointBtn", "gearBtn", "pkBtn", "pkReset", `document.querySelector('meta[name="telic-point-key"]').content = "Ctrl+Alt+J"`),
 ];
 // --break: each run damages one new look feature in a copy of the page; the check named on the right must then fail.
 const BREAKS = [
   // 0.28 breaks: the Point key
   ["ev.preventDefault(); setPointing(!pointing);\n}", "ev.preventDefault();\n}", KY.on],
   ["|| PK.of(ev) !== pointKey() ||", "|| !PK.of(ev) ||", KY.other],
-  ['ev.preventDefault(); ev.stopImmediatePropagation(); pkRec = false;', 'pkRec = false;', KY.set],
+  ['$("pkBtn").onclick = () => { pkRec = !pkRec; pkPaint(); };', '$("pkBtn").onclick = () => {};', KY.set],
+  [`|| PK.norm(document.querySelector('meta[name="telic-point-key"]')?.content) ||`, "||", KY.base],
   ['save("pointKey", k); return pkPaint', 'return pkPaint', KY.use],
   ['pkRec = false; save("pointKey", ""); pkPaint(', 'pkRec = false; pkPaint(', KY.reset],
   // 0.18 breaks

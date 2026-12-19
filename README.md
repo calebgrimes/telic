@@ -60,7 +60,7 @@ Then type `/telic:start` to see where things stand, or `/telic:start <what you w
 
 ### The Point key
 One key turns Point mode on and off: **Alt+P** (Option+P on a Mac). It works in an app, in Site Review (also with the focus inside the page copy), and in the small feedback block on any artifact. On the small block, the key also opens the bar. The key does nothing while you type in a field.
-- **Pick it when you install.** The plugin has one setting, `point_key`. Change it with `/plugin configure telic@telic` or in `/config`. Use Ctrl, Alt (Option) or Cmd with a letter or digit (for example `Ctrl+Alt+K`), or F1 to F12. A plain letter is refused, so the key never eats your typing.
+- **Pick it in the plugin settings.** The plugin has one setting, `point_key`, with the default Alt+P, so the install asks you nothing. Change it any time with `/plugin configure telic@telic`, in `/config`, or with `claude plugin install telic@telic --config point_key=Ctrl+Alt+K` from a shell. Use Ctrl, Alt (Option) or Cmd with a letter or digit (for example `Ctrl+Alt+K`), or F1 to F12. A plain letter is refused, so the key never eats your typing.
 - **New pages take the setting.** `scaffold.py`, `site_review.py make` and `embed_feedback.py` write the key into the page; each takes `--point-key` too. A page made before you changed the setting keeps its key until it is made again.
 - **Change it on one page.** In Settings, click the key under Point key and press the new key (Esc cancels). Default (Reset on the small block) goes back to the page's own key.
 
