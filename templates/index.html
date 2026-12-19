@@ -562,7 +562,9 @@ const SH = (() => {
     for (const [k, v] of Object.entries(d)) if (/^kit\.[\w.]+$/.test(k) && typeof v === "string" && !dirty.has(k) && get(k) !== v) { put(k, v); ch = true; }
     if (ch) cb();
   }));
-  function set(k, v) { if (get(k) === v) return; put(k, v); dirty.add(k); clearTimeout(t); t = setTimeout(flush, 300); }
+  // Only a change the person makes (a click or a key, so the page has user activation) goes to the file. A save the page makes by itself
+  // at load (its defaults, or an old page-only value) stays local, so a new or cleared app never overwrites the shared Settings.
+  function set(k, v) { if (get(k) === v) return; put(k, v); if (navigator.userActivation && !navigator.userActivation.isActive) return; dirty.add(k); clearTimeout(t); t = setTimeout(flush, 300); }
   async function start(D, home, keys, onChange) { // once full access is on; keys: this page's shared keys
     if (fs || !D?.fs) return; fs = D.fs; dir = home + "/.telic"; file = dir + "/settings.json"; cb = onChange;
     const d = await read(); for (const k of keys) if (!(k in d) && get(k) != null) dirty.add(k); // the first app keeps what it had
