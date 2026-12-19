@@ -83,10 +83,6 @@ class Website(Adapter):
             rows.append((i, c))
         return rows, lines
 
-    @property
-    def kit(self):
-        return pathlib.Path(self.s["project"]) / ".kit"
-
     def collect(self):
         """Every call leaves .kit/pickup.json ({at, ok, error}): the page shows it as the last pickup. A failed call is recorded as ok: false, then raised again."""
         try:

@@ -138,6 +138,8 @@ BREAKS = {
                         "TV reply refuses a note id that is not a number and a text over 1,000 characters before it runs anything"),
     "tv replies parse": ("import adapters.fire_tv as f; f.FireTV.parse_replies = staticmethod(lambda out: [])",
                          "TV answers and collect hand over the person's thread replies, once each, as kind reply"),
+    "desktop store": ("import adapters.desktop as d; d.Desktop.kit = property(lambda self: __import__('pathlib').Path(self.s['project']) / '.kit')",
+                      "desktop collect reads the store's .kit/notes.json (not the project): the sent and waiting notes, valid, once each, with a WORKING row for each"),
     "question length": ("server.question_ok = lambda text, choices: None",
                         "a question of 26 words is refused and writes no file"),
 }
@@ -211,7 +213,7 @@ def setup(tmp):
     app = tmp / "app"
     (app / ".kit").mkdir(parents=True)
     (app / "changes.md").write_text(LEDGER)
-    for d in ("codex", "gemini"):
+    for d in ("codex", "gemini", "deskproj"):
         (tmp / d).mkdir()
     (tmp / "fake-agent.py").write_text(AGENT_STUB)
     cfg = {"surfaces": [
@@ -224,6 +226,8 @@ def setup(tmp):
          "agent": {"id": "codex", "start": [sys.executable, str(tmp / "fake-agent.py"), "{brief}"], "confirmed": False}},
         {"name": "Test gemini", "adapter": "website", "worker": "Test gemini change", "project": str(tmp / "gemini"),
          "agent": {"id": "gemini", "confirmed": False}},
+        {"id": "test-desktop", "name": "Test desktop", "adapter": "desktop", "worker": "Test desktop change",
+         "project": str(tmp / "deskproj")},
     ]}
     (tmp / "surfaces.json").write_text(json.dumps(cfg))
     env = dict(os.environ, HOME=str(tmp), DOORBELL_STUB=str(tmp),
@@ -270,8 +274,8 @@ def run(patch=None):
         check("ping answers", lambda: c.rpc("ping")["result"] == {})
 
         surf, bad = c.call("list_surfaces")
-        check("list_surfaces gives 5 surfaces with id, name, adapter, agent, worker; the TV adapter comes from its folder",
-              lambda: not bad and [s["id"] for s in surf["surfaces"]] == ["test-site", "test-tv", "test-app", "test-codex", "test-gemini"]
+        check("list_surfaces gives 6 surfaces with id, name, adapter, agent, worker; the TV adapter comes from its folder",
+              lambda: not bad and [s["id"] for s in surf["surfaces"]] == ["test-site", "test-tv", "test-app", "test-codex", "test-gemini", "test-desktop"]
               and surf["surfaces"][3]["agent"] == "codex"
               and surf["surfaces"][1]["adapter"] == "fire-tv"
               and all(set(s) == {"id", "name", "adapter", "agent", "worker"} for s in surf["surfaces"]))
@@ -511,6 +515,8 @@ def run(patch=None):
               lambda: not bad and not bad2 and (appk / "whats-new.json").is_file()
               and "| 2 | Make the team heading say who we are | DONE 4be91c0 |" in (tmp / "app" / "changes.md").read_text())
 
+        desktop_checks(c, check, valid, tmp)
+
         state = web / ".kit" / "worker-state.md"
         ok30, bad = c.call("write_state", {"surface": "test-site", "text": "\n".join(f"line {i}" for i in range(30))})
         rs, _ = c.call("read_state", {"surface": "test-site"})
@@ -564,6 +570,7 @@ def run(patch=None):
         _, bad = c.call("wake", {"surface": "test-tv", "message": "--dangerously-skip-permissions"})
         check("a wake message that starts with '-' is refused, with no start",
               lambda: bad and len(stub_calls("--bg")) == 1)
+        desktop_wake_check(check, tmp, env, stub_calls)
         e, bad = c.call("collect_notes", {"surface": "No such surface"})
         check(BREAKS["surface lookup"][1],
               lambda: bad and "No such surface" in json.dumps(e) and c.rpc("ping")["result"] == {})
@@ -591,6 +598,57 @@ def run(patch=None):
     return finish(checks, tmp)
 
 
+def desktop_checks(c, check, valid, tmp):
+    """The desktop surface: the store folder is ~/.config/telic/desktop/surfaces/<id>/ (HOME is the temp folder), not the project."""
+    store = tmp / ".config" / "telic" / "desktop" / "surfaces" / "test-desktop"
+    e0, bad = c.call("collect_notes", {"surface": "test-desktop"})
+    check("desktop collect with no notes.json gives an empty list, not an error",
+          lambda: not bad and e0["notes"] == [] and (store / ".kit" / "pickup.json").is_file())
+    saved = json.loads((MCP.parent / "protocol" / "examples" / "desktop" / "notes.json").read_text())
+    (store / ".kit").mkdir(parents=True, exist_ok=True)
+    (store / ".kit" / "notes.json").write_text(json.dumps({"surface": "desktop", "updated": "2026-12-19T15:06:00Z", "notes": saved}))
+    n1, bad = c.call("collect_notes", {"surface": "test-desktop"})
+    n2, bad2 = c.call("collect_notes", {"surface": "test-desktop"})
+    ids = [x["id"] for x in saved]
+    ledger = (store / "changes.md").read_text() if (store / "changes.md").is_file() else ""
+    check(BREAKS["desktop store"][1],
+          lambda: not bad and not bad2 and [n["id"] for n in n1["notes"]] == ids[1:] and valid(n1["notes"], "test-desktop")
+          and n1["notes"][0]["parts"][0]["state"]["bundle_id"] == "com.apple.TextEdit" and n2["notes"] == []
+          and all(f"| {i} |" in ledger and "WORKING" in ledger for i in ids[1:]) and not (tmp / "deskproj" / ".kit").exists())
+    r, bad = c.call("reply", {"surface": "test-desktop", "note_id": ids[1], "text": "It makes the selection bold."})
+    th = store / ".kit" / "threads" / f"{ids[1]}.json"
+    th.write_text(json.dumps({"note": ids[1], "messages": json.loads(th.read_text())["messages"]
+                              + [{"id": "p1", "from": "person", "text": "And when it is bold already?", "at": "2026-12-19T15:08:00Z"}]}))
+    a, bad2 = c.call("answers", {"surface": "test-desktop"})
+    check("desktop reply writes the agent message in the store's .kit/threads, and answers gives the person's reply once",
+          lambda: not bad and not bad2 and th.is_file() and a["answers"] == [{"kind": "reply", "note_id": ids[1], "text": "And when it is bold already?", "at": "2026-12-19T15:08:00Z", "id": "p1"}])
+    q, bad = c.call("ask", {"surface": "test-desktop", "question": "Toolbar button or menu item?", "choices": ["Toolbar button", "Menu item"], "part": ids[1]})
+    qf = sorted((store / "ask").glob("q-*.json"))
+    check("desktop ask writes the question file in the store's ask/ folder with the part id or note id in point",
+          lambda: not bad and q.get("timed_out") and len(qf) == 1 and json.loads(qf[0].read_text())["point"] == ids[1])
+    d, bad = c.call("mark_done", {"surface": "test-desktop", "note_ids": [ids[1]], "commit": "4be91c0"})
+    w, bad2 = c.call("whats_new", {"surface": "test-desktop", "title": "A", "text": "B"})
+    check("desktop mark_done sets the row DONE in the store's changes.md, and whats_new writes the store's .kit/whats-new.json",
+          lambda: not bad and not bad2 and f"| {ids[1]} |" in (store / "changes.md").read_text()
+          and f"DONE 4be91c0" in (store / "changes.md").read_text() and (store / ".kit" / "whats-new.json").is_file()
+          and not (tmp / "deskproj" / ".kit").exists())
+
+
+def desktop_wake_check(check, tmp, env, stub_calls):
+    """server.py --wake: the one-shot the overlay runs. The line holds the surface name and a count, never note text."""
+    before = len(stub_calls("--bg"))
+    r = subprocess.run([sys.executable, str(MCP / "server.py"), "--config", str(tmp / "surfaces.json"), "--wake", "test-desktop", "--count", "2"],
+                       env=env, capture_output=True, text=True, timeout=60)
+    b = stub_calls("--bg")
+    out = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
+    r2 = subprocess.run([sys.executable, str(MCP / "server.py"), "--config", str(tmp / "surfaces.json"), "--wake", "no-such-surface"],
+                        env=env, capture_output=True, text=True, timeout=60)
+    check("server.py --wake starts the surface's worker once with a line that holds the surface name and a count only; an unknown surface exits 1 with a plain error",
+          lambda: r.returncode == 0 and out.get("action") == "started" and len(b) == before + 1 and b[-1][1:3] == ["-n", "Test desktop change"]
+          and b[-1][3].startswith("2 new notes are waiting on Test desktop.") and "Toolbar" not in b[-1][3]
+          and r2.returncode == 1 and "No surface named" in r2.stdout)
+
+
 def default_configs(tmp, env):
     door = tmp / ".config" / "artifact-app-kit" / "doorbell.json"
     door.parent.mkdir(parents=True)
@@ -606,7 +664,7 @@ def default_configs(tmp, env):
             c.close()
     first = ids()
     own = tmp / ".config" / "telic" / "surfaces.json"
-    own.parent.mkdir(parents=True)
+    own.parent.mkdir(parents=True, exist_ok=True)  # the desktop checks made .config/telic already
     own.write_text(json.dumps({"surfaces": [{"name": "Own site", "worker": "Own site change", "project": str(tmp / "site")}]}))
     return first == ["door-tv"] and ids() == ["own-site"]
 

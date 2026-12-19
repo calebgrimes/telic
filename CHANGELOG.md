@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.29.0 (2026-12-19)
+The owner's ask: point at anything on the screen, in any app, and get an answer back. Local only.
+- **The desktop overlay for the Mac.** `templates/desktop/mac` is a Swift package (`swift build`, no Xcode) with a menu bar app. The Point key (Option+P by default, set in `~/.config/telic/desktop/settings.json`) puts a see-through layer over every display. A click picks one part, a drag picks a group. The app reads the part through Accessibility: app, window, role, name, and an AX path. It writes a note with the part, a box on its display, and an optional cropped picture. The same wait (20 s), chip, notes list, edit, delete and send now as the web pages. Answers come back as cards pinned at the part, a question shows as buttons or a field, and DONE shows a stamp and a system notice.
+- **Permissions.** The app needs Accessibility. Screen Recording is optional ("◐ no picture" without it). The app asks for neither: one card names the pane and opens it.
+- **Routes.** `~/.config/telic/desktop/routes.json` maps a bundle id, a window title or a localhost port to a surface. No match goes to `desktop`. Example: `templates/desktop/routes.example.json`.
+- **The back half.** `mcp/adapters/desktop.py` (adapter `desktop`) keeps each surface in `~/.config/telic/desktop/surfaces/<id>/`. `mcp/server.py --wake <surface> --count <n>` rings one worker once and exits. 6 new rows in `mcp/selftest.py` (67 in all).
+- **The shared design.** `protocol/desktop.md` says what the Mac and the Windows builds must share. `protocol/examples/desktop/` passes `protocol/conformance.py`.
+- **Checks.** `swift test` (26 tests: the screen flip, the AX path, routes, the key rule, the wait, the store, and the shared sample file).
+- Not done: the Windows build (a separate session follows `protocol/desktop.md`), signing and notarising, a login item.
+
 ## 0.28.0 (2026-12-18)
 The owner's ask: a key that turns Point mode on, with a default, a setting at install, and a way to change it.
 - **The Point key.** Alt+P (Option+P on a Mac) turns Point mode on and off in the app page, in Site Review, and in the embed block. In Site Review it also works with the focus inside the page copy. On the embed block it opens the collapsed bar first. The key does nothing while the focus is in a field. The page reads the key from `KeyP`-style codes, so Option+P on a Mac (which types π) still counts.

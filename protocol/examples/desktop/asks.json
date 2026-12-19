@@ -1,0 +1,47 @@
+[
+ {
+  "id": "q-20261219-150100-ab12",
+  "text": "Do you mean the toolbar button or the menu item?",
+  "note": "b1c2d3e4-0001-4a5b-8c6d-7e8f90a1b2c3",
+  "choices": [
+   "Toolbar button",
+   "Menu item"
+  ],
+  "created": "2026-12-19T15:01:00Z",
+  "timeout": 540,
+  "part": {
+   "id": "ax:com.apple.TextEdit:3420d03bb5ef",
+   "name": "Bold button",
+   "kind": "button",
+   "surface": "desktop",
+   "location": "TextEdit: Untitled",
+   "box": {
+    "x": 570,
+    "y": 160,
+    "w": 32,
+    "h": 28,
+    "unit": "surface-px",
+    "viewport": {
+     "w": 1512,
+     "h": 982
+    }
+   },
+   "selector": "ax:com.apple.TextEdit|AXWindow[0]\"Untitled\"/AXGroup[0]/AXButton[0]\"Bold\"",
+   "state": {
+    "app": "TextEdit",
+    "bundle_id": "com.apple.TextEdit",
+    "window": "Untitled",
+    "role": "AXButton",
+    "display": {
+     "index": 0,
+     "origin": {
+      "x": 0,
+      "y": 0
+     },
+     "scale": 2
+    },
+    "picture": "shots/b1c2d3e4-0001-4a5b-8c6d-7e8f90a1b2c3-0.png"
+   }
+  }
+ }
+]

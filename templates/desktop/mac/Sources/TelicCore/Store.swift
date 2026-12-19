@@ -1,0 +1,180 @@
+import Foundation
+
+/// A temp file, then a rename: a reader never sees half a file.
+public func writeAtomic(_ data: Data, to url: URL) throws {
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString.prefix(8)).tmp")
+    try data.write(to: tmp)
+    if rename(tmp.path, url.path) != 0 {
+        let code = errno
+        try? FileManager.default.removeItem(at: tmp)
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSLocalizedDescriptionKey: String(cString: strerror(code))])
+    }
+}
+
+public struct LedgerRow: Equatable { public var id: String; public var status: String; public var summary: String }
+
+/// All the files of the desktop overlay. Everything sits under one folder (default ~/.config/telic/desktop/).
+/// Writers: the overlay writes settings-free state, queue.json, .kit/notes.json, the person's thread messages, and answers.
+/// The MCP server writes collected.json, pickup.json, changes.md, the agent's thread messages, ask files, and whats-new.json.
+public struct Store {
+    public let root: URL
+    public init(root: URL) { self.root = root }
+
+    public static func defaultRoot() -> URL {
+        if let e = ProcessInfo.processInfo.environment["TELIC_DESKTOP_DIR"], !e.isEmpty { return URL(fileURLWithPath: (e as NSString).expandingTildeInPath) }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/telic/desktop")
+    }
+
+    public var settingsURL: URL { root.appendingPathComponent("settings.json") }
+    public var routesURL: URL { root.appendingPathComponent("routes.json") }
+    public var appStateURL: URL { root.appendingPathComponent("app-state.json") }
+    public func dir(_ surface: String) -> URL { root.appendingPathComponent("surfaces").appendingPathComponent(surface) }
+    public func queueURL(_ surface: String) -> URL { dir(surface).appendingPathComponent("queue.json") }
+    public func notesURL(_ surface: String) -> URL { dir(surface).appendingPathComponent(".kit/notes.json") }
+    public func ledgerURL(_ surface: String) -> URL { dir(surface).appendingPathComponent("changes.md") }
+    public func threadURL(_ surface: String, note: String) -> URL { dir(surface).appendingPathComponent(".kit/threads/\(note).json") }
+    public func askDir(_ surface: String) -> URL { dir(surface).appendingPathComponent("ask") }
+    public func shotURL(_ surface: String, name: String) -> URL { dir(surface).appendingPathComponent("shots/\(name)") }
+
+    /// The surface folders that exist.
+    public func surfaces() -> [String] {
+        let d = root.appendingPathComponent("surfaces")
+        return ((try? FileManager.default.contentsOfDirectory(atPath: d.path)) ?? []).filter { !$0.hasPrefix(".") }.sorted()
+    }
+
+    struct Envelope: Codable { var surface: String; var updated: String; var notes: [Note] }
+
+    // The queue: notes that wait for the debounce. Private to the overlay (the server never reads it).
+    public func queue(_ surface: String) -> [Note] {
+        guard let d = try? Data(contentsOf: queueURL(surface)), let e = try? JSONDecoder().decode(Envelope.self, from: d) else { return [] }
+        return e.notes
+    }
+    public func saveQueue(_ surface: String, _ notes: [Note]) throws {
+        let e = Envelope(surface: surface, updated: Clock.iso(Date()), notes: notes)
+        try writeAtomic(try Limits.encoder().encode(e), to: queueURL(surface))
+    }
+
+    /// The sent notes (what the server collects).
+    public func sent(_ surface: String) -> [Note] {
+        guard let d = try? Data(contentsOf: notesURL(surface)), let e = try? JSONDecoder().decode(Envelope.self, from: d) else { return [] }
+        return e.notes
+    }
+
+    /// Move the queue into notes.json as sent notes. Notes with a problem stay in the queue; the reasons come back.
+    /// Returns how many went, and the problems.
+    @discardableResult
+    public func send(_ surface: String) throws -> (sent: Int, problems: [String]) {
+        let q = queue(surface)
+        var good: [Note] = [], bad: [Note] = [], problems: [String] = []
+        for var n in q {
+            let p = Limits.problems(n)
+            if p.isEmpty { n.status = "sent"; good.append(n) } else { bad.append(n); problems += p }
+        }
+        if !good.isEmpty {
+            let have = sent(surface)
+            let known = Set(have.map { $0.id })
+            let all = have + good.filter { !known.contains($0.id) }   // the same id twice is the same note
+            try writeAtomic(try Limits.encoder().encode(Envelope(surface: surface, updated: Clock.iso(Date()), notes: all)), to: notesURL(surface))
+        }
+        try saveQueue(surface, bad)
+        return (good.count, problems)
+    }
+
+    // The ledger (changes.md): the server owns it. Rows: | id | request | status | where |
+    public func ledger(_ surface: String) -> [String: LedgerRow] {
+        guard let text = try? String(contentsOf: ledgerURL(surface), encoding: .utf8) else { return [:] }
+        return Store.parseLedger(text)
+    }
+
+    public static func parseLedger(_ text: String) -> [String: LedgerRow] {
+        var rows: [String: LedgerRow] = [:], on = false
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
+            if line.range(of: #"^##\s+Rows"#, options: [.regularExpression, .caseInsensitive]) != nil { on = true; continue }
+            if on, line.hasPrefix("## ") { break }
+            guard on, line.trimmingCharacters(in: .whitespaces).hasPrefix("|") else { continue }
+            var c = line.trimmingCharacters(in: .whitespaces).split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            if c.first == "" { c.removeFirst() }
+            if c.last == "" { c.removeLast() }
+            guard c.count >= 3, c[0] != "#", c[0].contains(where: { $0.isLetter || $0.isNumber }) else { continue }
+            rows[c[0]] = LedgerRow(id: c[0], status: c[2], summary: c.count > 3 ? c[3] : "")
+        }
+        return rows
+    }
+
+    /// The word of a note's state: WAIT (in the queue), SENT, WORKING, DONE, or DROPPED.
+    public static func stateWord(queued: Bool, row: LedgerRow?) -> String {
+        if queued { return "WAIT" }
+        guard let s = row?.status.uppercased() else { return "SENT" }
+        if s.hasPrefix("DONE") { return "DONE" }
+        if s.hasPrefix("DROPPED") { return "DROPPED" }
+        if s.hasPrefix("WORKING") || s.hasPrefix("NEEDS") || s.hasPrefix("BLOCKED") { return "WORKING" }
+        return "SENT"
+    }
+
+    // Threads: {"note": id, "messages": [{id, from, text, at}]}. The person writes the "person" messages.
+    public struct Message: Equatable { public var id, from, text, at: String }
+
+    public func thread(_ surface: String, note: String) -> [Message] {
+        guard let d = try? Data(contentsOf: threadURL(surface, note: note)),
+              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let ms = o["messages"] as? [[String: Any]] else { return [] }
+        return ms.compactMap { m in
+            guard let id = m["id"] as? String, let f = m["from"] as? String, let t = m["text"] as? String else { return nil }
+            return Message(id: id, from: f, text: t, at: (m["at"] as? String) ?? "")
+        }
+    }
+
+    /// Add one person message. The file is read again right before the write, so the worker's message is kept.
+    public func addPersonMessage(_ surface: String, note: String, text: String) throws {
+        let t = Limits.trim(text, Limits.threadChars)
+        guard !t.isEmpty else { throw NSError(domain: "telic", code: 1, userInfo: [NSLocalizedDescriptionKey: "The reply has no words."]) }
+        let url = threadURL(surface, note: note)
+        var msgs: [[String: Any]] = []
+        if let d = try? Data(contentsOf: url) {
+            guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let ms = o["messages"] as? [[String: Any]] else {
+                throw NSError(domain: "telic", code: 2, userInfo: [NSLocalizedDescriptionKey: "The thread file is damaged. Nothing was written."])
+            }
+            msgs = ms
+        }
+        msgs.append(["id": "p" + UUID().uuidString.prefix(8).lowercased(), "from": "person", "text": t, "at": Clock.iso(Date())])
+        let out: [String: Any] = ["note": note, "messages": Array(msgs.suffix(200))]
+        try writeAtomic(try JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]), to: url)
+    }
+
+    // Questions: ask/<id>.json in the ask.py form. The server writes them; the overlay adds answer and answeredAt.
+    public struct Question: Equatable { public var id, text: String; public var point: String?; public var choices: [String]; public var answered: Bool }
+
+    public func openQuestions(_ surface: String) -> [Question] {
+        let dir = askDir(surface)
+        let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".json") }.sorted()
+        return files.compactMap { f in
+            guard let d = try? Data(contentsOf: dir.appendingPathComponent(f)), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let id = o["id"] as? String, let t = o["text"] as? String, o["answer"] == nil else { return nil }
+            return Question(id: id, text: t, point: o["point"] as? String, choices: (o["choices"] as? [String]) ?? [], answered: false)
+        }
+    }
+
+    /// Write the answer into the question's own file. Other fields stay. The file is read again right before the write.
+    public func answer(_ surface: String, question id: String, text: String) throws {
+        let url = askDir(surface).appendingPathComponent("\(id).json")
+        let t = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
+        guard !t.isEmpty else { throw NSError(domain: "telic", code: 1, userInfo: [NSLocalizedDescriptionKey: "The answer has no words."]) }
+        guard let d = try? Data(contentsOf: url), var o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
+            throw NSError(domain: "telic", code: 3, userInfo: [NSLocalizedDescriptionKey: "The question file is gone or damaged."])
+        }
+        o["answer"] = t
+        o["answeredAt"] = Clock.iso(Date())
+        try writeAtomic(try JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]), to: url)
+    }
+
+    // The overlay's own memory: which agent messages and DONE stamps the person has seen.
+    public struct AppState: Codable, Equatable { public var seen: [String] = []; public init() {} }
+    public func appState() -> AppState {
+        guard let d = try? Data(contentsOf: appStateURL), let s = try? JSONDecoder().decode(AppState.self, from: d) else { return AppState() }
+        return s
+    }
+    public func saveAppState(_ s: AppState) throws {
+        var s = s; s.seen = Array(s.seen.suffix(2000))
+        try writeAtomic(try Limits.encoder().encode(s), to: appStateURL)
+    }
+}

@@ -107,6 +107,16 @@ A page you publish as a Claude artifact (a report, a doc, a one-off page) can ca
 - **Turn the hook off for everyone:** disable the plugin, or remove the `PostToolUse` entry from `hooks/hooks.json` in your copy of the plugin. The block itself is only a page file: delete the text between the two `<!-- telic:embed v1 -->` comments to take it out of one page.
 - **Check it:** `python3 scripts/embed_feedback.py --selftest`, `python3 scripts/artifact_hook.py --selftest`, `node scripts/embed_clicks.mjs` (each also has `--break`).
 
+## Point at anything on your screen (Mac)
+Telic can point at any app, not only a review page. A small menu bar app puts a see-through layer over your screens. Press the Point key (Option+P). Click a part of any app, or drag a frame over several. Write a note. After the 20 second wait, the note goes to the Claude session of that app, and the answer comes back as a card next to the part. A question from Claude shows as buttons or a field.
+
+- **Build it:** `cd templates/desktop/mac && swift build` (Command Line Tools are enough; no Xcode). `scripts/make-app.sh` makes `.build/Telic Desktop.app`. It installs nothing and adds no login item.
+- **One permission:** Accessibility (System Settings > Privacy & Security > Accessibility). Screen Recording is optional (a picture of the part). The app never asks by itself. It shows one card that names the pane. You switch it on.
+- **Routes:** `~/.config/telic/desktop/routes.json` says which app goes to which surface (by bundle id, window title or localhost port). An app with no route goes to the surface `desktop`. Add a surface with adapter `desktop` to `~/.config/telic/surfaces.json` (see `mcp/surfaces.example.json`).
+- **Local only:** no network, no listener, no telemetry. The app rings the worker with `python3 mcp/server.py --wake`.
+- **Windows:** the same design is in `protocol/desktop.md` (UI Automation and a topmost layered window). The Mac app is the first build.
+- **Check it:** `cd templates/desktop/mac && swift test`, `python3 mcp/selftest.py`, `python3 protocol/conformance.py protocol/examples/desktop`.
+
 ## Artifact or Mac app?
 | | Artifact | Mac app |
 |---|---|---|

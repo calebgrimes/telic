@@ -1,0 +1,43 @@
+{
+ "protocol": "0.2",
+ "id": "desktop",
+ "name": "Desktop",
+ "kind": "other",
+ "worker": "Desktop change",
+ "project": "~/desktop-work",
+ "agent": {
+  "id": "claude",
+  "cli": "claude",
+  "start": "claude --bg -n {worker} {brief}",
+  "wake": "claude attach {session}",
+  "mark": "claude-spark",
+  "confirmed": false
+ },
+ "debounce_seconds": 20,
+ "pause_while": [
+  "point mode",
+  "the comment box",
+  "the notes list",
+  "a note in edit"
+ ],
+ "notes": {
+  "store": "~/.config/telic/desktop/surfaces/<surface id>/.kit/notes.json, written by the overlay (the wait queue is queue.json beside it)",
+  "collect": "pull: collect_notes reads .kit/notes.json"
+ },
+ "asks": {
+  "store": "~/.config/telic/desktop/surfaces/<surface id>/ask/<id>.json (ask.py form)",
+  "show": "a small card pinned at the part, with choice buttons or a text field",
+  "answers": "the overlay writes answer and answeredAt into the same file"
+ },
+ "done": {
+  "ledger": "~/.config/telic/desktop/surfaces/<surface id>/changes.md",
+  "show": "a ✔ DONE card at the part",
+  "whats_new": "the whats_new tool writes .kit/whats-new.json in the store folder"
+ },
+ "wake": {
+  "method": "push",
+  "detail": "the overlay runs mcp/server.py --wake <surface id> --count N (a count only, never note text)"
+ },
+ "checks": "python3 mcp/selftest.py && cd templates/desktop/mac && swift test",
+ "state_file": "~/.config/telic/desktop/surfaces/<surface id>/.kit/worker-state.md"
+}
