@@ -148,7 +148,7 @@ BREAKS = {
 class Client:
     def __init__(self, cmd, env):
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                  text=True, env=env, bufsize=1)
+                                  text=True, encoding="utf-8", env=env, bufsize=1)
         self.n = 0
         self.raw = []  # every stdout line, to prove the server prints only JSON-RPC
         threading.Thread(target=lambda: [None for _ in self.p.stderr], daemon=True).start()
@@ -202,6 +202,8 @@ def setup(tmp):
     stub = tmp / "bin" / "claude"
     stub.write_text(doorbell.STUB.replace("{py}", sys.executable))
     stub.chmod(0o755)
+    if os.name == "nt":  # Windows finds a program by PATHEXT, so `claude` with no extension is invisible to shutil.which
+        (tmp / "bin" / "claude.cmd").write_text(f'@"{sys.executable}" "%~dp0claude" %*\r\n')
     web = tmp / "site"
     (web / "review").mkdir(parents=True)
     (web / "changes.md").write_text(LEDGER)
@@ -230,7 +232,8 @@ def setup(tmp):
          "project": str(tmp / "deskproj")},
     ]}
     (tmp / "surfaces.json").write_text(json.dumps(cfg))
-    env = dict(os.environ, HOME=str(tmp), DOORBELL_STUB=str(tmp),
+    env = dict(os.environ, HOME=str(tmp), USERPROFILE=str(tmp), DOORBELL_STUB=str(tmp),
+               PYTHONIOENCODING="utf-8", PYTHONUTF8="1",
                PATH=f"{tmp / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}")
     return web, tv, env
 
@@ -638,11 +641,11 @@ def desktop_wake_check(check, tmp, env, stub_calls):
     """server.py --wake: the one-shot the overlay runs. The line holds the surface name and a count, never note text."""
     before = len(stub_calls("--bg"))
     r = subprocess.run([sys.executable, str(MCP / "server.py"), "--config", str(tmp / "surfaces.json"), "--wake", "test-desktop", "--count", "2"],
-                       env=env, capture_output=True, text=True, timeout=60)
+                       env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
     b = stub_calls("--bg")
     out = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
     r2 = subprocess.run([sys.executable, str(MCP / "server.py"), "--config", str(tmp / "surfaces.json"), "--wake", "no-such-surface"],
-                        env=env, capture_output=True, text=True, timeout=60)
+                        env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
     check("server.py --wake starts the surface's worker once with a line that holds the surface name and a count only; an unknown surface exits 1 with a plain error",
           lambda: r.returncode == 0 and out.get("action") == "started" and len(b) == before + 1 and b[-1][1:3] == ["-n", "Test desktop change"]
           and b[-1][3].startswith("2 new notes are waiting on Test desktop.") and "Toolbar" not in b[-1][3]
@@ -692,4 +695,6 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252, which cannot print the check marks
+        stream.reconfigure(encoding="utf-8")
     main()
