@@ -82,6 +82,22 @@ import Foundation
     #expect(bad.allSatisfy { $0 == nil })
 }
 
+@Test func sharedPointKeyComesFromThePagesFile() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("telic-shared-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let f = dir.appendingPathComponent("settings.json")
+    #expect(SharedSettings.pointKey(f) == nil)                                         // no file
+    try #"{"kit.pointKey": "\"Ctrl+Alt+K\"", "kit.labels": "true"}"#.write(to: f, atomically: true, encoding: .utf8)
+    #expect(SharedSettings.pointKey(f) == "Ctrl+Alt+K")                               // the value a page writes
+    #expect(PointKey.parse(SharedSettings.choose(shared: SharedSettings.pointKey(f), own: "Alt+O"))?.text == "Ctrl+Alt+K")   // the shared key wins
+    try #"{"kit.pointKey": "\"\""}"#.write(to: f, atomically: true, encoding: .utf8)
+    #expect(SharedSettings.pointKey(f) == nil)                                         // Default in a page: the overlay's own key
+    #expect(SharedSettings.choose(shared: nil, own: "Alt+O") == "Alt+O")
+    try "not json".write(to: f, atomically: true, encoding: .utf8)
+    #expect(SharedSettings.pointKey(f) == nil)
+}
+
 @Test func pointKeyMapsToCarbon() {
     let k = PointKey.default
     #expect(k.carbonModifiers == 2048 && k.keyCode == 35)       // Option + the P key

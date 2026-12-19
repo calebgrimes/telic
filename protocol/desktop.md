@@ -12,7 +12,8 @@ Home folder: `~` on the Mac, `%USERPROFILE%` on Windows. Config folder `<cfg>`: 
 - The app MUST NOT install itself, add a login item, or change a system setting.
 
 ## 2. The Point key
-- Settings file `<cfg>/settings.json`, key `point_key`. Default `Alt+P` (Option+P on the Mac).
+- The shared key comes first: `kit.pointKey` in `~/.telic/settings.json` (the file the Telic pages share; the value is JSON text, for example `"\"Ctrl+Alt+K\""`). An empty value means none. Read it again at least once a second.
+- Then the settings file `<cfg>/settings.json`, key `point_key`. Default `Alt+P` (Option+P on the Mac).
 - Valid: Ctrl, Alt (Option) or Meta (Cmd, the Windows key on Windows) with a letter or digit, or F1 to F12. Shift MAY be added to a valid combination. Anything else is refused with a plain message and the default is used. This is the rule of `point_key()` in `scripts/embed_feedback.py`.
 - **Mac only:** Carbon `RegisterEventHotKey` (needs no permission).
 - **Windows only:** `RegisterHotKey` on a message-only window.

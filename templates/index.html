@@ -542,8 +542,42 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Build elements with text only. The page never writes text as markup.
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-function load(k, d) { try { const v = localStorage.getItem(KEY + k); return v == null ? d : JSON.parse(v); } catch { return d; } }
-function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} if (k === "queue" || k === "sent") notesDirty(); }
+// ---- shared Settings: one set for every Telic page and app on this computer ----
+// Browser storage keeps a quick copy (the kit.* keys) for the first paint. With full access, ~/.telic/settings.json is the one source:
+// a change goes there, and a page reads it again when it gets the focus, so every installed app shows the same Settings.
+// Notes, the queue, and what a page has seen stay per page. shortcut: two apps that save in the same 300 ms can lose one change; add a lock file if that ever bites.
+const SH = (() => {
+  const mem = {}, dirty = new Set(); let fs = null, dir = "", file = "", t = 0, cb = () => {}, busy = Promise.resolve();
+  const get = (k) => { try { const v = localStorage.getItem(k); if (v != null) return v; } catch {} return k in mem ? mem[k] : null; };
+  const put = (k, v) => { mem[k] = v; try { localStorage.setItem(k, v); } catch {} };
+  const read = async () => { try { const d = JSON.parse(await fs.readFile(file, "utf8")); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; } catch { return {}; } };
+  const flush = () => (busy = busy.then(async () => {
+    if (!fs || !dirty.size) return;
+    const d = await read(), ks = [...dirty]; dirty.clear();
+    for (const k of ks) d[k] = get(k); // only the keys this page changed: another app's newer choice stays
+    try { await fs.mkdir(dir, { recursive: true }); await fs.writeFile(file + ".tmp", JSON.stringify(d, null, 1), "utf8"); await fs.rename(file + ".tmp", file); } catch {} // a reader never sees half a file
+  }));
+  const pull = () => (busy = busy.then(async () => {
+    if (!fs) return; const d = await read(); let ch = false;
+    for (const [k, v] of Object.entries(d)) if (/^kit\.[\w.]+$/.test(k) && typeof v === "string" && !dirty.has(k) && get(k) !== v) { put(k, v); ch = true; }
+    if (ch) cb();
+  }));
+  // Only a change the person makes (a click or a key, so the page has user activation) goes to the file. A save the page makes by itself
+  // at load (its defaults, or an old page-only value) stays local, so a new or cleared app never overwrites the shared Settings.
+  function set(k, v) { if (get(k) === v) return; put(k, v); if (navigator.userActivation && !navigator.userActivation.isActive) return; dirty.add(k); clearTimeout(t); t = setTimeout(flush, 300); }
+  async function start(D, home, keys, onChange) { // once full access is on; keys: this page's shared keys
+    if (fs || !D?.fs) return; fs = D.fs; dir = home + "/.telic"; file = dir + "/settings.json"; cb = onChange;
+    const d = await read(); for (const k of keys) if (!(k in d) && get(k) != null) dirty.add(k); // the first app keeps what it had
+    await flush(); await pull();
+    addEventListener("focus", pull); document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });
+  }
+  return { get, set, start, pull, flush };
+})();
+const SHARED = ["pointKey", "labels", "scale", "theme"]; // these Settings are the same in every Telic page; kit.look and kit.agent are shared too
+const SH_KEYS = [...SHARED.map((k) => "kit." + k), "kit.look", "kit.agent"];
+const shk = (k) => (SHARED.includes(k) ? "kit." + k : null);
+function load(k, d) { try { const s = shk(k), v = (s && SH.get(s)) ?? localStorage.getItem(KEY + k); return v == null ? d : JSON.parse(v); } catch { return d; } } // an older page-only value still loads
+function save(k, v) { const s = shk(k); if (s) SH.set(s, JSON.stringify(v)); else try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} if (k === "queue" || k === "sent") notesDirty(); }
 // ---- the Point key: one key turns Point mode on and off. Default Alt+P (Option+P on a Mac). ----
 // The plugin setting point_key puts the page's own default in at build time; Settings > Point key changes it for this page.
 const PK = (() => {
@@ -639,11 +673,13 @@ function setupSettings() {
   const LOOK_RANGE = { kb: [80, 140], round: [0, 100], kd: [50, 150], kp: [50, 200] }; // button size %, roundness, spacing %, bar height %
   const PT_MIN = 10, PT_MAX = 24, clampPt = (n) => Math.min(PT_MAX, Math.max(PT_MIN, Math.round(n))), inR = (k, v) => Math.min(LOOK_RANGE[k][1], Math.max(LOOK_RANGE[k][0], Math.round(Number(v))));
   const LOOK_DEF = { size: "s", pt: 13, theme: "auto", cb: null, kb: 100, round: null, kd: 100, kp: 100, shadow: true, motion: true, outline: false };
-  let look = { ...LOOK_DEF }; // no saved choice = Small, Auto, no button outlines
-  try { const l = JSON.parse(localStorage.getItem("kit.look") || "{}"); const pr = LOOK_SIZES.find((x) => x[0] === l.size); if (Number.isFinite(Number(l.pt)) && l.pt !== null && l.pt !== "") look.pt = clampPt(Number(l.pt)); else if (pr) look.pt = pr[2]; look.theme = themeOf(l.theme);
+  let look; // no saved choice = Small, Auto, no button outlines
+  function readLook() { look = { ...LOOK_DEF }; try { const l = JSON.parse(SH.get("kit.look") || "{}"); const pr = LOOK_SIZES.find((x) => x[0] === l.size); if (Number.isFinite(Number(l.pt)) && l.pt !== null && l.pt !== "") look.pt = clampPt(Number(l.pt)); else if (pr) look.pt = pr[2]; look.theme = themeOf(l.theme);
     if (l.cb != null && l.cb !== "" && Number.isFinite(Number(l.cb))) look.cb = clampCb(Number(l.cb)); // an older saved look has none of the new keys: they keep their defaults
     for (const k of Object.keys(LOOK_RANGE)) if (l[k] != null && l[k] !== "" && Number.isFinite(Number(l[k]))) look[k] = inR(k, l[k]);
-    look.shadow = l.shadow !== false; look.motion = l.motion !== false; look.outline = l.outline === true || l.style === "outline"; } catch {} // an older Outline style or high contrast outlines is Button outlines On
+    look.shadow = l.shadow !== false; look.motion = l.motion !== false; look.outline = l.outline === true || l.style === "outline"; } catch {} } // an older Outline style or high contrast outlines is Button outlines On
+  readLook();
+  window.__app.repaintSettings = () => { readLook(); applyLook(); scale = Number(load("scale", 1)) || 1; theme = load("theme", "auto"); applySettings(); const on = load("labels", false) === true; $("lblChk").checked = on; document.body.classList.toggle("labels", on); paintMark(); pkPaint(); }; // another app changed the shared Settings
   function applyLook() {
     look.pt = clampPt(look.pt); look.size = LOOK_SIZES.find((x) => x[2] === look.pt)?.[0] || "c";
     const r = document.documentElement, S = r.style;
@@ -652,7 +688,7 @@ function setupSettings() {
     S.setProperty("--kb", String(look.kb / 100)); S.setProperty("--kd", String(look.kd / 100)); S.setProperty("--kp", String(look.kp / 100));
     if (look.round == null) S.removeProperty("--kr"); else S.setProperty("--kr", look.round >= 100 ? "999px" : look.round * 0.25 + "px");
     if (look.cb == null) S.removeProperty("--kcb"); else S.setProperty("--kcb", look.cb + "px");
-    try { localStorage.setItem("kit.look", JSON.stringify(look)); } catch {}
+    SH.set("kit.look", JSON.stringify(look));
     $("lookPt").value = String(look.pt); $("cbPt").value = String(look.cb ?? Math.round(parseFloat(getComputedStyle($("pop-text")).fontSize)));
     for (const b of document.querySelectorAll("[data-lt]")) b.setAttribute("aria-pressed", String(b.dataset.lt === look.theme));
     const rd = look.round == null ? 100 : look.round;
@@ -1247,7 +1283,7 @@ const QUICK = {
   gemini: { cmd: "gemini", args: ["-p", "{prompt}", "-m", "{model}", "-o", "json"], model: true },
   codex: null,
 };
-const agentOf = () => { let a = null; try { a = localStorage.getItem("kit.agent"); } catch {} if (!AGENTS.some((x) => x[0] === a)) a = document.documentElement.dataset.agent; return AGENTS.some((x) => x[0] === a) ? a : "claude"; };
+const agentOf = () => { let a = null; a = SH.get("kit.agent"); if (!AGENTS.some((x) => x[0] === a)) a = document.documentElement.dataset.agent; return AGENTS.some((x) => x[0] === a) ? a : "claude"; };
 // The display name of the agent in the AI setting. "Other" reads as "the AI". agn starts a sentence; agm sits in a sentence.
 const agm = () => { const a = agentOf(); return a === "other" ? "the AI" : AGENTS.find((x) => x[0] === a)[1]; };
 const agn = () => { const m = agm(); return m[0].toUpperCase() + m.slice(1); };
@@ -1267,7 +1303,7 @@ function paintMark() {
   paintAgentText();
 }
 window.__app.agent = agentOf;
-function setAgent(a) { try { localStorage.setItem("kit.agent", a); } catch {} paintMark(); }
+function setAgent(a) { SH.set("kit.agent", a); paintMark(); }
 // Wrong or partial answers return null. A valid answer lists every note once in notes (size small or large) and once in groups.
 function parseQuick(out, n) {
   try {
@@ -1832,6 +1868,7 @@ async function startApp() {
   setupFeedback();
   if (!CLAUDE) toast("◆ Claude Code was not found. Feedback controls need the claude command on this computer.");
   startAppContent();
+  SH.start(D, HOME, SH_KEYS, () => window.__app.repaintSettings?.());
   kitReady = true; setInterval(collectTick, 1000); setInterval(wnTick, 1000); wnTick(); notesDirty();
   if (await sentTick()) await sleep(gdRM() ? 100 : 1900); // a change that finished while the app reloaded: the stamp lands first, then the tour
   gdAuto();

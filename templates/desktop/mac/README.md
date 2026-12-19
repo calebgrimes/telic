@@ -17,7 +17,7 @@ The build installs nothing. It adds no login item and changes no setting. Quit f
 The app does not ask. If Accessibility is off, it shows one card with the pane name and a button that opens the pane. A new build of the bundle has a new signature, so macOS may ask again.
 
 ## Settings and routes
-`~/.config/telic/desktop/settings.json`: `point_key` (default `Alt+P`), `debounce_seconds` (20), `picture`, `text_excerpt`, `kit_dir`. `routes.json` sends an app to a surface: see `../routes.example.json`. Add a surface with adapter `desktop` to `~/.config/telic/surfaces.json`.
+The Point key is the one in the Telic pages' Settings (`kit.pointKey` in `~/.telic/settings.json`, read every second). If no page set one, `point_key` here counts. `~/.config/telic/desktop/settings.json`: `point_key` (default `Alt+P`), `debounce_seconds` (20), `picture`, `text_excerpt`, `kit_dir`. `routes.json` sends an app to a surface: see `../routes.example.json`. Add a surface with adapter `desktop` to `~/.config/telic/surfaces.json`.
 
 ## Test options (no real files, no real worker)
 - `TELIC_DESKTOP_DIR=<folder>`: use this folder instead of `~/.config/telic/desktop`.
