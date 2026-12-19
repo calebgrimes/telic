@@ -1,0 +1,61 @@
+# Telic Desktop for Windows
+
+Point at any part of any app on your screen. Write a note. The note goes to your AI worker. The answer comes back as a card next to the part.
+
+This is the Windows build of the desktop surface. The design is shared with the Mac build: read `protocol/desktop.md`. The Mac build is in `templates/desktop/mac`.
+
+## What you need
+- Windows 10 or 11.
+- Python 3.9 or newer on the PATH (it rings the worker, and it runs the tests).
+- Nothing else. The build uses the C# compiler that ships with Windows (.NET Framework 4.8, `csc.exe`). It installs nothing: no SDK, no NuGet package, no registry change.
+
+## Build and run
+1. Run `build.cmd`. It writes `build\TelicDesktop.exe` and `build\TelicTests.exe`. The `build` folder is not committed.
+2. Run `build\TelicDesktop.exe`. A tray icon appears. There is no installer, no login item, and no setting change.
+3. Press the Point key (default `Alt+P`). Blue edges appear on every monitor.
+
+## Use it
+- Click a part. It gets a dashed blue outline and a numbered pin.
+- Drag a frame of 5 points or more to pick a group of parts. Shift+click adds a part. A group holds 30 parts at most.
+- Write the note. Click Send, or press Ctrl+Enter. Esc leaves point mode.
+- A chip at the bottom right shows the state with a glyph and a word: `◐ WAIT` (with the seconds left), `◐ SENT`, `◐ WORKING`, `✔ DONE`, or `✖` with the reason. Click the chip to edit, delete, or send the notes now.
+- The notes wait `debounce_seconds` after the last note. Point mode, the comment box and the notes list stop the wait.
+- When the wait ends, the notes move to the worker's folder and the app runs `python <kit>/mcp/server.py --wake <surface> --count <n>`. The message holds a count only, never note text.
+- An answer shows as a card next to the part: a message from the agent (✳), a question (?), or a DONE row (✔).
+
+Blue is you. Orange is the agent and the wait. The app never pairs red with green. Every state has a glyph and a word, so color is never the only signal.
+
+## Files
+All files sit in `%USERPROFILE%\.config\telic\desktop`. Set `TELIC_DESKTOP_DIR` to use another folder.
+
+| File | Writer | Use |
+|---|---|---|
+| `settings.json` | you | `point_key`, `debounce_seconds`, `picture`, `text_excerpt`, `kit_dir` |
+| `routes.json` | you | which app goes to which surface (see `../routes.example.json`) |
+| `app-state.json` | the app | cards you have closed |
+| `surfaces\<id>\queue.json` | the app | notes in the wait |
+| `surfaces\<id>\.kit\notes.json` | the app | sent notes |
+| `surfaces\<id>\shots\` | the app | a picture of each part (optional) |
+
+The app writes each JSON file whole: a temporary file in the same folder, then a rename. If a write fails, your words stay in the box and the app shows `✖` with the reason.
+
+## Limits and privacy
+- No network connection, no listener, no telemetry.
+- No text from password fields. `picture: false` stops all pictures. `text_excerpt: false` stops all part text.
+- UI Automation cannot read the window of an app that runs as administrator when Telic does not. The app shows one card with the app name, and the part is the whole window.
+- The picture is a screen copy of the part. If the copy fails, the note goes with `◐ no picture`.
+
+## Test
+Run `python tests\run-tests.py` from this folder. It builds the app, runs the unit cases, writes a sample note with `TelicDesktop.exe --write-sample <folder>`, and checks that note with `protocol/conformance.py` and with the real MCP server (`collect_notes`). Exit code 0 means every step passed.
+
+The unit cases port the Mac tests: selector and id, routes, the Point key, the wait, the 2-display box case, and the store.
+
+Other switches of `TelicDesktop.exe`:
+- `--write-sample <dir>`: write one note into `<dir>`, then exit.
+- `--pick X,Y`: print the part at a screen pixel as JSON, then exit. It only reads.
+- Test variables: `TELIC_DESKTOP_DIR`, `TELIC_NO_WAKE=1` (no worker ring, no dialog), `TELIC_KIT`.
+
+## Known gaps
+- `state.url` is empty. The app does not read the address of a browser window yet. Routes by `port` use the window title only.
+- The overlay, the comment box and the cards compile and run, but a person must check them on screen. The tests do not click.
+- The picture is taken at the moment of the click. An outline of a part picked earlier can show in it.
