@@ -113,9 +113,10 @@ try {
     }
     else if (name === "key") {
       const mods = val.split("+"), k = mods.pop(), md = mods.reduce((n, m) => n | ({ Alt: 1, Control: 2, Meta: 4, Shift: 8 }[m] || 0), 0); // key=Meta+Enter
+      const kc = /^[a-z]$/i.test(k) ? "Key" + k.toUpperCase() : /^\d$/.test(k) ? "Digit" + k : k; // key=Alt+p sends code KeyP, as a real keyboard does
       const named = { Enter: [13, "\r"], Escape: [27], Tab: [9], ArrowLeft: [37], ArrowRight: [39] }[k] || [k.toUpperCase().charCodeAt(0), k];
-      await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: k, code: k, modifiers: md, windowsVirtualKeyCode: named[0], text: md ? undefined : named[1] });
-      await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: k, modifiers: md, windowsVirtualKeyCode: named[0] });
+      await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: k, code: kc, modifiers: md, windowsVirtualKeyCode: named[0], text: md ? undefined : named[1] });
+      await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: kc, modifiers: md, windowsVirtualKeyCode: named[0] });
       await sleep(150); console.log("✔ key " + val);
     }
     else if (name === "size") { const [w, h] = val.split("x").map(Number); await cdp("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(300); console.log("✔ size " + val); } // size=390x800

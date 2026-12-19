@@ -132,6 +132,7 @@ body.labels .bar :is(#pointBtn,#toolBtn,#askBtn,#reqBtn,#gearBtn){width:auto;asp
 .look{border:0;margin:0;padding:0;display:flex;flex-direction:column}
 .look .ks{padding:.17em 0;border-top:1px solid var(--hair)}.look .ks:first-child{border-top:0;padding-top:0}
 .look .ks h4{margin:0;padding:.5em 1em .17em;font-size:1em;font-weight:600;line-height:1.33;color:var(--muted)}
+.look .zm{display:flex;align-items:center;gap:.5em}
 .look .kr{display:grid;grid-template-columns:9.4em minmax(0,1fr);column-gap:.67em;align-items:center;min-height:2.33em;padding:0 1em}
 .look .agl{font-weight:400;color:var(--muted);white-space:nowrap}
 .look .kr:hover .agl,.look .tg:hover .tl{color:var(--ink)}
@@ -256,6 +257,7 @@ body.labels .bar :is(#pointBtn,#toolBtn,#askBtn,#reqBtn,#gearBtn){width:auto;asp
     </section>
     <section class="ks" aria-labelledby="khBehavior"><h4 id="khBehavior">Behavior</h4>
       <label class="tg"><input type="checkbox" role="switch" id="kMotion" aria-label="Motion and animations" autocomplete="off"><span class="trk" aria-hidden="true"></span><span class="tl">Motion</span><span class="tv" aria-hidden="true"></span></label>
+      <div class="kr"><span class="agl">Point key</span><div class="zm"><button class="linkbtn" id="pkBtn" type="button" aria-pressed="false" aria-label="Point key. Click, then press the new key." title="Click, then press the new key. Esc cancels."></button><button class="linkbtn" id="pkReset" type="button">Default</button></div></div>
     </section>
     <button class="linkbtn" id="lookReset" type="button">Reset look</button>
   </div>
@@ -295,6 +297,47 @@ const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function load(k, d) { try { const v = localStorage.getItem(KEY + k); return v == null ? d : JSON.parse(v); } catch { return d; } }
 function save(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} if (k === "queue" || k === "sent") notesDirty(); }
+// ---- the Point key: one key turns Point mode on and off. Default Alt+P (Option+P on a Mac). ----
+// The plugin setting point_key puts the page's own default in at build time; Settings > Point key changes it for this page.
+const PK = (() => {
+  const MODS = [["Ctrl", "ctrlKey"], ["Alt", "altKey"], ["Shift", "shiftKey"], ["Meta", "metaKey"]];
+  const ALIAS = { ctrl: "Ctrl", control: "Ctrl", alt: "Alt", option: "Alt", opt: "Alt", shift: "Shift", meta: "Meta", cmd: "Meta", command: "Meta" };
+  // "option+p" gives "Alt+P"; null unless F1-F12, or a letter or digit with Ctrl, Alt or Meta (a plain letter would eat typing). Same rules as point_key() in scripts/embed_feedback.py.
+  function norm(s) {
+    const ps = String(s || "").split("+").map((x) => x.trim()), key = ps.pop().toUpperCase(), got = new Set();
+    for (const p of ps) { const m = ALIAS[p.toLowerCase()]; if (!m || got.has(m)) return null; got.add(m); }
+    if (!/^F([1-9]|1[0-2])$/.test(key) && !(/^[A-Z0-9]$/.test(key) && ["Ctrl", "Alt", "Meta"].some((m) => got.has(m)))) return null;
+    return [...MODS.map((m) => m[0]).filter((m) => got.has(m)), key].join("+");
+  }
+  // The key an event presses, read from ev.code: Option+P on a Mac types π, but its code is still KeyP.
+  function of(ev) {
+    const c = String(ev.code || ""), k = /^Key[A-Z]$/.test(c) ? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : /^F([1-9]|1[0-2])$/.test(c) ? c : "";
+    return k ? norm([...MODS.filter((m) => ev[m[1]]).map((m) => m[0]), k].join("+")) : null;
+  }
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+  const show = (k) => (mac ? k.replace("Alt", "Option").replace("Meta", "Cmd") : k);
+  return { norm, of, show, typing: (t) => !!t?.matches?.("input, textarea, select, [contenteditable], [contenteditable] *") };
+})();
+const pointKey = () => PK.norm(load("pointKey", "")) || PK.norm(SITE.pointKey) || "Alt+P"; // SITE.pointKey: site_review.py make --point-key
+let pkRec = false, pkT = 0;
+function pkPaint(msg) {
+  clearTimeout(pkT); $("pkBtn").textContent = msg || (pkRec ? "Press the new key…" : PK.show(pointKey()));
+  $("pkBtn").setAttribute("aria-pressed", String(pkRec)); if (msg) pkT = setTimeout(() => pkPaint(), 2500);
+  if (!pointing) $("pointBtn").title = `Point and comment (${PK.show(pointKey())})`;
+}
+// While Settings waits for a new key, the next key is the new Point key (Esc cancels). Otherwise the Point key turns Point mode on and off.
+function pkKey(ev) {
+  if (pkRec && !$("pkBtn").getClientRects().length) { pkRec = false; pkPaint(); } // Settings closed while it waited
+  if (pkRec) {
+    if (/^(Control|Alt|Shift|Meta)$/.test(ev.key)) return; // wait for the key that goes with them
+    ev.preventDefault(); ev.stopImmediatePropagation(); pkRec = false;
+    if (ev.key === "Escape") return pkPaint();
+    const k = PK.of(ev); if (!k) return pkPaint("✖ Use Ctrl, Alt or Cmd with a letter");
+    save("pointKey", k); return pkPaint("✔ " + PK.show(k));
+  }
+  if (ev.repeat || ev.isComposing || PK.of(ev) !== pointKey() || PK.typing(ev.target) || !!document.querySelector("dialog[open]")) return;
+  ev.preventDefault(); setPointing(!pointing);
+}
 function toast(text) { const t = el("div", "toast", text); document.body.append(t); setTimeout(() => t.remove(), 5000); }
 const POPS = [["qPop", "qSend"], ["reqPop", "reqBtn"], ["gearPop", "gearBtn"], ["askPanel", "askBtn"], ["tPop", "tChip"]];
 function syncAria() { for (const [p, b] of POPS) $(b).setAttribute("aria-expanded", String(!$(p).hidden)); }
@@ -388,6 +431,7 @@ function wire(d) {
   d.addEventListener("dragstart", (ev) => { if (pointing) ev.preventDefault(); }, true);
   d.addEventListener("pointercancel", () => { drag = null; d.querySelector(".__rv-marq")?.remove(); }, true);
   d.addEventListener("keydown", (ev) => { if (ev.key === "Escape") escapeAll(); }); // keys typed inside the page copy do not reach this page
+  d.addEventListener("keydown", pkKey, true); // so the Point key works with the focus inside the copy too
   d.addEventListener("scroll", () => { $("hl").style.display = "none"; drawPill(); }, true); // the pill is fixed; the marks inside the copy scroll with it
   if (pointing && d.body) { d.body.style.cursor = "crosshair"; d.body.style.userSelect = "none"; } // Point was clicked while this page loaded
   ro?.disconnect(); ro = new d.defaultView.ResizeObserver(follow); ro.observe(d.documentElement); // the copy's layout changed: the marks follow their parts
@@ -518,7 +562,7 @@ addEventListener("resize", follow);
 function setPointing(on) {
   if (on) setTool(false);
   pointing = on; $("pointBtn").setAttribute("aria-pressed", String(on));
-  $("pointBtn").title = on ? "✔ Click or drag over parts (Esc ends)" : "Point and comment"; $("pointBtn").setAttribute("aria-label", on ? "Pointing (Esc ends)" : "Point and comment"); $("pointBtn").querySelector(".lb").textContent = on ? "✔ Pointing" : "Point and comment";
+  $("pointBtn").title = on ? "✔ Click or drag over parts (Esc ends)" : `Point and comment (${PK.show(pointKey())})`; $("pointBtn").setAttribute("aria-label", on ? "Pointing (Esc ends)" : "Point and comment"); $("pointBtn").querySelector(".lb").textContent = on ? "✔ Pointing" : "Point and comment";
   if (doc?.body) { doc.body.style.cursor = on ? "crosshair" : ""; doc.body.style.userSelect = on ? "none" : ""; }
   if (!on) { $("pop").hidden = true; $("hl").style.display = "none"; drag = null; doc?.querySelector(".__rv-marq")?.remove(); clearGroup(); }
 }
@@ -1262,6 +1306,8 @@ $("tCopy").onclick = () => {
 $("page").replaceChildren(...PAGES.map(([k, t]) => { const o = el("option", null, t); o.value = k; return o; }));
 $("page").onchange = () => go($("page").value);
 $("pointBtn").onclick = () => setPointing(!pointing);
+$("pkBtn").onclick = () => { pkRec = !pkRec; pkPaint(); }; $("pkReset").onclick = () => { pkRec = false; save("pointKey", ""); pkPaint("✔ " + PK.show(pointKey())); };
+document.addEventListener("keydown", pkKey, true); pkPaint();
 { const on = load("labels", false) === true; $("lblChk").checked = on; document.body.classList.toggle("labels", on); } // word labels beside the icons (off by default)
 $("lblChk").onchange = () => { save("labels", $("lblChk").checked); document.body.classList.toggle("labels", $("lblChk").checked); };
 // Look: text size, buttons, color, layout and behavior for the kit's own UI. One key (kit.look); the head script applies the text size and theme before first paint.

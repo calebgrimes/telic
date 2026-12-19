@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.28.0 (2026-12-18)
+The owner's ask: a key that turns Point mode on, with a default, a setting at install, and a way to change it.
+- **The Point key.** Alt+P (Option+P on a Mac) turns Point mode on and off in the app page, in Site Review, and in the embed block. In Site Review it also works with the focus inside the page copy. On the embed block it opens the collapsed bar first. The key does nothing while the focus is in a field. The page reads the key from `KeyP`-style codes, so Option+P on a Mac (which types π) still counts.
+- **A plugin setting.** `userConfig.point_key` in `plugin.json` (default `Alt+P`, so the install asks nothing). Change it with `/plugin configure telic@telic` or in `/config`. The new-app and Site Review skills pass it to `scaffold.py` and `site_review.py make` as `--point-key`. The artifact hook reads it from `CLAUDE_PLUGIN_OPTION_POINT_KEY` and adds `--point-key` to the `embed_feedback.py` command it gives Claude.
+- **One rule for a valid key.** Ctrl, Alt (Option) or Meta (Cmd) with a letter or digit, or F1-F12. A plain letter, Shift with a letter, a doubled modifier, or another key is refused with a message. An empty setting gives Alt+P. `point_key()` in `scripts/embed_feedback.py` and `PK.norm` in each page use the same rule.
+- **Change it on one page.** Settings > Point key: click, then press the new key (Esc cancels). Default (Reset on the embed block) goes back to the page's own key. The Point button's tooltip names the key.
+- **Where the key is stored.** The app page: `<meta name="telic-point-key">`. Site Review: `SITE.pointKey`. The embed block: `data-point-key` on `#aflKit`. The embed marker is now v8: run `scripts/embed_feedback.py` on a page again to get the key.
+- **Checks.** `scripts/embed_feedback.py --selftest`: 4 new rows (18 in all), each with a break. `templates/qa/clicks.mjs`, `scripts/site_clicks.mjs` and `scripts/embed_clicks.mjs`: 6, 7 and 7 new checks, each with a break. The checks set the page's own key first, so a new app made with another key still passes its own `qa/clicks.mjs`. Tested with an app and a Mac app made with `--point-key Ctrl+Alt+K`: `verify.py` and `qa/clicks.mjs` 0 FAIL. `templates/qa/desk.mjs` now sends `KeyP`-style codes for letter and digit keys, as a real keyboard does.
+
 ## 0.27.6 (2026-12-18)
 The owner's ask: a drag frame that finds nothing must say so.
 - **An empty drag frame now answers.** In Point mode, a frame that holds no part (for example on a page drawn on a canvas) shows "✖ Nothing picked: no part sits inside that frame. Click a part, or drag over parts." A frame that holds parts works as before.

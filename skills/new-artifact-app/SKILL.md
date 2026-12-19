@@ -38,7 +38,7 @@ If the data is private (clients, health, money, passwords), say this: the page h
 Run one command. Add `--target mac` for the Mac app, and `--connect` if the answer to question 3 was yes:
 
 ```
-python3 ${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.py --name "<name>" --dir <folder> [--target mac] [--connect] --purpose "<answer 1>" --users "<answer 4>" --data "<answer 5>"
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.py --name "<name>" --dir <folder> [--target mac] [--connect] --purpose "<answer 1>" --users "<answer 4>" --data "<answer 5>" --point-key "${user_config.point_key}"
 ```
 
 It writes `index.html`, `verify.py`, `changes.md`, `intent.md`, `README.md`, `tools/ask.py`, and `qa/` (`fake.js`, `build_preview.py`, `desk.mjs`, `clicks.mjs`). The Mac app also gets `electron/`, `tools/app_drive.py`, and `qa/mac_app.py`; `--connect` adds `tools/mcp_server.py`. It refuses a folder that already has an `index.html`.

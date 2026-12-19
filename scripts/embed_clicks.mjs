@@ -114,6 +114,29 @@ const SNAP = `(() => { const P = ["display","position","fontFamily","fontSize","
 const vis = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].filter((x) => x.getClientRects().length)`;
 const same = (a, b, name) => { try { const x = JSON.parse(a.slice(5)), y = JSON.parse(b.slice(5)), bad = Object.keys(x).filter((k) => x[k] !== y[k]); return bad.length ? `✖ FAIL ${name} (${bad.join(", ")})` : `✔ PASS ${name}`; } catch { return `✖ FAIL ${name} (no snapshot)`; } };
 
+// 0.28: the Point key turns Point mode on and off; Settings > Point key changes it. Shared by the checks and their breaks.
+// The steps set the page's build key to Ctrl+Alt+J and its own key to Alt+P first, so they pass whatever key a new app was made with.
+const KY = {
+  base: "the page's build key (Ctrl+Alt+J here) turns Point mode on",
+  on: "the Point key (Alt+P) turns Point mode on, and pressed again turns it off",
+  other: "another key (Alt+O) does not turn Point mode on",
+  set: "Settings > Point key takes the next key pressed (Ctrl+Alt+K) and shows it",
+  use: "the new Point key (Ctrl+Alt+K) works and the old one (Alt+P) no longer does",
+  reset: "Default (or Reset) in Settings goes back to the page's build key",
+  frame: "the Point key works with the focus inside the page copy",
+  opens: "the Point key opens the collapsed kit and turns Point mode on",
+};
+// setBase: JS that sets the page's build key to Ctrl+Alt+J.
+const keySteps = (check, point, gear, pk, reset, setBase) => {
+  const on = `document.getElementById("${point}").getAttribute("aria-pressed") === "true"`;
+  return [`eval=(${setBase}, "ok")`, "key=Control+Alt+j", "wait=150", check(KY.base, on), "key=Escape", "wait=150",
+    `click=#${gear}`, `click=#${pk}`, "key=Alt+p", `click=#${gear}`, "wait=150",
+    "key=Alt+p", "wait=150", `eval=(window.__k1 = ${on}, "ok")`, "key=Alt+p", "wait=150", check(KY.on, `window.__k1 && !(${on})`),
+    "key=Alt+o", "wait=150", check(KY.other, `!(${on})`),
+    `click=#${gear}`, `click=#${pk}`, "key=Control+Alt+k", "wait=150", check(KY.set, `/^✔ Ctrl\\+(Option|Alt)\\+K$/.test(document.getElementById("${pk}").textContent)`),
+    `click=#${gear}`, "wait=150", "key=Control+Alt+k", "wait=150", `eval=(window.__k2 = ${on}, "ok")`, "key=Escape", "wait=150", "key=Alt+p", "wait=150", check(KY.use, `window.__k2 && !(${on})`),
+    "key=Escape", `click=#${gear}`, `click=#${reset}`, `click=#${gear}`, "wait=150", "key=Control+Alt+j", "wait=150", check(KY.reset, on), "key=Escape", "wait=150"];
+};
 const RUNS = [
   // 0: collapsed, expand, collapse, remember, and the host page unchanged
   (brk) => {
@@ -265,8 +288,21 @@ const RUNS = [
   },
 ];
 
+RUNS.push((brk) => [
+  ...desk(write(withEmbed(PAGE(), brk)), ["key=Alt+p", "wait=200",
+    check(KY.opens, `document.getElementById("aflKit").dataset.open === "1" && document.getElementById("aflPoint").getAttribute("aria-pressed") === "true"`),
+    "key=Alt+p", "wait=150", ...keySteps(check, "aflPoint", "aflSet", "aflPk", "aflReset", `document.getElementById("aflKit").dataset.pointKey = "Ctrl+Alt+J"`)]),
+]);
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
+  // 0.28 breaks: the Point key (the last run)
+  ['ev.preventDefault(); if (ROOT.dataset.open !== "1") setOpen(true, true); setPointing(!pointing);', "ev.preventDefault(); setPointing(!pointing);", KY.opens, [RUNS.length - 1]],
+  ["|| PK.of(ev) !== pointKey() ||", "|| !PK.of(ev) ||", KY.other, [RUNS.length - 1]],
+  ['$("aflPk").onclick = () => { pkRec = !pkRec; pkPaint(); };', '$("aflPk").onclick = () => {};', KY.set, [RUNS.length - 1]],
+  ['if (ROOT.dataset.open !== "1") setOpen(true, true); setPointing(!pointing);', 'if (ROOT.dataset.open !== "1") setOpen(true, true);', KY.on, [RUNS.length - 1]],
+  ['save("pointKey", k); return pkPaint', 'return pkPaint', KY.use, [RUNS.length - 1]],
+  ['save("pointKey", ""); pkRec = false;', 'pkRec = false;', KY.reset, [RUNS.length - 1]],
+  ['|| PK.norm(ROOT.dataset.pointKey) ||', '||', KY.base, [RUNS.length - 1]],
   ['<div id="aflKit" data-open="0"', '<div id="aflKit" data-open="1"', N.collapsed, [0]],
   ['$("aflFab").onclick = () => setOpen(true);', '$("aflFab").onclick = () => {};', N.expand, [0]],
   ['$("aflMin").onclick = () => setOpen(false);', '$("aflMin").onclick = () => {};', N.collapse, [0]],

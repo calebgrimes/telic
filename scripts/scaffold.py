@@ -2,7 +2,7 @@
 
 Usage:
   python3 scaffold.py --name "Reading List" --dir ~/apps/reading-list [--target artifact|mac] [--connect] \
-      --purpose "One line on why the app exists." --users "Who uses it." --data "What data it shows."
+      --purpose "One line on why the app exists." --users "Who uses it." --data "What data it shows." [--point-key Alt+P]
 
 --target artifact (the default): one Claude artifact that the person installs with "Install as app".
 --target mac: the same page in a Mac app of its own (electron/), with tools/app_drive.py for Claude's pointer.
@@ -16,6 +16,8 @@ import argparse, datetime, os, re, shutil, sys, zlib
 from pathlib import Path
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from embed_feedback import point_key_or_exit  # one rule for the Point key in every script
 FILES = ["index.html", "verify.py", "changes.md", "intent.md", "README.md", "tools/ask.py",
          "qa/fake.js", "qa/build_preview.py", "qa/desk.mjs", "qa/clicks.mjs", "qa/look_steps.mjs", "qa/quick_steps.mjs", "gitignore"]
 MAC_FILES = ["electron/main.js", "electron/preload.js", "electron/package.json", "electron/package.mjs", "tools/app_drive.py", "qa/mac_app.py"]
@@ -44,6 +46,7 @@ def main(argv=None):
     a.add_argument("--purpose", default="(Say in one line why this app exists.)")
     a.add_argument("--users", default="(Say who uses it.)")
     a.add_argument("--data", default="(Say what data it shows and where that data lives.)")
+    a.add_argument("--point-key", default="", help="the key that turns Point mode on (default: the plugin setting point_key, else Alt+P)")
     a.add_argument("--force", action="store_true")
     o = a.parse_args(argv)
 
@@ -64,6 +67,7 @@ def main(argv=None):
         "DEBUG_PORT": str(9400 + zlib.crc32(slug.encode()) % 500),  # one port per app, so two kit apps can run at once
         "APP_PURPOSE": clean(o.purpose), "APP_USERS": clean(o.users), "APP_DATA": clean(o.data),
         "DATE": datetime.date.today().isoformat(),
+        "POINT_KEY": point_key_or_exit(o.point_key),
     }
     files = FILES + (MAC_FILES if o.target == "mac" else []) + (CONNECT_FILES if o.connect else [])
     for rel in files:

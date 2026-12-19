@@ -32,7 +32,7 @@ Warning: the publish sends a copy of every file in the served folder that is not
 
 ## Step 2: Make the page
 ```
-python3 ${CLAUDE_PLUGIN_ROOT}/scripts/site_review.py make --site <served folder> --name "<name>" --out <review folder> [--repo <work folder>] [--exclude "<glob>"]...
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/site_review.py make --site <served folder> --name "<name>" --out <review folder> --point-key "${user_config.point_key}" [--repo <work folder>] [--exclude "<glob>"]...
 python3 <review folder>/site_review.py check
 python3 <review folder>/site_review.py files
 ```

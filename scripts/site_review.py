@@ -2,7 +2,7 @@
 """Site Review: a private artifact page that shows copies of a static site's pages, with Point and comment on top.
 
 Usage:
-  python3 site_review.py make --site <served folder> --name "<site name>" --out <review folder> [--repo <folder>] [--exclude <glob>]... [--purpose "<one line>"]
+  python3 site_review.py make --site <served folder> --name "<site name>" --out <review folder> [--repo <folder>] [--exclude <glob>]... [--purpose "<one line>"] [--point-key Alt+P]
   python3 <review folder>/site_review.py check      # PASS if every page in review.html has its file in the site folder
   python3 <review folder>/site_review.py files      # the publish list: [{"as", "path"}], review.html as index.html, site files under site/
   python3 site_review.py --selftest                 # builds a fake site in a temp folder and proves check can fail
@@ -96,6 +96,12 @@ def read_site(page: Path):
     return json.loads(m.group(1))
 
 
+def point_key(o):
+    sys.path.insert(0, str(HERE))  # make runs from the plugin's scripts folder, beside embed_feedback.py
+    from embed_feedback import point_key_or_exit
+    return point_key_or_exit(getattr(o, "point_key", ""))
+
+
 def make(o):
     site, out = expand(o.site), expand(o.out)
     if not (site / "index.html").is_file():
@@ -113,7 +119,7 @@ def make(o):
     files = site_files(site, o.exclude, out)
     top = sorted({f.split("/")[0] for f in files})
     data = {"name": name, "dir": tilde(repo), "site": tilde(site), "review": tilde(out), "exclude": o.exclude,
-            "kitDir": tilde(KIT_ROOT) if KIT_ROOT else "", "pages": pages_of(site, files), "top": "|".join(re.escape(t) for t in top)}
+            "kitDir": tilde(KIT_ROOT) if KIT_ROOT else "", "pointKey": point_key(o), "pages": pages_of(site, files), "top": "|".join(re.escape(t) for t in top)}
     js = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")  # a page title must not close the script tag
     text = TEMPLATE.read_text()
     if not LINE.search(text):
@@ -264,6 +270,7 @@ def main(argv=None):
     m.add_argument("--repo", help="the folder the change worker works in (default: the git root of --site)")
     m.add_argument("--exclude", action="append", default=[], help="a glob of site paths to leave out; repeat it")
     m.add_argument("--purpose", default="", help="one line on why the site exists, for the draft intent.md")
+    m.add_argument("--point-key", default="", help="the key that turns Point mode on (default: the plugin setting point_key, else Alt+P)")
     for c in ("check", "files"):
         s = sub.add_parser(c)
         s.add_argument("--out", default=str(HERE), help="the review folder (default: this script's folder)")

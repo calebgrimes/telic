@@ -38,6 +38,9 @@ def need(html, how, path=None):
     if s in ("current", "off", "full"):  # full: the app template or Site Review has the whole loop already
         return None
     cmd = f'python3 "{os.path.join(HERE, "embed_feedback.py")}"'
+    key = ef.point_key(os.environ.get("CLAUDE_PLUGIN_OPTION_POINT_KEY"))  # the plugin setting reaches hooks only, so the hook passes it on
+    if key and key != ef.POINT_KEY_DEFAULT:
+        cmd += f" --point-key {key}"
     what = "has an old feedback-loop block" if s in ("old", "broken") else "has no feedback loop"
     run = f'Run: {cmd} "{path}".' if path else f"First save the page text to a file. Then run: {cmd} <that file>."
     last = "Publish the same artifact again, once, with publish_files and that file as index.html (same slug)."
