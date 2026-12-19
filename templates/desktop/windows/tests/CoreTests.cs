@@ -175,6 +175,28 @@ namespace Telic
             var m = PointKey.Parse("Ctrl+Win+K");
             Check("Ctrl+Win+K: MOD_CONTROL|MOD_WIN and the K key", m.Modifiers == 2 + 8 && m.VirtualKey == 0x4B);
             Check("F5 is VK 0x74, Shift adds MOD_SHIFT", PointKey.Parse("F5").VirtualKey == 0x74 && PointKey.Parse("Alt+Shift+7").Modifiers == 1 + 4 && PointKey.Parse("Alt+Shift+7").VirtualKey == 0x37);
+            // The shared key of the Telic pages (the Mac test sharedPointKeyComesFromThePagesFile).
+            string dir = Path.Combine(Path.GetTempPath(), "telic-shared-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string f = Path.Combine(dir, "settings.json");
+                Check("shared key: no file gives none", SharedSettings.PointKey(f) == null);
+                File.WriteAllText(f, "{\"kit.pointKey\": \"\\\"Ctrl+Alt+K\\\"\", \"kit.labels\": \"true\"}");
+                Same("shared key: the value a page writes", SharedSettings.PointKey(f), "Ctrl+Alt+K");
+                Same("shared key wins over the own key", PointKey.Parse(SharedSettings.Choose(SharedSettings.PointKey(f), "Alt+O")).Text, "Ctrl+Alt+K");
+                File.WriteAllText(f, "{\"kit.pointKey\": \"\\\"\\\"\"}");
+                Check("shared key: an empty value gives none", SharedSettings.PointKey(f) == null);
+                Same("shared key: none gives the own key", SharedSettings.Choose(null, "Alt+O"), "Alt+O");
+                File.WriteAllText(f, "not json");
+                Check("shared key: bad JSON gives none", SharedSettings.PointKey(f) == null);
+                File.WriteAllText(f, "{\"kit.pointKey\": \"Ctrl+Alt+K\"}");
+                Check("shared key: a value that is not JSON text gives none", SharedSettings.PointKey(f) == null);
+                File.WriteAllText(f, "{\"kit.pointKey\": \"\\\"Alt+Space\\\"\"}");
+                string badKey = SharedSettings.Choose(SharedSettings.PointKey(f), "Alt+O");
+                Check("shared key: an invalid key is refused, the default Alt+P is used (as the Mac does)", PointKey.Parse(badKey) == null && PointKey.Default().Text == "Alt+P");
+            }
+            finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
             Same("settings: debounce is clamped", Settings.FromJson("{\"debounce_seconds\": 9000}").Wait, 600);
             Same("settings: default wait is 20", Settings.FromJson("").Wait, 20);
             var st = Settings.FromJson("{\"picture\": false, \"text_excerpt\": false, \"debounce_seconds\": 1, \"point_key\": \"Ctrl+F2\"}");

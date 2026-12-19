@@ -31,6 +31,7 @@ All files sit in `%USERPROFILE%\.config\telic\desktop`. Set `TELIC_DESKTOP_DIR` 
 | File | Writer | Use |
 |---|---|---|
 | `settings.json` | you | `point_key`, `debounce_seconds`, `picture`, `text_excerpt`, `kit_dir` |
+| `%USERPROFILE%\.telic\settings.json` | the Telic pages | the shared Point key, `kit.pointKey`. It wins over `point_key`. The app reads it again every second and switches keys at once. If the new key is taken, the old key stays and the chip says why. Set `TELIC_SHARED_SETTINGS` to use another path (tests). |
 | `routes.json` | you | which app goes to which surface (see `../routes.example.json`) |
 | `app-state.json` | the app | cards you have closed |
 | `surfaces\<id>\queue.json` | the app | notes in the wait |

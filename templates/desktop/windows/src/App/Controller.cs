@@ -13,15 +13,18 @@ namespace Telic
     class HotkeyWindow : NativeWindow
     {
         public event Action Pressed;
+        int id;   // 0 = none; the ids 1 and 2 take turns, so a new key is tried while the old one still works
+        /// <summary>Register a key. If it fails, the old key stays registered.</summary>
         public bool Register(PointKey k, out int error)
         {
-            var cp = new CreateParams(); cp.Parent = Native.HWND_MESSAGE;
-            CreateHandle(cp);
-            bool ok = Native.RegisterHotKey(Handle, 1, k.Modifiers | 0x4000, k.VirtualKey);   // MOD_NOREPEAT
+            if (Handle == IntPtr.Zero) { var cp = new CreateParams(); cp.Parent = Native.HWND_MESSAGE; CreateHandle(cp); }
+            int next = id == 1 ? 2 : 1;
+            bool ok = Native.RegisterHotKey(Handle, next, k.Modifiers | 0x4000, k.VirtualKey);   // MOD_NOREPEAT
             error = ok ? 0 : System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+            if (ok) { if (id != 0) Native.UnregisterHotKey(Handle, id); id = next; }
             return ok;
         }
-        public void Unregister() { if (Handle != IntPtr.Zero) { Native.UnregisterHotKey(Handle, 1); DestroyHandle(); } }
+        public void Unregister() { if (Handle != IntPtr.Zero) { if (id != 0) Native.UnregisterHotKey(Handle, id); id = 0; DestroyHandle(); } }
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == Native.WM_HOTKEY && Pressed != null) Pressed();
@@ -69,25 +72,16 @@ namespace Telic
             settings = Settings.FromJson(ReadOrNull(store.SettingsPath));
             routes = Routes.FromJson(ReadOrNull(store.RoutesPath));
             wait = new Wait(settings.Wait);
-            key = PointKey.Parse(settings.PointKey);
-            string keyNote = "";
-            if (key == null)
-            {
-                keyProblem = "\u2716 point_key '" + Limits.Trim(settings.PointKey ?? "", 30) + "' is not valid. Alt+P is used.";
-                keyNote = " (the point_key '" + settings.PointKey + "' is not valid: the default Alt+P is used)";
-                key = PointKey.Default();
-            }
             seen = store.AppState();
             sync.CreateControl(); var h = sync.Handle;
-            int err;
             hot.Pressed += TogglePoint;
-            if (!hot.Register(key, out err))
+            int err = ApplyKey(true);
+            if (err != 0)
             {
-                Log.Write("hotkey FAILED " + key.Text + " (Windows error " + err + "): another app may use this key. Set point_key in settings.json.");
-                if (!NoWake) MessageBox.Show("\u2716 The Point key " + key.Text + " is in use by another app (Windows error " + err + ").\nSet \"point_key\" in settings.json to another key, then start Telic again.", "Telic Desktop");
+                Log.Write("hotkey FAILED " + keyWanted.Text + " (Windows error " + err + "): another app may use this key. Set point_key in settings.json.");
+                if (!NoWake) MessageBox.Show("\u2716 The Point key " + keyWanted.Text + " is in use by another app (Windows error " + err + ").\nSet \"point_key\" in settings.json or in a Telic page, then start Telic again.", "Telic Desktop");
                 return 3;
             }
-            Log.Write("hotkey registered " + key.Text + keyNote);
             Log.Write("store " + store.Root);
             chip = new ChipForm(); chip.Clicked += ShowList;
             if (keyProblem != null) Say(keyProblem, true, 20);
@@ -99,6 +93,40 @@ namespace Telic
             menu.Items.Add("Quit", null, (s, e) => Quit());
             tray.ContextMenuStrip = menu;
             timer.Interval = 1000; timer.Tick += (s, e) => Tick(); timer.Start();
+            return 0;
+        }
+
+        PointKey keyWanted;
+        string keyRaw; bool keyKnown;
+
+        /// <summary>
+        /// The Point key: the shared key of the Telic pages first, then point_key of settings.json, then Alt+P.
+        /// An invalid shared or own key is refused with a message and the default Alt+P is used (as the Mac build does).
+        /// Called at the start and once a second. Returns 0, or the Windows error when the first registration fails.
+        /// If a later key is taken, the old key stays and the chip shows the reason.
+        /// </summary>
+        int ApplyKey(bool first)
+        {
+            string raw = SharedSettings.Choose(SharedSettings.PointKey(SharedSettings.Path()), settings.PointKey);
+            if (keyKnown && raw == keyRaw) return 0;     // no change: keep the key that is registered
+            keyKnown = true; keyRaw = raw;
+            var want = PointKey.Parse(raw);
+            var k = want ?? PointKey.Default();
+            keyWanted = k;
+            string problem = want == null ? "\u2716 The Point key '" + Limits.Trim(raw ?? "", 30) + "' is not valid. Use Ctrl, Alt or Win with a letter or digit, or F1 to F12. Alt+P is used." : null;
+            if (key != null && key.Text == k.Text) { keyProblem = problem; if (problem != null) Say(problem, true, 20); return 0; }
+            int err;
+            if (!hot.Register(k, out err))
+            {
+                if (first) return err;
+                string why = "\u2716 The Point key " + k.Text + " is taken by another app (Windows error " + err + "). " + key.Text + " stays.";
+                Say(why, true, 20); Log.Write(why);
+                return 0;
+            }
+            key = k; keyProblem = problem;
+            Log.Write("hotkey registered " + key.Text + (problem != null ? " (" + problem.Substring(2) + ")" : ""));
+            if (tray != null) tray.Text = "Telic Desktop (" + key.Text + ")";
+            if (problem != null && !first) Say(problem, true, 20);
             return 0;
         }
 
@@ -310,6 +338,7 @@ namespace Telic
             tickCount++;
             try
             {
+                ApplyKey(false);
                 int queued = 0;
                 var surfaces = store.Surfaces();
                 foreach (var s in surfaces) queued += store.Queue(s).Count;

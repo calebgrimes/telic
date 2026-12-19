@@ -74,4 +74,35 @@ namespace Telic
             }
         }
     }
+
+    /// <summary>
+    /// The Point key the Telic pages share: "kit.pointKey" in %USERPROFILE%\.telic\settings.json. The pages keep each value as
+    /// JSON text, so the key is a JSON string inside a string ("\"Ctrl+Alt+K\""). A missing file, bad JSON or an empty value gives null.
+    /// </summary>
+    public static class SharedSettings
+    {
+        /// <summary>The shared file. TELIC_SHARED_SETTINGS replaces the path (tests).</summary>
+        public static string Path()
+        {
+            string e = Environment.GetEnvironmentVariable("TELIC_SHARED_SETTINGS");
+            if (!string.IsNullOrEmpty(e)) return e;
+            return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".telic", "settings.json");
+        }
+
+        public static string PointKey(string path)
+        {
+            try
+            {
+                var o = Json.Obj(Json.Parse(System.IO.File.ReadAllText(path)));
+                string raw = o == null ? null : Json.Str(o, "kit.pointKey");
+                if (raw == null) return null;
+                string v = Json.Parse(raw) as string;
+                return v == null || v.Trim().Length == 0 ? null : v;
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>The shared key first, so a page and the overlay use one key. Then the overlay's own point_key.</summary>
+        public static string Choose(string shared, string own) { return shared ?? own; }
+    }
 }
