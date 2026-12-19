@@ -314,7 +314,8 @@ document.addEventListener("pointerup", (ev) => {
   const d = drag; drag = null; if (!pointing || !d?.moved) return;
   ateClick = true; setTimeout(() => { ateClick = false; }, 0);
   const m = $("aflMq").getBoundingClientRect(); $("aflMq").hidden = true;
-  for (const e of partsIn(m)) if (!group.some((g) => g.el === e)) { const r = e.getBoundingClientRect(); group.push({ el: e, x: r.left + r.width / 2, y: r.top + r.height / 2, drag: true }); }
+  const found = partsIn(m); if (!found.length) say("✖ Nothing picked: no part sits inside that frame. Click a part, or drag over parts.", true);
+  for (const e of found) if (!group.some((g) => g.el === e)) { const r = e.getBoundingClientRect(); group.push({ el: e, x: r.left + r.width / 2, y: r.top + r.height / 2, drag: true }); }
   drawBoxes(); if (group.length && !ev.shiftKey) openBox(ev.clientX, ev.clientY);
 }, true);
 document.addEventListener("click", (ev) => {
