@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.1 (2026-12-19)
+The owner's ask: "make the overlay use the same Point key".
+- **One Point key for the pages and the desktop overlay.** The Mac overlay now takes `kit.pointKey` from `~/.telic/settings.json`, the file the Telic pages share. It reads the file every second, so a new key set in any page's Settings works in the overlay at once. If no page set a key (or Default was chosen), the overlay's own `point_key` counts, then `Alt+P`. `protocol/desktop.md` now says the same for the Windows build.
+- **Checks.** `swift test`: 1 new test (27 in all), proven to fail when the overlay's own key wins.
+
 ## 0.30.0 (2026-12-19)
 The owner's ask: "whatever settings you choose stay persistent across the computer usage - regardless of the app / context you're in". Before this, the Point key, App zoom, App colors and Word labels were saved per page, so a choice in one app did not reach another.
 - **One set of Settings.** The Point key, Word labels, App zoom, App colors, Look (`kit.look`) and the AI (`kit.agent`) are the same in every Telic page: an app, Site Review, and the embed block. The embed block's Look follows the theme in `kit.look`, as the apps do. Notes, the queue, and what a page has seen stay per page.

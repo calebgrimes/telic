@@ -70,11 +70,20 @@ final class Controller: NSObject, OverlayDelegate {
     func loadConfig() {
         settings = Settings.load(store.settingsURL)
         routes = Routes.load(store.routesURL)
-        let want = PointKey.parse(settings.point_key ?? ProcessInfo.processInfo.environment["TELIC_POINT_KEY"])
+        applyKey()
+    }
+
+    /// The shared Point key (Settings > Point key in any Telic page) wins over point_key here, so there is one key.
+    private var keyRaw: String?? = .none
+    func applyKey() {
+        let raw = SharedSettings.choose(shared: SharedSettings.pointKey(), own: settings.point_key ?? ProcessInfo.processInfo.environment["TELIC_POINT_KEY"])
+        if keyRaw == .some(raw) { return }   // no change: keep the key that is registered
+        keyRaw = .some(raw)
+        let want = PointKey.parse(raw)
         let key = want ?? .default
-        keyProblem = want == nil ? "The Point key \"\(settings.point_key ?? "")\" is not valid. Use Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. Using Alt+P." : nil
+        keyProblem = want == nil ? "The Point key \"\(raw ?? "")\" is not valid. Use Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. Using Alt+P." : nil
         let status = hotkey.register(key) { [weak self] in self?.togglePoint() }
-        if status != noErr { keyProblem = "The Point key \(key.text) is taken by another app or refused (code \(status)). Pick another in settings.json." }
+        if status != noErr { keyProblem = "The Point key \(key.text) is taken by another app or refused (code \(status)). Pick another in a Telic page's Settings." }
         model.point = key.text
     }
 
@@ -286,6 +295,7 @@ final class Controller: NSObject, OverlayDelegate {
         case .fire: sendAll()
         }
         if model.status != nil, Date() > statusUntil, count == 0 { model.status = nil }
+        applyKey()   // a new key in any Telic page's Settings takes effect here within a second
         refresh()
         updateChip()
     }

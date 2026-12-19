@@ -54,6 +54,20 @@ public struct PointKey: Equatable {
     ]
 }
 
+/// The Point key the Telic pages share: "kit.pointKey" in ~/.telic/settings.json. The pages keep each value as JSON text,
+/// so the key is a JSON string inside the string ("\"Ctrl+Alt+K\""). Empty (Default in a page's Settings) or a missing file gives nil.
+public enum SharedSettings {
+    public static var url: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".telic/settings.json") }
+    public static func pointKey(_ url: URL = SharedSettings.url) -> String? {
+        guard let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let raw = o["kit.pointKey"] as? String, let v = try? JSONSerialization.jsonObject(with: Data(raw.utf8), options: .fragmentsAllowed) as? String,
+              !v.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return v
+    }
+    /// The overlay's key: the shared key first, so a page and the overlay always use one key. Then the overlay's own point_key, then the default.
+    public static func choose(shared: String?, own: String?) -> String? { shared ?? own }
+}
+
 /// settings.json: what the person can set. A missing file or a missing key gives the default.
 public struct Settings: Codable, Equatable {
     public var point_key: String?
