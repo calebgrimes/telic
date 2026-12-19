@@ -9,7 +9,7 @@
       "name": "telic",
       "source": "./",
       "description": "Point at any part of what you are making, say what you want, and an AI worker changes it there, asks there, and marks it done. Builds apps and reviews websites.",
-      "version": "0.28.0",
+      "version": "0.29.0",
       "category": "productivity",
       "tags": [
         "feedback-loop",

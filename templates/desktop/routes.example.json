@@ -1,0 +1,8 @@
+{
+  "routes": [
+    { "surface": "my-app", "bundle_id": "com.example.myapp" },
+    { "surface": "my-site", "app": "Safari", "title": "^My site" },
+    { "surface": "my-site", "port": 3000 }
+  ],
+  "default": "desktop"
+}

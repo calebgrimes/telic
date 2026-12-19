@@ -45,7 +45,7 @@ The server reads the first file that exists:
 
 See `surfaces.example.json`. Each surface needs `name`, `worker`, and `project`. Optional fields:
 - `id`: default, the name in lower case with dashes.
-- `adapter`: `website`, `fire-tv`, `app`, or `blender` (set it by hand for Blender). If it is missing, a project with `tools/tv_notes.py` or a name with the word "TV" gets `fire-tv`, a name with the word "app" gets `app`, and all others get `website`.
+- `adapter`: `website`, `fire-tv`, `app`, `blender`, or `desktop` (set it by hand for Blender and desktop). If it is missing, a project with `tools/tv_notes.py` or a name with the word "TV" gets `fire-tv`, a name with the word "app" gets `app`, and all others get `website`.
 - `agent`: the AI name that `list_surfaces` shows (default `claude`). It can also be an object `{id, start, confirmed}`; see `wake` below. Codex and Gemini stay `confirmed: false` until a person tests them: [docs/help-wanted-agents.md](../docs/help-wanted-agents.md).
 - `review`: the website's review folder, where `ask/` is (default: `project`).
 - `state`: the state file (default `<project>/.kit/worker-state.md`).
@@ -65,6 +65,11 @@ The doorbell's `token` and `allow` fields are not used here, and no tool returns
   ```
 
 `wake` starts and wakes a Claude Code worker (`claude --bg`, `claude attach`), whatever client calls the tool. For a surface whose `agent` is another agent, the config needs `agent.start`: an argv list with `{brief}`, for example `{"id": "codex", "start": ["<command>", "<flags>", "{brief}"]}`. The server starts it once in the project folder, detached, and keeps its pid in `.kit/agent.pid`. A wake while it runs sends nothing (there is no attach) and starts no second copy. With no `agent.start`, `wake` is an error that names [docs/help-wanted-agents.md](../docs/help-wanted-agents.md). The other tools do not depend on the agent.
+
+## Desktop surface and `--wake`
+The `desktop` adapter reads the notes that the Mac desktop overlay (`templates/desktop/mac`) writes. It keeps each surface in its own store, `~/.config/telic/desktop/surfaces/<surface id>/` (`TELIC_DESKTOP_DIR` moves it), not in the project folder. The file list is in `protocol/desktop.md`.
+
+`python3 mcp/server.py --wake <surface id> --count <n>` rings that surface's worker once with the `wake` tool's own path, prints one JSON line, and exits (exit 1 and `{"error": ...}` if it fails). The message holds the surface name and a count, never note text. The overlay runs it after each send. There is no listener.
 
 ## The adapter interface
 An adapter is one file in `mcp/adapters/`. The server finds each file that sets `ADAPTER` by itself.

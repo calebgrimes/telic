@@ -10,7 +10,8 @@ Files in this folder:
 - `part.schema.json`, `note.schema.json`, `ask.schema.json`, `surface.schema.json`: the data (JSON Schema 2020-12).
 - `conformance.py`: checks an adapter's sample files against the schemas and rules R1 to R7. See also [docs/help-wanted-agents.md](../docs/help-wanted-agents.md): a note for the first person who runs the loop with Codex or Gemini.
 - `.kit/` (in the project folder, not here): `notes.json`, `collected.json`, `whats-new.json`, `worker-state.md`, and `library/` (the Grow stage).
-- `examples/`: one sample set for each of the three surfaces, with a README that maps what the surface stores today.
+- `desktop.md`: the shared design of the desktop overlay (Mac and Windows).
+- `examples/`: one sample set for each of the surfaces, with a README that maps what the surface stores today.
 
 The key words MUST, SHOULD, and MAY have their usual meaning (RFC 2119).
 

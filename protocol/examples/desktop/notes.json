@@ -1,0 +1,165 @@
+[
+ {
+  "id": "b1c2d3e4-0003-4a5b-8c6d-7e8f90a1b2c3",
+  "text": "Why is this empty?",
+  "parts": [
+   {
+    "id": "ax:com.apple.TextEdit:679293429844",
+    "name": "Text area",
+    "kind": "field",
+    "surface": "desktop",
+    "location": "TextEdit: Untitled",
+    "box": {
+     "x": 412,
+     "y": 220,
+     "w": 640,
+     "h": 480,
+     "unit": "surface-px",
+     "viewport": {
+      "w": 1512,
+      "h": 982
+     }
+    },
+    "selector": "ax:com.apple.TextEdit|AXWindow[0]\"Untitled\"/AXScrollArea[0]/AXTextArea[0]",
+    "state": {
+     "app": "TextEdit",
+     "bundle_id": "com.apple.TextEdit",
+     "window": "Untitled",
+     "role": "AXTextArea",
+     "display": {
+      "index": 0,
+      "origin": {
+       "x": 0,
+       "y": 0
+      },
+      "scale": 2
+     },
+     "picture": null
+    },
+    "text": "Dear team, the plan is"
+   }
+  ],
+  "created": "2026-12-19T14:00:00Z",
+  "status": "done",
+  "assumed": "The file has no text yet."
+ },
+ {
+  "id": "b1c2d3e4-0001-4a5b-8c6d-7e8f90a1b2c3",
+  "text": "What does this button do when the text is long?",
+  "parts": [
+   {
+    "id": "ax:com.apple.TextEdit:3420d03bb5ef",
+    "name": "Bold button",
+    "kind": "button",
+    "surface": "desktop",
+    "location": "TextEdit: Untitled",
+    "box": {
+     "x": 570,
+     "y": 160,
+     "w": 32,
+     "h": 28,
+     "unit": "surface-px",
+     "viewport": {
+      "w": 1512,
+      "h": 982
+     }
+    },
+    "selector": "ax:com.apple.TextEdit|AXWindow[0]\"Untitled\"/AXGroup[0]/AXButton[0]\"Bold\"",
+    "state": {
+     "app": "TextEdit",
+     "bundle_id": "com.apple.TextEdit",
+     "window": "Untitled",
+     "role": "AXButton",
+     "display": {
+      "index": 0,
+      "origin": {
+       "x": 0,
+       "y": 0
+      },
+      "scale": 2
+     },
+     "picture": "shots/b1c2d3e4-0001-4a5b-8c6d-7e8f90a1b2c3-0.png"
+    }
+   }
+  ],
+  "created": "2026-12-19T15:00:00Z",
+  "status": "sent",
+  "size": "small"
+ },
+ {
+  "id": "b1c2d3e4-0002-4a5b-8c6d-7e8f90a1b2c3",
+  "text": "Make these two controls the same height.",
+  "parts": [
+   {
+    "id": "ax:com.apple.TextEdit:2e30ab66c50f",
+    "name": "Font menu",
+    "kind": "button",
+    "surface": "desktop",
+    "location": "TextEdit: Untitled",
+    "box": {
+     "x": 440,
+     "y": 160,
+     "w": 120,
+     "h": 28,
+     "unit": "surface-px",
+     "viewport": {
+      "w": 1512,
+      "h": 982
+     }
+    },
+    "selector": "ax:com.apple.TextEdit|AXWindow[0]\"Untitled\"/AXGroup[0]/AXPopUpButton[0]\"Font\"",
+    "state": {
+     "app": "TextEdit",
+     "bundle_id": "com.apple.TextEdit",
+     "window": "Untitled",
+     "role": "AXPopUpButton",
+     "display": {
+      "index": 0,
+      "origin": {
+       "x": 0,
+       "y": 0
+      },
+      "scale": 2
+     },
+     "picture": null
+    }
+   },
+   {
+    "id": "ax:com.apple.TextEdit:3420d03bb5ef",
+    "name": "Bold button",
+    "kind": "button",
+    "surface": "desktop",
+    "location": "TextEdit: Untitled",
+    "box": {
+     "x": 570,
+     "y": 160,
+     "w": 32,
+     "h": 28,
+     "unit": "surface-px",
+     "viewport": {
+      "w": 1512,
+      "h": 982
+     }
+    },
+    "selector": "ax:com.apple.TextEdit|AXWindow[0]\"Untitled\"/AXGroup[0]/AXButton[0]\"Bold\"",
+    "state": {
+     "app": "TextEdit",
+     "bundle_id": "com.apple.TextEdit",
+     "window": "Untitled",
+     "role": "AXButton",
+     "display": {
+      "index": 0,
+      "origin": {
+       "x": 0,
+       "y": 0
+      },
+      "scale": 2
+     },
+     "picture": "shots/b1c2d3e4-0001-4a5b-8c6d-7e8f90a1b2c3-0.png"
+    }
+   }
+  ],
+  "created": "2026-12-19T15:05:00Z",
+  "status": "waiting"
+ }
+]

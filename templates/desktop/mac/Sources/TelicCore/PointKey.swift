@@ -1,0 +1,70 @@
+import Foundation
+
+/// The Point key: the same rule as the web pages (PK.norm) and scripts/embed_feedback.py.
+/// Ctrl, Alt (Option) or Cmd (Meta) with a letter or digit, or F1 to F12. A plain letter, Shift with a letter alone, or a doubled modifier is refused.
+public struct PointKey: Equatable {
+    public var ctrl = false, alt = false, shift = false, cmd = false
+    public var key: String          // "P", "7", "F5"
+    public static let `default` = PointKey(alt: true, key: "P")
+
+    public init(ctrl: Bool = false, alt: Bool = false, shift: Bool = false, cmd: Bool = false, key: String) {
+        self.ctrl = ctrl; self.alt = alt; self.shift = shift; self.cmd = cmd; self.key = key
+    }
+
+    /// The written form, for example "Alt+P".
+    public var text: String { [ctrl ? "Ctrl" : nil, alt ? "Alt" : nil, shift ? "Shift" : nil, cmd ? "Meta" : nil, key].compactMap { $0 }.joined(separator: "+") }
+
+    /// Empty gives the default. Anything else that is not valid gives nil.
+    public static func parse(_ raw: String?) -> PointKey? {
+        let s = (raw ?? "").trimmingCharacters(in: .whitespaces)
+        if s.isEmpty || s.hasPrefix("${") { return .default }
+        var parts = s.split(separator: "+", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        let key = parts.removeLast().uppercased()
+        var k = PointKey(key: key)
+        var got = Set<String>()
+        for m in parts {
+            let n: String
+            switch m.lowercased() {
+            case "ctrl", "control": n = "Ctrl"
+            case "alt", "option", "opt": n = "Alt"
+            case "meta", "cmd", "command": n = "Meta"
+            case "shift": n = "Shift"
+            default: return nil
+            }
+            if !got.insert(n).inserted { return nil }
+            switch n { case "Ctrl": k.ctrl = true; case "Alt": k.alt = true; case "Shift": k.shift = true; default: k.cmd = true }
+        }
+        let isF = key.range(of: #"^F([1-9]|1[0-2])$"#, options: .regularExpression) != nil
+        let isChar = key.range(of: #"^[A-Z0-9]$"#, options: .regularExpression) != nil
+        if isF || (isChar && (k.ctrl || k.alt || k.cmd)) { return k }   // Shift alone never makes a letter valid
+        return nil
+    }
+
+    /// Carbon modifier mask: cmdKey 256, shiftKey 512, optionKey 2048, controlKey 4096.
+    public var carbonModifiers: UInt32 { (cmd ? 256 : 0) | (shift ? 512 : 0) | (alt ? 2048 : 0) | (ctrl ? 4096 : 0) }
+
+    /// The virtual key code (ANSI layout). The code names the physical key, so Option+P works though Option+P types a different character.
+    public var keyCode: UInt32? { PointKey.codes[key] }
+
+    static let codes: [String: UInt32] = [
+        "A": 0, "S": 1, "D": 2, "F": 3, "H": 4, "G": 5, "Z": 6, "X": 7, "C": 8, "V": 9, "B": 11, "Q": 12, "W": 13, "E": 14, "R": 15,
+        "Y": 16, "T": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29, "O": 31, "U": 32,
+        "I": 34, "P": 35, "L": 37, "J": 38, "K": 40, "N": 45, "M": 46,
+        "F1": 122, "F2": 120, "F3": 99, "F4": 118, "F5": 96, "F6": 97, "F7": 98, "F8": 100, "F9": 101, "F10": 109, "F11": 103, "F12": 111,
+    ]
+}
+
+/// settings.json: what the person can set. A missing file or a missing key gives the default.
+public struct Settings: Codable, Equatable {
+    public var point_key: String?
+    public var debounce_seconds: Int?
+    public var picture: Bool?          // false: never take a picture of a part
+    public var text_excerpt: Bool?     // false: never copy a short piece of the part's text into the note
+    public var kit_dir: String?        // the Telic kit folder (the one with mcp/server.py); default: found from the app's own place
+    public init() {}
+    public var wait: Int { min(max(debounce_seconds ?? 20, 1), 600) }
+    public static func load(_ url: URL) -> Settings {
+        guard let d = try? Data(contentsOf: url), let s = try? JSONDecoder().decode(Settings.self, from: d) else { return Settings() }
+        return s
+    }
+}

@@ -25,6 +25,15 @@
       "adapter": "app",
       "worker": "My app change",
       "project": "~/code/my-app"
+    },
+    {
+      "id": "desktop",
+      "name": "Desktop",
+      "adapter": "desktop",
+      "agent": "claude",
+      "worker": "Desktop change",
+      "project": "~/code/desktop-work",
+      "brief": "Handle the desktop notes as this folder's docs say."
     }
   ]
 }

@@ -1,0 +1,581 @@
+import AppKit
+import SwiftUI
+import UserNotifications
+import TelicCore
+
+final class CommentPanel: NSPanel {
+    var onCancel: (() -> Void)?
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { onCancel?() }
+}
+final class ListPanel: NSPanel {
+    var onCancel: (() -> Void)?
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { onCancel?() }
+}
+final class CardPanel: NSPanel { override var canBecomeKey: Bool { true } }
+
+/// The whole sensor: point mode, the notes, the wait, the wake, and the cards for what comes back.
+final class Controller: NSObject, OverlayDelegate {
+    let store = Store(root: Store.defaultRoot())
+    let model = Model()
+    var settings = Settings()
+    var routes = Routes()
+    let hotkey = Hotkey()
+    var keyProblem: String?
+
+    // point mode
+    private var overlays: [OverlayPanel] = []
+    private(set) var pointMode = false
+    private var draft: [Part] = []
+    private var draftRects: [Rect] = []
+    private var pictures: [String: Data] = [:]        // part id -> PNG bytes, until the note is sent
+    private var editing: (surface: String, id: String)?
+    private var flash: String?
+
+    // panels
+    private var commentPanel: CommentPanel?
+    private var chipPanel: NSPanel?
+    private var listPanel: ListPanel?
+    private var permPanel: NSWindow?
+    private var cards: [String: (panel: CardPanel, item: CardItem, box: TextBox)] = [:]
+
+    // notes
+    private var queues: [String: [Note]] = [:]
+    private var wait = Wait()
+    private var statusUntil = Date.distantPast
+    private var firstRefresh = true
+    private var notified = Set<String>()
+    private var timer: Timer?
+
+    var primaryHeight: Double { Double(NSScreen.screens.first?.frame.height ?? 0) }
+    var hint: String { flash ?? "◎ click    ⬚ drag    ⇧ more    ⎋ leave" }
+    var outlines: [(rect: Rect, number: Int)] { draftRects.enumerated().map { ($0.element, $0.offset + 1) } }
+
+    // MARK: start
+
+    func start() {
+        loadConfig()
+        for s in store.surfaces() { queues[s] = store.queue(s) }
+        wait = Wait(seconds: settings.wait)
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(timer!, forMode: .common)
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            if self?.pointMode == true { self?.exitPoint() }
+        }
+        if !AXHit.trusted() { showPermissions() }
+        refresh()
+    }
+
+    func loadConfig() {
+        settings = Settings.load(store.settingsURL)
+        routes = Routes.load(store.routesURL)
+        let want = PointKey.parse(settings.point_key ?? ProcessInfo.processInfo.environment["TELIC_POINT_KEY"])
+        let key = want ?? .default
+        keyProblem = want == nil ? "The Point key \"\(settings.point_key ?? "")\" is not valid. Use Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. Using Alt+P." : nil
+        let status = hotkey.register(key) { [weak self] in self?.togglePoint() }
+        if status != noErr { keyProblem = "The Point key \(key.text) is taken by another app or refused (code \(status)). Pick another in settings.json." }
+        model.point = key.text
+    }
+
+    // MARK: point mode
+
+    func togglePoint() { pointMode ? exitPoint() : enterPoint() }
+
+    func enterPoint(demo: Bool = false) {
+        guard !pointMode else { return }
+        if !demo && !AXHit.trusted() { showPermissions(); return }
+        pointMode = true; flash = nil
+        let sound = NSScreen.screens
+        overlays = sound.map { s in
+            let p = OverlayPanel(contentRect: s.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false
+            p.floatAbove(level: Levels.overlay)
+            let v = OverlayView(screen: s); v.delegate = self
+            p.contentView = v
+            p.setAccessibilityLabel("Telic point mode. Click a part. Drag a frame to pick several. Shift adds a part. Escape leaves.")
+            p.setFrame(s.frame, display: true)
+            p.orderFrontRegardless()
+            return p
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        let here = NSEvent.mouseLocation
+        let key = overlays.first { $0.frame.contains(here) } ?? overlays.first
+        key?.makeKeyAndOrderFront(nil)
+        model.pictureNote = Shot.allowed() ? nil : "Screen Recording is off, so a note goes with no picture."
+    }
+
+    func exitPoint() {
+        pointMode = false
+        overlays.forEach { $0.orderOut(nil) }; overlays = []
+        closeComment(); draft = []; draftRects = []; pictures = [:]; editing = nil
+        wait.restart(now: Date())     // the full wait starts again when the person leaves this view
+    }
+
+    func overlayEscape() {
+        if commentPanel?.isVisible == true { cancelComment() } else { exitPoint() }
+    }
+
+    func overlayClick(cg: CGPoint, additive: Bool) {
+        guard let el = AXHit.element(at: cg), let d = AXHit.describe(el, allowValue: settings.text_excerpt != false), let part = makePart(d) else {
+            say("✖ Nothing there to pick. Try the part next to it."); return
+        }
+        add([part], additive: additive)
+    }
+
+    func overlayFrame(cg frame: Rect) {
+        let cols = max(2, min(14, Int(frame.w / 20))), rows = max(2, min(14, Int(frame.h / 20)))
+        var els: [AXUIElement] = []
+        for r in 0..<rows { for c in 0..<cols {
+            let p = CGPoint(x: frame.x + frame.w * (Double(c) + 0.5) / Double(cols), y: frame.y + frame.h * (Double(r) + 0.5) / Double(rows))
+            if let e = AXHit.element(at: p), !els.contains(where: { CFEqual($0, e) }) { els.append(e) }
+        } }
+        var found: [(AXHit.Draft, Rect)] = []
+        for e in els.prefix(80) {
+            guard let f = AXHit.frame(e), let inter = frame.intersection(f), inter.w * inter.h >= 0.5 * f.w * f.h,
+                  let d = AXHit.describe(e, allowValue: settings.text_excerpt != false) else { continue }
+            found.append((d, f))
+        }
+        // Keep the smallest parts: drop a part that holds another one.
+        let leaves = found.filter { a in !found.contains { b in b.1 != a.1 && a.1.w * a.1.h > b.1.w * b.1.h && a.1.intersection(b.1).map { $0.w * $0.h >= 0.9 * b.1.w * b.1.h } == true } }
+        let parts = leaves.prefix(Limits.maxParts).compactMap { makePart($0.0) }
+        if parts.isEmpty { say("✖ Nothing picked: no part sits inside that frame. Click a part, or drag over parts."); return }
+        add(parts, additive: false)
+    }
+
+    private func say(_ s: String) {
+        flash = s; overlays.forEach { $0.contentView?.needsDisplay = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.flash = nil; self?.overlays.forEach { $0.contentView?.needsDisplay = true } }
+    }
+
+    func makePart(_ d: AXHit.Draft) -> Part? {
+        let displays = currentDisplays()
+        guard let disp = Place.display(for: d.frame, in: displays) else { return nil }
+        let surface = routes.surface(bundle: d.bundle, app: d.app, title: d.window, url: d.url)
+        let (name, kind) = AXHit.plainName(d)
+        let box = Place.localBox(d.frame, on: disp)
+        let excerpt = [d.value, d.title, d.desc].compactMap { $0 }.map { Limits.trim($0, Limits.excerptChars) }.first { !$0.isEmpty }
+        return Part(id: AXPath.partID(bundle: d.bundle, steps: d.steps), name: name, kind: kind, surface: surface,
+                    location: Limits.trim(d.window.isEmpty ? d.app : "\(d.app): \(d.window)", 120), box: box,
+                    selector: AXPath.selector(bundle: d.bundle, steps: d.steps),
+                    state: PartState(app: d.app, bundle_id: d.bundle, window: Limits.trim(d.window, 120), role: d.role, subrole: d.subrole,
+                                     description: d.desc.map { Limits.trim($0, 120) }.flatMap { $0.isEmpty ? nil : $0 }, display: DisplayRef(index: disp.index, origin: Origin(x: disp.frame.x, y: disp.frame.y), scale: disp.scale),
+                                     url: d.url.map { Limits.trim($0, 300) }),
+                    text: excerpt)
+    }
+
+    func currentDisplays() -> [Display] {
+        Display.fromAppKit(frames: NSScreen.screens.map { Rect(x: $0.frame.minX, y: $0.frame.minY, w: $0.frame.width, h: $0.frame.height) },
+                           scales: NSScreen.screens.map { Double($0.backingScaleFactor) }, primaryHeight: primaryHeight)
+    }
+
+    private func displayID(_ index: Int) -> CGDirectDisplayID? {
+        guard NSScreen.screens.indices.contains(index) else { return nil }
+        return (NSScreen.screens[index].deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
+
+    private func cgRect(of p: Part) -> Rect {
+        let o = p.state?.display.origin ?? Origin(x: 0, y: 0)
+        return Place.cgRect(from: p.box, displayOrigin: (o.x, o.y))
+    }
+
+    func add(_ parts: [Part], additive: Bool) {
+        if !additive { draft = []; draftRects = []; pictures = [:] }
+        for p in parts where !draft.contains(where: { $0.id == p.id }) && draft.count < Limits.maxParts {
+            draft.append(p); draftRects.append(cgRect(of: p))
+            if settings.picture != false, let st = p.state, let id = displayID(st.display.index) {
+                let r = cgRect(of: p), disp = currentDisplays()[st.display.index]
+                Task { [weak self] in
+                    let (png, why) = await Shot.crop(r, displayID: id, displayFrame: disp.frame, scale: disp.scale)
+                    await MainActor.run {
+                        if let png = png { self?.pictures[p.id] = png } else { self?.model.pictureNote = why }
+                        self?.model.objectWillChange.send()
+                    }
+                }
+            }
+        }
+        overlays.forEach { $0.contentView?.needsDisplay = true }
+        editing = nil
+        model.editing = false; model.draftText = additive ? model.draftText : ""; model.error = nil
+        showComment()
+    }
+
+    // MARK: the comment box
+
+    func showComment() {
+        model.draftNames = draft.map { $0.name }
+        if commentPanel == nil {
+            let p = CommentPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 190), styleMask: [.borderless], backing: .buffered, defer: false)
+            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.comment)
+            p.onCancel = { [weak self] in self?.cancelComment() }
+            let host = NSHostingView(rootView: CommentView(m: model, send: { [weak self] in self?.sendDraft() }, cancel: { [weak self] in self?.cancelComment() }))
+            p.contentView = host
+            commentPanel = p
+        }
+        guard let p = commentPanel, let host = p.contentView else { return }
+        p.setContentSize(host.fittingSize)
+        if let last = draftRects.last { p.setFrameOrigin(place(size: p.frame.size, near: last)) }
+        p.makeKeyAndOrderFront(nil)
+    }
+
+    /// Below the part if there is room, else above it; always inside the display's visible area.
+    func place(size: NSSize, near cg: Rect) -> NSPoint {
+        let ak = Flip.rect(cg, primaryHeight: primaryHeight)
+        let screen = NSScreen.screens.first { $0.frame.contains(NSPoint(x: ak.midX, y: ak.midY)) } ?? NSScreen.main ?? NSScreen.screens[0]
+        let v = screen.visibleFrame
+        var x = ak.x, y = ak.y - size.height - 10
+        if y < v.minY {
+            y = ak.y + ak.h + 10                                  // not below: above
+            if y + size.height > v.maxY { x = ak.x + 12; y = ak.y + ak.h - size.height - 12 }   // not above either: inside the part, at its top left
+        }
+        x = min(max(x, v.minX + 8), v.maxX - size.width - 8)
+        y = min(max(y, v.minY + 8), v.maxY - size.height - 8)
+        return NSPoint(x: x, y: y)
+    }
+
+    func closeComment() { commentPanel?.orderOut(nil) }
+
+    func cancelComment() {
+        closeComment(); draft = []; draftRects = []; pictures = [:]; editing = nil
+        overlays.forEach { $0.contentView?.needsDisplay = true }
+        if !pointMode { wait.restart(now: Date()) }
+    }
+
+    func sendDraft() {
+        let text = model.draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let e = editing {                      // edit a waiting note: only its words change
+            var q = queues[e.surface] ?? []
+            guard let i = q.firstIndex(where: { $0.id == e.id }) else { model.error = "That note is gone."; return }
+            if text.isEmpty { model.error = "Write a few words first."; return }
+            if text.count > Limits.textChars { model.error = "\(Limits.textChars) characters at most. Your words are kept."; return }
+            q[i].text = text
+            saveQueue(e.surface, q)
+            editing = nil; model.editing = false; closeComment(); wait.restart(now: Date()); refresh(); return
+        }
+        guard !draft.isEmpty else { model.error = "Pick a part first."; return }
+        if text.isEmpty { model.error = "Write a few words first."; return }
+        if text.count > Limits.textChars { model.error = "\(Limits.textChars) characters at most. Your words are kept."; return }
+        let surface = draft[0].surface
+        var note = Note(text: text, parts: draft.map { var p = $0; p.surface = surface; return p })
+        // Pictures go next to the notes, named by the note id. A failed write drops the picture, not the note.
+        for (i, p) in draft.enumerated() {
+            guard let png = pictures[p.id] else { continue }
+            let name = "\(note.id)-\(i).png"
+            do { try writeAtomic(png, to: store.shotURL(surface, name: name)); note.parts[i].state?.picture = "shots/\(name)" } catch { model.pictureNote = "A picture was not saved: \(error.localizedDescription)" }
+        }
+        let problems = Limits.problems(note)
+        if let first = problems.first { model.error = first; return }
+        var q = queues[surface] ?? []; q.append(note)
+        do { try store.saveQueue(surface, q) } catch { model.error = "The note was not saved: \(error.localizedDescription). Your words are kept."; return }
+        queues[surface] = q
+        model.draftText = ""; model.error = nil
+        exitPoint()                              // Send ends point mode; exitPoint also starts the wait again
+        refresh()
+    }
+
+    // MARK: the wait, the send, the wake
+
+    private var busy: Bool { pointMode || commentPanel?.isVisible == true || listPanel?.isVisible == true || editing != nil }
+
+    func tick() {
+        let count = queues.values.reduce(0) { $0 + $1.count }
+        switch wait.tick(now: Date(), count: count, busy: busy) {
+        case .idle: model.waiting = 0; model.seconds = nil; model.paused = false
+        case .paused: model.waiting = count; model.seconds = nil; model.paused = true
+        case .counting(let s): model.waiting = count; model.seconds = s; model.paused = false
+        case .fire: sendAll()
+        }
+        if model.status != nil, Date() > statusUntil, count == 0 { model.status = nil }
+        refresh()
+        updateChip()
+    }
+
+    func sendAll() {
+        var notes = 0
+        for (surface, q) in queues where !q.isEmpty {
+            do {
+                let r = try store.send(surface)
+                queues[surface] = store.queue(surface)
+                notes += r.sent
+                if r.sent > 0 { wake(surface: surface, count: r.sent) }
+                if let p = r.problems.first { setStatus("✖", "\(p)", good: false, seconds: 10) }
+            } catch { setStatus("✖", "Not sent: \(error.localizedDescription). The notes are kept.", good: false, seconds: 10) }
+        }
+        if notes > 0 { setStatus("◐", "sent", good: true, seconds: 8) }
+        refresh()
+    }
+
+    func setStatus(_ g: String, _ w: String, good: Bool, seconds: Double) {
+        model.status = StatusLine(glyph: g, word: w, good: good); statusUntil = Date().addingTimeInterval(seconds)
+    }
+
+    func saveQueue(_ surface: String, _ q: [Note]) {
+        do { try store.saveQueue(surface, q); queues[surface] = q } catch { setStatus("✖", "Not saved: \(error.localizedDescription)", good: false, seconds: 10) }
+    }
+
+    /// The server path: settings, the TELIC_KIT variable, or the app's own place inside the kit (the repo layout).
+    func serverPath() -> String? {
+        var dirs: [String] = []
+        if let k = settings.kit_dir { dirs.append((k as NSString).expandingTildeInPath) }
+        if let k = ProcessInfo.processInfo.environment["TELIC_KIT"] { dirs.append(k) }
+        var u = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        for _ in 0..<10 { u = u.deletingLastPathComponent(); dirs.append(u.path) }
+        return dirs.map { $0 + "/mcp/server.py" }.first { FileManager.default.fileExists(atPath: $0) }
+    }
+
+    /// Ring the surface's worker: the same wake path as the MCP tool (mcp/server.py --wake). A count only, never note text.
+    func wake(surface: String, count: Int) {
+        if ProcessInfo.processInfo.environment["TELIC_NO_WAKE"] != nil { setStatus("✖", "not rung (wake is off)", good: false, seconds: 8); return }
+        guard let server = serverPath() else {
+            setStatus("✖", "not rung: no kit folder. Set kit_dir in settings.json", good: false, seconds: 12); return
+        }
+        DispatchQueue.global().async { [weak self] in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            p.arguments = ["python3", server, "--wake", surface, "--count", String(count)]
+            var env = ProcessInfo.processInfo.environment
+            env["PATH"] = ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin", "/usr/bin", "/bin", env["PATH"] ?? ""].joined(separator: ":")
+            p.environment = env
+            let out = Pipe(); p.standardOutput = out; p.standardError = Pipe()
+            var result = "not rung"
+            do {
+                try p.run()
+                DispatchQueue.global().asyncAfter(deadline: .now() + 90) { if p.isRunning { p.terminate() } }
+                p.waitUntilExit()
+                let text = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                if p.terminationStatus == 0 { result = "" } else if let r = text.range(of: #""error": ?"([^"]*)""#, options: .regularExpression) { result = "not rung: " + String(text[r].dropFirst(9).dropLast()) } else { result = "not rung (exit \(p.terminationStatus))" }
+            } catch { result = "not rung: \(error.localizedDescription)" }
+            DispatchQueue.main.async { self?.setStatus(result.isEmpty ? "✔" : "✖", result.isEmpty ? "rung" : String(result.prefix(90)), good: result.isEmpty, seconds: result.isEmpty ? 8 : 20) }
+        }
+    }
+
+    // MARK: the chip and the notes list
+
+    func updateChip() {
+        let show = model.waiting > 0 || model.status != nil
+        if chipPanel == nil {
+            let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 160, height: 32), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
+            p.contentView = NSHostingView(rootView: ChipView(m: model, open: { [weak self] in self?.toggleList() }))
+            chipPanel = p
+        }
+        guard let p = chipPanel, let host = p.contentView else { return }
+        if show {
+            p.setContentSize(host.fittingSize)
+            let v = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+            p.setFrameOrigin(NSPoint(x: v.midX - p.frame.width / 2, y: v.minY + 16))
+            p.orderFrontRegardless()
+        } else { p.orderOut(nil) }
+    }
+
+    func toggleList() {
+        if listPanel?.isVisible == true { listPanel?.orderOut(nil); wait.restart(now: Date()); return }
+        if listPanel == nil {
+            let p = ListPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
+            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.comment)
+            p.onCancel = { [weak self] in self?.toggleList() }
+            p.contentView = NSHostingView(rootView: ListView(m: model, edit: { [weak self] r in self?.editNote(r) }, delete: { [weak self] r in self?.deleteNote(r) },
+                                                             deleteAll: { [weak self] in self?.deleteAll() }, sendNow: { [weak self] in self?.sendAll() },
+                                                             close: { [weak self] in self?.toggleList() }))
+            listPanel = p
+        }
+        guard let p = listPanel, let host = p.contentView else { return }
+        refresh()
+        p.setContentSize(host.fittingSize)
+        let v = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        p.setFrameOrigin(NSPoint(x: v.midX - p.frame.width / 2, y: v.minY + 60))
+        NSApp.activate(ignoringOtherApps: true)
+        p.makeKeyAndOrderFront(nil)
+    }
+
+    func editNote(_ r: Row) {
+        guard let n = queues[r.surface]?.first(where: { $0.id == r.id }) else { return }
+        editing = (r.surface, r.id); model.editing = true; model.draftText = n.text; model.error = nil
+        model.draftNames = n.parts.map { $0.name }
+        listPanel?.orderOut(nil)
+        showComment()
+        if let first = n.parts.first { commentPanel?.setFrameOrigin(place(size: commentPanel!.frame.size, near: cgRect(of: first))) }
+    }
+
+    func deleteNote(_ r: Row) {
+        guard var q = queues[r.surface] else { return }
+        if let n = q.first(where: { $0.id == r.id }) { removePictures(r.surface, n) }
+        q.removeAll { $0.id == r.id }
+        saveQueue(r.surface, q); refresh()
+    }
+
+    func deleteAll() {
+        for (s, q) in queues { q.forEach { removePictures(s, $0) }; saveQueue(s, []) }
+        refresh()
+    }
+
+    private func removePictures(_ surface: String, _ n: Note) {
+        for p in n.parts { if let pic = p.state?.picture { try? FileManager.default.removeItem(at: store.dir(surface).appendingPathComponent(pic)) } }
+    }
+
+    // MARK: what comes back: the list rows and the cards
+
+    func refresh() {
+        var rows: [Row] = []
+        var cardItems: [CardItem] = []
+        var state = store.appState()
+        let seen = Set(state.seen)
+        for surface in Set(store.surfaces()).union(queues.keys).sorted() {
+            let ledger = store.ledger(surface)
+            for n in queues[surface] ?? [] {
+                rows.append(Row(id: n.id, surface: surface, word: "WAIT", title: n.parts.first?.name ?? "", text: n.text, queued: true))
+            }
+            let sent = store.sent(surface)
+            for n in sent.suffix(30) {
+                let row = ledger[n.id]
+                let word = Store.stateWord(queued: false, row: row)
+                rows.append(Row(id: n.id, surface: surface, word: word, title: n.parts.first?.name ?? "", text: n.text, queued: false))
+                // an agent message the person has not seen
+                let msgs = store.thread(surface, note: n.id)
+                if let last = msgs.last(where: { $0.from == "agent" }), !seen.contains("m:\(surface)/\(n.id)/\(last.id)") {
+                    cardItems.append(CardItem(id: "m:\(surface)/\(n.id)/\(last.id)", kind: .reply, surface: surface, note: n.id, text: last.text))
+                }
+                if word == "DONE", !seen.contains("d:\(surface)/\(n.id)") {
+                    let said = msgs.last(where: { $0.from == "agent" })?.text
+                    cardItems.append(CardItem(id: "d:\(surface)/\(n.id)", kind: .done, surface: surface, note: n.id, text: row?.summary.isEmpty == false ? row!.summary : (said ?? "The change is made.")))
+                }
+            }
+            for q in store.openQuestions(surface) {
+                let note = sent.first { $0.id == q.point } ?? sent.last { $0.parts.contains { $0.id == q.point } } ?? sent.last
+                cardItems.append(CardItem(id: "q:\(surface)/\(q.id)", kind: .question, surface: surface, note: note?.id ?? "", text: q.text, choices: q.choices, question: q.text))
+            }
+        }
+        rows.sort { ($0.queued ? 0 : 1, $0.id) < ($1.queued ? 0 : 1, $1.id) }
+        if rows != model.rows { model.rows = rows }
+        syncCards(cardItems, state: &state)
+    }
+
+    private func syncCards(_ items: [CardItem], state: inout Store.AppState) {
+        let ids = Set(items.map { $0.id })
+        for (id, c) in cards where !ids.contains(id) { c.panel.orderOut(nil); cards[id] = nil }
+        for (i, item) in items.enumerated() {
+            if let c = cards[item.id] { c.panel.setFrameOrigin(cardOrigin(item, size: c.panel.frame.size, slot: i)); continue }
+            let box = TextBox()
+            let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
+            let view = CardView(item: item, box: box,
+                                reply: { [weak self] t in self?.cardReply(item, t) }, choose: { [weak self] c in self?.cardReply(item, c) },
+                                dismiss: { [weak self] in self?.cardDismiss(item) })
+            let host = NSHostingView(rootView: view)
+            p.contentView = host
+            p.setContentSize(host.fittingSize)
+            p.setFrameOrigin(cardOrigin(item, size: p.frame.size, slot: i))
+            p.orderFrontRegardless()
+            cards[item.id] = (p, item, box)
+            if !firstRefresh, !notified.contains(item.id) {
+                notified.insert(item.id)
+                notify(item.kind == .done ? "✔ DONE" : item.kind == .question ? "? Claude asks" : "✳ Claude", item.kind == .question ? item.question : item.text)
+            }
+        }
+        firstRefresh = false
+    }
+
+    /// The card sits at its part: found again by its AX path, else by its stored box.
+    private func cardOrigin(_ item: CardItem, size: NSSize, slot: Int) -> NSPoint {
+        let part = store.sent(item.surface).first { $0.id == item.note }?.parts.first
+        var cg: Rect?
+        if let p = part { cg = AXHit.resolve(selector: p.selector) ?? cgRect(of: p) }
+        guard let r = cg else {
+            let v = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+            return NSPoint(x: v.maxX - size.width - 16, y: v.maxY - size.height - 16 - CGFloat(slot) * (size.height + 8))
+        }
+        var o = place(size: size, near: r)
+        o.y -= CGFloat(slot % 4) * 14; o.x += CGFloat(slot % 4) * 14
+        return o
+    }
+
+    func cardReply(_ item: CardItem, _ text: String) {
+        do {
+            switch item.kind {
+            case .question:
+                try store.answer(item.surface, question: String(item.id.split(separator: "/").last ?? ""), text: text)
+            default:
+                try store.addPersonMessage(item.surface, note: item.note, text: text)
+                markSeen(item.id)
+                wake(surface: item.surface, count: 1)
+            }
+            cards[item.id]?.panel.orderOut(nil); cards[item.id] = nil
+        } catch { setStatus("✖", "Not saved: \(error.localizedDescription)", good: false, seconds: 10) }
+        refresh()
+    }
+
+    func cardDismiss(_ item: CardItem) {
+        if item.kind != .question { markSeen(item.id) }
+        cards[item.id]?.panel.orderOut(nil); cards[item.id] = nil
+        refresh()
+    }
+
+    private func markSeen(_ key: String) {
+        var s = store.appState(); if !s.seen.contains(key) { s.seen.append(key) }
+        do { try store.saveAppState(s) } catch { setStatus("✖", "Not saved: \(error.localizedDescription)", good: false, seconds: 10) }
+    }
+
+    // MARK: notifications and permissions
+
+    func notify(_ title: String, _ body: String) {
+        if Bundle.main.bundleIdentifier != nil {
+            let c = UNUserNotificationCenter.current()
+            c.requestAuthorization(options: [.alert]) { ok, _ in
+                guard ok else { return }
+                let m = UNMutableNotificationContent(); m.title = title; m.body = String(body.prefix(200))
+                c.add(UNNotificationRequest(identifier: UUID().uuidString, content: m, trigger: nil))
+            }
+        } else {                                  // a bare binary has no bundle: use the system's own notice command
+            let esc = { (s: String) in s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") }
+            let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            p.arguments = ["-e", "display notification \"\(esc(String(body.prefix(160))))\" with title \"\(esc(title))\""]
+            try? p.run()
+        }
+    }
+
+    func showPermissions() {
+        permPanel?.close()
+        let ax = AXHit.trusted(), scr = Shot.allowed()
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 260), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        w.title = "Telic desktop"
+        w.isReleasedWhenClosed = false
+        let view = PermissionView(accessibility: ax, screen: scr, open: { pane in
+            if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(u) }
+        }, done: { [weak w] in w?.close() })
+        let host = NSHostingView(rootView: view)
+        w.contentView = host
+        w.setContentSize(host.fittingSize)
+        w.center(); w.level = .floating
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
+        permPanel = w
+    }
+
+    // MARK: demo and test hooks: a fake part in the middle of the main display, to look at the box and the outline
+
+    /// `--pick X,Y`: do one click at a CG point, as if the person clicked there, and print the part as JSON. For tests.
+    func debugPick(_ cg: CGPoint) {
+        enterPoint()
+        overlayClick(cg: cg, additive: false)
+        if let p = draft.first, let d = try? Limits.encoder().encode(p), let s = String(data: d, encoding: .utf8) { print(s); fflush(stdout) } else { print("NO PART"); fflush(stdout) }
+    }
+
+    /// `--send "words"` after `--pick`: write the note, send it at once, and print the notes file. For tests.
+    func debugSend(_ text: String) {
+        model.draftText = text
+        sendDraft()
+        sendAll()
+        print("SENT problems=\(model.error ?? "none") sent=\(store.surfaces().map { "\($0):\(store.sent($0).count)" })"); fflush(stdout)
+    }
+
+    func demo() {
+        enterPoint(demo: true)
+        let d = currentDisplays()[0]
+        let r = Rect(x: d.frame.x + d.frame.w / 2 - 170, y: d.frame.y + d.frame.h / 2 - 60, w: 340, h: 120)
+        let part = Part(id: "ax:demo:000000000000", name: "Demo part", kind: "other", surface: Routes.fallbackSurface, location: "Telic demo",
+                        box: Place.localBox(r, on: d), selector: "ax:demo|AXWindow[0]/AXGroup[0]",
+                        state: PartState(app: "Telic demo", bundle_id: "demo", window: "", role: "AXGroup", display: DisplayRef(index: 0, origin: Origin(x: d.frame.x, y: d.frame.y), scale: d.scale)))
+        add([part], additive: false)
+        model.draftText = "Why is this part here?"
+    }
+}

@@ -1,0 +1,76 @@
+import AppKit
+import TelicCore
+
+// Telic desktop for the Mac: a menu bar app (no Dock icon) that lets you point at anything on the screen.
+//   TelicDesktop            run, and wait for the Point key
+//   TelicDesktop --point    start with point mode on
+//   TelicDesktop --pick X,Y  click once at a point (CG space, top-left origin) and print the part as JSON; for tests
+//   ... --send "words"       with --pick: write the note and send it at once (the wake is skipped with TELIC_NO_WAKE=1)
+//   TelicDesktop --demo     start with a made-up part and the comment box open (shows the look; needs no permission)
+// Test variables: TELIC_DESKTOP_DIR (the folder for all files), TELIC_NO_WAKE=1 (never ring a worker), TELIC_KIT (the kit folder).
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let ctl = Controller()
+    var item: NSStatusItem?
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        ctl.start()
+        let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let b = bar.button {
+            b.image = NSImage(systemSymbolName: "dot.viewfinder", accessibilityDescription: "Telic: point at anything on the screen")
+            if b.image == nil { b.title = "◎" }
+            b.toolTip = "Telic: point at anything on the screen"
+        }
+        bar.menu = menu()
+        item = bar
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--pick"), i + 1 < args.count {
+            let xy = args[i + 1].split(separator: ",").compactMap { Double($0) }
+            if xy.count == 2 { ctl.debugPick(CGPoint(x: xy[0], y: xy[1])) }
+            if let j = args.firstIndex(of: "--send"), j + 1 < args.count {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [ctl = self.ctl] in ctl.debugSend(args[j + 1]); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) } }
+            }
+        } else if args.contains("--demo") { ctl.demo() } else if args.contains("--point") { ctl.enterPoint() }
+    }
+
+    func menu() -> NSMenu {
+        let m = NSMenu()
+        m.delegate = self
+        return m
+    }
+
+    @objc func point() { ctl.togglePoint() }
+    @objc func notes() { ctl.toggleList() }
+    @objc func permissions() { ctl.showPermissions() }
+    @objc func reload() { ctl.loadConfig(); ctl.refresh() }
+    @objc func settingsFile() {
+        let u = ctl.store.settingsURL
+        if !FileManager.default.fileExists(atPath: u.path) {
+            try? writeAtomic(Data("{\n  \"point_key\": \"Alt+P\",\n  \"debounce_seconds\": 20\n}\n".utf8), to: u)
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([u])
+    }
+    @objc func quit() { NSApp.terminate(nil) }
+}
+
+extension AppDelegate: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        if let p = ctl.keyProblem { let i = NSMenuItem(title: "✖ " + p, action: nil, keyEquivalent: ""); i.isEnabled = false; menu.addItem(i) }
+        if !AXHit.trusted() { menu.addItem(withTitle: "◐ Accessibility is off: open the permission card", action: #selector(permissions), keyEquivalent: "").target = self }
+        let p = menu.addItem(withTitle: "◎ Point on the screen (\(ctl.model.point))", action: #selector(point), keyEquivalent: ""); p.target = self
+        let n = menu.addItem(withTitle: "Notes (\(ctl.model.rows.count))", action: #selector(notes), keyEquivalent: ""); n.target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Permissions", action: #selector(permissions), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open settings.json", action: #selector(settingsFile), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Read settings and routes again", action: #selector(reload), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "q").target = self
+    }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)      // no Dock icon, as LSUIElement does in an app bundle
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()

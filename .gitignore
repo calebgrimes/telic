@@ -10,3 +10,6 @@ qa/reel-pairs/
 
 # Local library, design rounds, and notes files: private, never in the public repo
 .kit/
+
+# Swift builds
+templates/desktop/mac/.build/

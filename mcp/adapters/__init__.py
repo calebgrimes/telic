@@ -44,6 +44,11 @@ class Adapter:
     def __init__(self, surface):
         self.s = surface  # the config entry: id, name, worker, project, state, and the adapter's own fields
 
+    @property
+    def kit(self):
+        """The folder of the surface's .kit files (notes, threads, whats-new). A surface may keep it elsewhere."""
+        return pathlib.Path(self.s["project"]) / ".kit"
+
     def unsupported(self, what):
         return {"supported": False, "adapter": self.name, "message": f"The {self.name} surface has no {what} today."}
 
@@ -69,7 +74,7 @@ class Adapter:
 
     def whats_new(self, title, text):
         """Add one entry to <project>/.kit/whats-new.json. The server is the only writer; the surface's page reads it."""
-        f = pathlib.Path(self.s["project"]) / ".kit" / "whats-new.json"
+        f = self.kit / "whats-new.json"
         try:
             entries = json.loads(f.read_text())["entries"] if f.is_file() else []
             if not isinstance(entries, list):

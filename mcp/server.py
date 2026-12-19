@@ -2,6 +2,7 @@
 """Telic MCP server: the worker's half of the feedback loop, as the same tools for ANY AI worker.
 
   server.py [--config PATH]
+  server.py [--config PATH] --wake SURFACE [--count N]   ring one surface's worker once, then exit (the desktop overlay uses this)
 
 A local stdio MCP server (newline-delimited JSON-RPC 2.0). The AI client starts it; there is no network listener.
 Surfaces come from --config, else ~/.config/telic/surfaces.json, else the doorbell config
@@ -298,7 +299,19 @@ def main(argv=None):
     global OUT
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", help="the surfaces config (default: see above)")
+    ap.add_argument("--wake", metavar="SURFACE", help="one-shot: wake that surface's worker (the wake tool), print the result, and exit; the desktop overlay uses it")
+    ap.add_argument("--count", type=int, default=1, help="with --wake: how many notes wait (the line holds a count, never note text)")
     a = ap.parse_args(argv)
+    if a.wake:
+        try:
+            s = find_surface(load_surfaces(a.config), a.wake)
+            n = max(1, min(a.count, 1000))
+            line = f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes."
+            print(json.dumps(call_tool(a.config, "wake", {"surface": s["id"], "message": line}), ensure_ascii=False))
+        except ToolError as e:
+            print(json.dumps({"error": str(e)}, ensure_ascii=False))
+            sys.exit(1)
+        return
     OUT, sys.stdout = sys.stdout, sys.stderr  # stdout is for JSON-RPC only: a stray print goes to stderr
     for line in sys.stdin:
         if not line.strip():
