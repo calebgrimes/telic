@@ -683,4 +683,6 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):  # Windows consoles and pipes default to cp1252, which cannot print the check marks
+        stream.reconfigure(encoding="utf-8")
     main()
