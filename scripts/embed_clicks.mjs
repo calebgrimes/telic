@@ -107,6 +107,7 @@ const N = {
   thrGot: "Got it hides the reply window",
   thrOff: "with window.__afl_threads === false no reply window shows and no thread is read",
   thrXss: "thread text with an img tag shows as text and makes no element",
+  dragEmpty: "a drag frame over empty space says ✖ Nothing picked and opens no box; a frame over parts does not say it",
   subPage: "quick path: on a page that is not the artifact's index.html there is no Haiku call and no publish; the Point click opens Claude's comment box",
 };
 const SNAP = `(() => { const P = ["display","position","fontFamily","fontSize","fontWeight","lineHeight","color","backgroundColor","marginTop","marginLeft","paddingTop","paddingLeft","borderTopWidth","boxSizing","width","height","cursor","outlineStyle"], o = {}; for (const s of ["body","#title","#lead","#second","#tbl","#tbl td","#hostBtn","#lnk"]) { const e = document.querySelector(s), c = getComputedStyle(e), r = e.getBoundingClientRect(); o[s] = P.map((k) => c[k]).concat([r.x, r.y, r.width, r.height]).join("|"); } o.doc = [document.documentElement.scrollWidth, document.documentElement.scrollHeight].join("x"); return "SNAP " + JSON.stringify(o); })()`;
@@ -177,6 +178,9 @@ const RUNS = [
     check(N.shift, `(() => { const p = document.querySelector("#aflKit .gpill"); return p && p.textContent === "Group of 3" && document.getElementById("aflWhat").textContent === "3 parts" && !document.getElementById("aflBox").hidden && document.querySelectorAll("#aflKit .gsel").length === 3; })()`),
     "click=#aflCancel", "drag=#lead::#second",
     check(N.dragOut, `(() => { const s = [...document.querySelectorAll("#aflKit .gsel")]; return s.length === 2 && s.every((b) => b.querySelectorAll("i").length === 8) && document.querySelector("#aflKit .gpill").textContent === "2 selected" && !document.getElementById("aflBox").hidden; })()`),
+    check(N.dragEmpty + " (parts)", `!document.getElementById("aflSay").textContent.includes("Nothing picked")`),
+    "click=#aflCancel", "drag=560,300,620,360",
+    check(N.dragEmpty, `document.getElementById("aflSay").textContent.startsWith("✖ Nothing picked") && !document.getElementById("aflSay").hidden && document.getElementById("aflBox").hidden`),
   ]),
   // 5: settings
   (brk) => desk(write(withEmbed(PAGE(), brk)), ["click=#aflFab", "click=#aflSet", "clicktext=Dark", "wait=200",
@@ -289,6 +293,7 @@ const BREAKS = [
   ["if (ev.shiftKey) { if (i >= 0)", "if (false) { if (i >= 0)", N.shift, [4]],
   ["if (group.length && !ev.shiftKey) openBox(ev.clientX, ev.clientY);", "", N.dragOut, [4]],
   ["[[0, 0], [.5, 0], [1, 0], [1, .5], [1, 1], [.5, 1], [0, 1], [0, .5]]", "[[0, 0], [1, 0], [1, 1], [0, 1]]", N.dragOut + " (handles)", [4]],
+  ['if (!found.length) say(', 'if (false) say(', N.dragEmpty, [4]],
   ['#aflKit .seg [data-ag="claude"]{--ag:#D97757}', '', N.menu, [5]],
   ['save("theme", b.dataset.th); paintLook();', "paintLook();", N.dark, [5]],
   ['agent = b.dataset.ag; save("agent", agent); paintLook();', "", N.agent, [5]],

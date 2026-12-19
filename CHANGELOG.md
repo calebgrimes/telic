@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.6 (2026-12-18)
+The owner's ask: a drag frame that finds nothing must say so.
+- **An empty drag frame now answers.** In Point mode, a frame that holds no part (for example on a page drawn on a canvas) shows "✖ Nothing picked: no part sits inside that frame. Click a part, or drag over parts." A frame that holds parts works as before.
+- `scripts/embed_clicks.mjs`: 2 new checks and 1 new break.
+
 ## 0.27.5 (2026-12-17)
 The owner's ask: the worker's replies must show in the app, not only in the MCP tools.
 - **A reply window in the embed block.** On the desktop route, the block reads `.kit/threads/<note id>.json` of each note about every 6 s. If a note has an agent message that the person has not marked as read, a small window shows the note, the last 3 messages ("Claude" or "You"), a field "Reply to Claude", a Reply button and a Got it button. Reply adds a `person` message to the file (the file is read again right before the write, at most 200 messages are kept, the folder is made first). A write error shows "✖ Not saved" on the button. Got it keeps the read message ids in the block's own store. A missing or damaged file means no messages. Thread text is set as text only. The window does not redraw while the person types.
