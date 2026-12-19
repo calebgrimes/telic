@@ -116,7 +116,37 @@ const keySteps = (check, point, gear, pk, reset, setBase) => {
     `click=#${gear}`, "wait=150", "key=Control+Alt+k", "wait=150", `eval=(window.__k2 = ${on}, "ok")`, "key=Escape", "wait=150", "key=Alt+p", "wait=150", check(KY.use, `window.__k2 && !(${on})`),
     "key=Escape", `click=#${gear}`, `click=#${reset}`, `click=#${gear}`, "wait=150", "key=Control+Alt+j", "wait=150", check(KY.reset, on), "key=Escape", "wait=150"];
 };
+// 0.29: shared Settings: one set for every Telic page and app, in ~/.telic/settings.json (the fake desktop layer keeps it in memory).
+const SF = "/Users/example/.telic/settings.json";
+const SN = {
+  write: "a Settings change goes to the shared file ~/.telic/settings.json",
+  only: "the shared file holds only Settings, never notes or the queue",
+  pull: "a change in the shared file (from another app) shows here when the window gets the focus",
+  seed: "a new or cleared page takes the shared file's Settings and does not write its own defaults over them",
+};
+// The file is there before the page starts, and the page's own storage is empty (a new app, or one whose storage was cleared).
+const seedSteps = (check, pk, extra) => {
+  const seed = JSON.stringify({ "kit.pointKey": '"Ctrl+Alt+M"', "kit.look": '{"pt":18}', ...extra });
+  return [`eval=(localStorage.setItem("fake.mem", JSON.stringify({ ${JSON.stringify(SF)}: ${JSON.stringify(seed)} })), Object.keys(localStorage).filter((k) => !k.startsWith("fake.")).forEach((k) => localStorage.removeItem(k)), "ok")`,
+    "reload", "wait=900",
+    check(SN.seed, `(() => { const s = ${seed}, d = JSON.parse(window.__mem[${JSON.stringify(SF)}] || "{}"); return Object.keys(s).every((k) => d[k] === s[k]) && /^Ctrl\\+(Option|Alt)\\+M$/.test(document.getElementById("${pk}").textContent) && document.documentElement.style.getPropertyValue("--ks") === "1.2"; })()`),
+    `eval=(localStorage.removeItem("fake.mem"), "ok")`];
+};
+// allowed: the kit.* keys this page may write to the shared file.
+const sharedSteps = (check, gear, pk, allowed) => {
+  const f = `JSON.parse(window.__mem[${JSON.stringify(SF)}] || "{}")`;
+  return [`click=#${gear}`, `click=#${pk}`, "key=Control+Alt+k", "wait=700", "key=Escape", "wait=150",
+    check(SN.write, `${f}["kit.pointKey"] === '"Ctrl+Alt+K"'`),
+    check(SN.only, `[...Object.keys(${f}), ...Object.keys(localStorage).filter((k) => k.startsWith("kit."))].every((k) => ${JSON.stringify(allowed)}.includes(k))`), // browser storage too: a queue saved later, with no click, never reaches the file
+    `eval=(window.__mem[${JSON.stringify(SF)}] = JSON.stringify({ ...${f}, "kit.pointKey": '"Ctrl+Alt+L"' }), dispatchEvent(new Event("focus")), "ok")`, "wait=400",
+    check(SN.pull, `/^Ctrl\\+(Option|Alt)\\+L$/.test(document.getElementById("${pk}").textContent)`)];
+};
 const BREAKS = [
+  // 0.29 breaks: shared Settings
+  ['if (navigator.userActivation && !navigator.userActivation.isActive) return; ', '', SN.seed],
+  ['for (const k of ks) d[k] = get(k);', 'for (const k of ks) void k;', SN.write],
+  ['const shk = (k) => (SHARED.includes(k) ? "kit." + k : null);', 'const shk = (k) => "kit." + k;', SN.only],
+  ['if (ch) cb();', 'if (ch) void 0;', SN.pull],
   // 0.28 breaks: the Point key
   ["ev.preventDefault(); setPointing(!pointing);\n}", "ev.preventDefault();\n}", KY.on],
   ["|| PK.of(ev) !== pointKey() ||", "|| !PK.of(ev) ||", KY.other],
@@ -234,11 +264,11 @@ const BREAKS = [
   ["width:min(calc(340px*var(--ks)),calc(100vw - 32px));border:0", "width:calc(340px*var(--ks));border:0", LOOK_NAMES.fit],
   [':root[data-kt="dark"]{--bg:#14181E;--ink:#E8ECF0;--muted:#A3ADB8;--line:#4A5563;--card:#1C222A;', ':root[data-kt="darkx"]{--bg:#14181E;--ink:#E8ECF0;--muted:#A3ADB8;--line:#4A5563;--card:#1C222A;', LOOK_NAMES.vars],
   [':root[data-kt="dark"]{--bg:#14181E;--ink:#E8ECF0;', ':root[data-kt="dark"]{--bg:#14181E;--ink:#5A6470;', LOOK_NAMES.contrast],
-  ['try { localStorage.setItem("kit.look", JSON.stringify(look)); } catch {}', "", LOOK_NAMES.reload],
+  ['SH.set("kit.look", JSON.stringify(look));', "", LOOK_NAMES.reload],
   ['$("lookReset").onclick = () => { look = { ...LOOK_DEF }; $("lblChk").checked = false; $("lblChk").onchange(); applyLook(); };', '$("lookReset").onclick = () => {};', LOOK_NAMES.reset],
   ['$("lookPtUp").onclick = () => { look.pt += 1; applyLook(); };', '$("lookPtUp").onclick = () => {};', LOOK_NAMES.pt],
   ['PT_MAX = 24, clampPt', 'PT_MAX = 999, clampPt', LOOK_NAMES.pt],
-  ['let look = { ...LOOK_DEF };', 'let look = { ...LOOK_DEF, pt: 15 };', LOOK_NAMES.def],
+  ['function readLook() { look = { ...LOOK_DEF };', 'function readLook() { look = { ...LOOK_DEF, pt: 15 };', LOOK_NAMES.def],
   ['const pr = LOOK_SIZES.find((x) => x[0] === l.size); if (Number.isFinite(Number(l.pt))', 'const pr = LOOK_SIZES.find((x) => x[0] === l.size); if (false', LOOK_NAMES.ptReload],
   // 0.8 (BREAK_FROM = the index of the first of these seven)
   ['const waitStops = () => pointing || !$("qPop").hidden', 'const waitStops = () => !$("qPop").hidden', QUICK_NAMES.pause],
@@ -246,7 +276,7 @@ const BREAKS = [
   ["startChange(queueText(q, plan))", "startChange(queueText(q))", QUICK_NAMES.group],
   ["l.length === n && new Set(l).size === n && ", "", QUICK_NAMES.bad],
   ["sleep(__review.quickWait).then(() => null)", "new Promise(() => {})", QUICK_NAMES.slow],
-  ['try { localStorage.setItem("kit.agent", a); } catch {} paintMark();', "paintMark();", QUICK_NAMES.marks],
+  ['function setAgent(a) { SH.set("kit.agent", a); paintMark(); }', "function setAgent(a) { paintMark(); }", QUICK_NAMES.marks],
   ["(a.model && !model)", "false", QUICK_NAMES.agent],
   // 0.10 (BREAK_FROM = the index of the first of these six)
   ["w: Math.max(0, Math.min(vw, r.right) - x),", "w: vw + 1000,", NF.write],
@@ -726,6 +756,10 @@ const visit7 = [
   check(PK.big, `/bytes; the limit is 65536/.test(__e2) && __review.queue().length === __c0 + 1 && !document.getElementById("pop").hidden && /^✖ Note not saved: the text is over 4,000/.test(document.getElementById("popErr").textContent) && document.getElementById("popText").value.length === 4001`),
   check(PK.cap, `document.getElementById("popText").maxLength === 4000`),
   "key=Escape",
+  // 0.29: shared Settings need full access, so they run on a granted visit.
+  "key=Escape", "wait=300",
+  ...sharedSteps(check, "gearBtn", "pkBtn", ["kit.pointKey", "kit.labels", "kit.look", "kit.agent"]),
+  ...seedSteps(check, "pkBtn", {}),
 ];
 function runOnce(brk, granted = false, list = steps) { // the result lines of one run: only the step and check lines, never the echoed command
   preview(brk, granted);

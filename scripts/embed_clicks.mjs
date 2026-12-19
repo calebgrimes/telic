@@ -293,16 +293,40 @@ RUNS.push((brk) => [
     check(KY.opens, `document.getElementById("aflKit").dataset.open === "1" && document.getElementById("aflPoint").getAttribute("aria-pressed") === "true"`),
     "key=Alt+p", "wait=150", ...keySteps(check, "aflPoint", "aflSet", "aflPk", "aflReset", `document.getElementById("aflKit").dataset.pointKey = "Ctrl+Alt+J"`)]),
 ]);
+// 0.29: shared Settings: one set for every Telic page and app, in ~/.telic/settings.json (the fake desktop layer keeps it in memory).
+const SF = "/Users/example/.telic/settings.json";
+const SN = {
+  write: "a Settings change goes to the shared file ~/.telic/settings.json",
+  only: "the shared file holds only Settings, never notes or the queue",
+  pull: "a change in the shared file (from another app) shows here when the window gets the focus",
+};
+// allowed: the kit.* keys this page may write to the shared file.
+const sharedSteps = (check, gear, pk, allowed) => {
+  const f = `JSON.parse(window.__mem[${JSON.stringify(SF)}] || "{}")`;
+  return [`click=#${gear}`, `click=#${pk}`, "key=Control+Alt+k", "wait=700", "key=Escape", "wait=150",
+    check(SN.write, `${f}["kit.pointKey"] === '"Ctrl+Alt+K"'`),
+    check(SN.only, `[...Object.keys(${f}), ...Object.keys(localStorage).filter((k) => k.startsWith("kit."))].every((k) => ${JSON.stringify(allowed)}.includes(k))`), // browser storage too: a queue saved later, with no click, never reaches the file
+    `eval=(window.__mem[${JSON.stringify(SF)}] = JSON.stringify({ ...${f}, "kit.pointKey": '"Ctrl+Alt+L"' }), dispatchEvent(new Event("focus")), "ok")`, "wait=400",
+    check(SN.pull, `/^Ctrl\\+(Option|Alt)\\+L$/.test(document.getElementById("${pk}").textContent)`)];
+};
+RUNS.push((brk) => [
+  ...desk(write(withEmbed(PAGE(FULL).replace("<head>", "<head><script>" + fake + "</script>"), brk)), ["wait=300", "click=#aflFab", "wait=150",
+    ...sharedSteps(check, "aflSet", "aflPk", ["kit.pointKey", "kit.agent", "kit.look"])]),
+]);
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
-  // 0.28 breaks: the Point key (the last run)
-  ['ev.preventDefault(); if (ROOT.dataset.open !== "1") setOpen(true, true); setPointing(!pointing);', "ev.preventDefault(); setPointing(!pointing);", KY.opens, [RUNS.length - 1]],
-  ["|| PK.of(ev) !== pointKey() ||", "|| !PK.of(ev) ||", KY.other, [RUNS.length - 1]],
-  ['$("aflPk").onclick = () => { pkRec = !pkRec; pkPaint(); };', '$("aflPk").onclick = () => {};', KY.set, [RUNS.length - 1]],
-  ['if (ROOT.dataset.open !== "1") setOpen(true, true); setPointing(!pointing);', 'if (ROOT.dataset.open !== "1") setOpen(true, true);', KY.on, [RUNS.length - 1]],
-  ['save("pointKey", k); return pkPaint', 'return pkPaint', KY.use, [RUNS.length - 1]],
-  ['save("pointKey", ""); pkRec = false;', 'pkRec = false;', KY.reset, [RUNS.length - 1]],
-  ['|| PK.norm(ROOT.dataset.pointKey) ||', '||', KY.base, [RUNS.length - 1]],
+  // 0.29 breaks: shared Settings (the last run)
+  ['for (const k of ks) d[k] = get(k);', 'for (const k of ks) void k;', SN.write, [RUNS.length - 1]],
+  ['const SHK = { pointKey: "kit.pointKey" };', 'const SHK = new Proxy({}, { get: (o, k) => "kit." + String(k) });', SN.only, [RUNS.length - 1]],
+  ['if (ch) cb();', 'if (ch) void 0;', SN.pull, [RUNS.length - 1]],
+  // 0.28 breaks: the Point key (the run before the last)
+  ['ev.preventDefault(); if (ROOT.dataset.open !== "1") setOpen(true, true); setPointing(!pointing);', "ev.preventDefault(); setPointing(!pointing);", KY.opens, [RUNS.length - 2]],
+  ["|| PK.of(ev) !== pointKey() ||", "|| !PK.of(ev) ||", KY.other, [RUNS.length - 2]],
+  ['$("aflPk").onclick = () => { pkRec = !pkRec; pkPaint(); };', '$("aflPk").onclick = () => {};', KY.set, [RUNS.length - 2]],
+  ['if (ROOT.dataset.open !== "1") setOpen(true, true); setPointing(!pointing);', 'if (ROOT.dataset.open !== "1") setOpen(true, true);', KY.on, [RUNS.length - 2]],
+  ['save("pointKey", k); return pkPaint', 'return pkPaint', KY.use, [RUNS.length - 2]],
+  ['save("pointKey", ""); pkRec = false;', 'pkRec = false;', KY.reset, [RUNS.length - 2]],
+  ['|| PK.norm(ROOT.dataset.pointKey) ||', '||', KY.base, [RUNS.length - 2]],
   ['<div id="aflKit" data-open="0"', '<div id="aflKit" data-open="1"', N.collapsed, [0]],
   ['$("aflFab").onclick = () => setOpen(true);', '$("aflFab").onclick = () => {};', N.expand, [0]],
   ['$("aflMin").onclick = () => setOpen(false);', '$("aflMin").onclick = () => {};', N.collapse, [0]],
@@ -331,8 +355,8 @@ const BREAKS = [
   ["[[0, 0], [.5, 0], [1, 0], [1, .5], [1, 1], [.5, 1], [0, 1], [0, .5]]", "[[0, 0], [1, 0], [1, 1], [0, 1]]", N.dragOut + " (handles)", [4]],
   ['if (!found.length) say(', 'if (false) say(', N.dragEmpty, [4]],
   ['#aflKit .seg [data-ag="claude"]{--ag:#D97757}', '', N.menu, [5]],
-  ['save("theme", b.dataset.th); paintLook();', "paintLook();", N.dark, [5]],
-  ['agent = b.dataset.ag; save("agent", agent); paintLook();', "", N.agent, [5]],
+  ['setLookTheme(b.dataset.th); paintLook();', "paintLook();", N.dark, [5]],
+  ['agent = b.dataset.ag; setAgentKey(agent); paintLook();', "", N.agent, [5]],
   ['{ due = 0; ready = true; }', '{ due = 0; sendComments(false); }', N.ready, [7]],
   ["sendComments(false, ap); return; // this click", 'say("◐ Note waits."); return; // this click', N.boxSend, [6]],
   ["const ap = route === \"comments\" ? anchorNow(popTarget) : null;", "const ap = null;", N.boxSend + " (anchor)", [6]],
