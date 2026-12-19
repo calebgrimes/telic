@@ -79,6 +79,22 @@ const KY = {
   frame: "the Point key works with the focus inside the page copy",
   opens: "the Point key opens the collapsed kit and turns Point mode on",
 };
+// 0.29: shared Settings: one set for every Telic page and app, in ~/.telic/settings.json (the fake desktop layer keeps it in memory).
+const SF = "/Users/example/.telic/settings.json";
+const SN = {
+  write: "a Settings change goes to the shared file ~/.telic/settings.json",
+  only: "the shared file holds only Settings, never notes or the queue",
+  pull: "a change in the shared file (from another app) shows here when the window gets the focus",
+};
+// allowed: the kit.* keys this page may write to the shared file.
+const sharedSteps = (check, gear, pk, allowed) => {
+  const f = `JSON.parse(window.__mem[${JSON.stringify(SF)}] || "{}")`;
+  return [`click=#${gear}`, `click=#${pk}`, "key=Control+Alt+k", "wait=700", "key=Escape", "wait=150",
+    check(SN.write, `${f}["kit.pointKey"] === '"Ctrl+Alt+K"'`),
+    check(SN.only, `Object.keys(${f}).every((k) => ${JSON.stringify(allowed)}.includes(k))`),
+    `eval=(window.__mem[${JSON.stringify(SF)}] = JSON.stringify({ ...${f}, "kit.pointKey": '"Ctrl+Alt+L"' }), dispatchEvent(new Event("focus")), "ok")`, "wait=400",
+    check(SN.pull, `/^Ctrl\\+(Option|Alt)\\+L$/.test(document.getElementById("${pk}").textContent)`)];
+};
 // setBase: JS that sets the page's build key to Ctrl+Alt+J.
 const keySteps = (check, point, gear, pk, reset, setBase) => {
   const on = `document.getElementById("${point}").getAttribute("aria-pressed") === "true"`;
@@ -381,9 +397,14 @@ const steps = [
   "key=Escape",
   "key=Escape", "size=1000x700",
   "key=Escape", ...keySteps(check, "pointBtn", "gearBtn", "pkBtn", "pkReset", `document.querySelector('meta[name="telic-point-key"]').content = "Ctrl+Alt+J"`),
+  ...sharedSteps(check, "gearBtn", "pkBtn", ["kit.pointKey", "kit.labels", "kit.scale", "kit.theme", "kit.look", "kit.agent"]),
 ];
 // --break: each run damages one new look feature in a copy of the page; the check named on the right must then fail.
 const BREAKS = [
+  // 0.29 breaks: shared Settings
+  ['for (const k of ks) d[k] = get(k);', 'for (const k of ks) void k;', SN.write],
+  ['const shk = (k) => (SHARED.includes(k) ? "kit." + k : null);', 'const shk = (k) => "kit." + k;', SN.only],
+  ['if (ch) cb();', 'if (ch) void 0;', SN.pull],
   // 0.28 breaks: the Point key
   ["ev.preventDefault(); setPointing(!pointing);\n}", "ev.preventDefault();\n}", KY.on],
   ["|| PK.of(ev) !== pointKey() ||", "|| !PK.of(ev) ||", KY.other],

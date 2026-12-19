@@ -116,7 +116,27 @@ const keySteps = (check, point, gear, pk, reset, setBase) => {
     `click=#${gear}`, "wait=150", "key=Control+Alt+k", "wait=150", `eval=(window.__k2 = ${on}, "ok")`, "key=Escape", "wait=150", "key=Alt+p", "wait=150", check(KY.use, `window.__k2 && !(${on})`),
     "key=Escape", `click=#${gear}`, `click=#${reset}`, `click=#${gear}`, "wait=150", "key=Control+Alt+j", "wait=150", check(KY.reset, on), "key=Escape", "wait=150"];
 };
+// 0.29: shared Settings: one set for every Telic page and app, in ~/.telic/settings.json (the fake desktop layer keeps it in memory).
+const SF = "/Users/example/.telic/settings.json";
+const SN = {
+  write: "a Settings change goes to the shared file ~/.telic/settings.json",
+  only: "the shared file holds only Settings, never notes or the queue",
+  pull: "a change in the shared file (from another app) shows here when the window gets the focus",
+};
+// allowed: the kit.* keys this page may write to the shared file.
+const sharedSteps = (check, gear, pk, allowed) => {
+  const f = `JSON.parse(window.__mem[${JSON.stringify(SF)}] || "{}")`;
+  return [`click=#${gear}`, `click=#${pk}`, "key=Control+Alt+k", "wait=700", "key=Escape", "wait=150",
+    check(SN.write, `${f}["kit.pointKey"] === '"Ctrl+Alt+K"'`),
+    check(SN.only, `Object.keys(${f}).every((k) => ${JSON.stringify(allowed)}.includes(k))`),
+    `eval=(window.__mem[${JSON.stringify(SF)}] = JSON.stringify({ ...${f}, "kit.pointKey": '"Ctrl+Alt+L"' }), dispatchEvent(new Event("focus")), "ok")`, "wait=400",
+    check(SN.pull, `/^Ctrl\\+(Option|Alt)\\+L$/.test(document.getElementById("${pk}").textContent)`)];
+};
 const BREAKS = [
+  // 0.29 breaks: shared Settings
+  ['for (const k of ks) d[k] = get(k);', 'for (const k of ks) void k;', SN.write],
+  ['const shk = (k) => (SHARED.includes(k) ? "kit." + k : null);', 'const shk = (k) => "kit." + k;', SN.only],
+  ['if (ch) cb();', 'if (ch) void 0;', SN.pull],
   // 0.28 breaks: the Point key
   ["ev.preventDefault(); setPointing(!pointing);\n}", "ev.preventDefault();\n}", KY.on],
   ["|| PK.of(ev) !== pointKey() ||", "|| !PK.of(ev) ||", KY.other],
@@ -726,6 +746,9 @@ const visit7 = [
   check(PK.big, `/bytes; the limit is 65536/.test(__e2) && __review.queue().length === __c0 + 1 && !document.getElementById("pop").hidden && /^✖ Note not saved: the text is over 4,000/.test(document.getElementById("popErr").textContent) && document.getElementById("popText").value.length === 4001`),
   check(PK.cap, `document.getElementById("popText").maxLength === 4000`),
   "key=Escape",
+  // 0.29: shared Settings need full access, so they run on a granted visit.
+  "key=Escape", "wait=300",
+  ...sharedSteps(check, "gearBtn", "pkBtn", ["kit.pointKey", "kit.labels", "kit.look", "kit.agent"]),
 ];
 function runOnce(brk, granted = false, list = steps) { // the result lines of one run: only the step and check lines, never the echoed command
   preview(brk, granted);

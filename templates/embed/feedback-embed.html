@@ -1,4 +1,4 @@
-<!-- telic:embed v8 -->
+<!-- telic:embed v9 -->
 <style id="aflKitStyle">
 /* telic embed: every rule starts with #aflKit, so the page's own styles are never touched. */
 #aflKit{--ink:#1F2A30;--muted:#55626A;--surf:#fff;--on:#fff;--accent:#0072B2;--bad:#B84F00;--wait:#B25000;--ir:31 42 48;--hair:rgb(var(--ir)/.14);--field:#F6F9FF;--shp:0 6px 20px #1018282e;--ag:#D97757;
@@ -128,10 +128,45 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const mine = (t) => !!(t && t.closest && t.closest("#aflKit"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// Saved per page. Storage can be blocked (a sandboxed frame): then the values live only until the page closes.
+// ---- shared Settings: one set for every Telic page and app on this computer ----
+// Browser storage keeps a quick copy (the kit.* keys) for the first paint. With full access, ~/.telic/settings.json is the one source:
+// a change goes there, and a page reads it again when it gets the focus, so every installed app shows the same Settings.
+// Notes, the queue, and what a page has seen stay per page. shortcut: two apps that save in the same 300 ms can lose one change; add a lock file if that ever bites.
+const SH = (() => {
+  const mem = {}, dirty = new Set(); let fs = null, dir = "", file = "", t = 0, cb = () => {}, busy = Promise.resolve();
+  const get = (k) => { try { const v = localStorage.getItem(k); if (v != null) return v; } catch {} return k in mem ? mem[k] : null; };
+  const put = (k, v) => { mem[k] = v; try { localStorage.setItem(k, v); } catch {} };
+  const read = async () => { try { const d = JSON.parse(await fs.readFile(file, "utf8")); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; } catch { return {}; } };
+  const flush = () => (busy = busy.then(async () => {
+    if (!fs || !dirty.size) return;
+    const d = await read(), ks = [...dirty]; dirty.clear();
+    for (const k of ks) d[k] = get(k); // only the keys this page changed: another app's newer choice stays
+    try { await fs.mkdir(dir, { recursive: true }); await fs.writeFile(file + ".tmp", JSON.stringify(d, null, 1), "utf8"); await fs.rename(file + ".tmp", file); } catch {} // a reader never sees half a file
+  }));
+  const pull = () => (busy = busy.then(async () => {
+    if (!fs) return; const d = await read(); let ch = false;
+    for (const [k, v] of Object.entries(d)) if (/^kit\.[\w.]+$/.test(k) && typeof v === "string" && !dirty.has(k) && get(k) !== v) { put(k, v); ch = true; }
+    if (ch) cb();
+  }));
+  function set(k, v) { if (get(k) === v) return; put(k, v); dirty.add(k); clearTimeout(t); t = setTimeout(flush, 300); }
+  async function start(D, home, keys, onChange) { // once full access is on; keys: this page's shared keys
+    if (fs || !D?.fs) return; fs = D.fs; dir = home + "/.telic"; file = dir + "/settings.json"; cb = onChange;
+    const d = await read(); for (const k of keys) if (!(k in d) && get(k) != null) dirty.add(k); // the first app keeps what it had
+    await flush(); await pull();
+    addEventListener("focus", pull); document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });
+  }
+  return { get, set, start, pull, flush };
+})();
+// Saved per page, except Settings (SH above). Storage can be blocked (a sandboxed frame): then the values live only until the page closes.
 const KEY = "aflKit:" + location.pathname + ":" + (document.title || "").slice(0, 60) + ":", mem = {};
-const load = (k, d) => { try { const v = localStorage.getItem(KEY + k); return v == null ? (k in mem ? mem[k] : d) : JSON.parse(v); } catch { return k in mem ? mem[k] : d; } };
-const save = (k, v) => { mem[k] = v; try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} };
+const load = (k, d) => { if (SHK[k]) { const v = SH.get(SHK[k]); if (v != null) try { return JSON.parse(v); } catch {} } try { const v = localStorage.getItem(KEY + k); return v == null ? (k in mem ? mem[k] : d) : JSON.parse(v); } catch { return k in mem ? mem[k] : d; } };
+const save = (k, v) => { if (SHK[k]) return SH.set(SHK[k], JSON.stringify(v)); mem[k] = v; try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} };
+// Settings shared with every Telic page: the Point key (kit.pointKey), the AI (kit.agent), and Look (the theme in kit.look, as in the apps).
+const SHK = { pointKey: "kit.pointKey" }; // load and save send these through SH
+const SH_KEYS = ["kit.pointKey", "kit.agent", "kit.look"];
+const lookTheme = () => { try { const t = JSON.parse(SH.get("kit.look") || "{}").theme; return ["light", "dark", "auto"].includes(t) ? t : null; } catch { return null; } };
+const setLookTheme = (t) => { let l = {}; try { l = JSON.parse(SH.get("kit.look") || "{}") || {}; } catch {} l.theme = t; SH.set("kit.look", JSON.stringify(l)); };
+const setAgentKey = (a) => SH.set("kit.agent", a);
 // ---- the Point key: one key turns Point mode on and off. Default Alt+P (Option+P on a Mac). ----
 // The plugin setting point_key puts the page's own default in at build time; Settings > Point key changes it for this page.
 const PK = (() => {
@@ -164,19 +199,19 @@ const MARKS = {
   other: `<path d="M12 3C12 8.5 14 10 21 12C14 14 12 15.5 12 21C12 15.5 10 14 3 12C10 10 12 8.5 12 3Z" fill="none" stroke="var(--ag)" stroke-width="2" stroke-linejoin="round"/>`,
 };
 const AGENTS = [["claude", "Claude"], ["codex", "Codex"], ["gemini", "Gemini"], ["other", "Other"]];
-let agent = load("agent", "claude"); if (!MARKS[agent]) agent = "claude";
+let agent = SH.get("kit.agent") || load("agent", "claude"); if (!MARKS[agent]) agent = "claude";
 const agm = () => (agent === "other" ? "the AI" : AGENTS.find((a) => a[0] === agent)[1]);
 function paintLook() {
   ROOT.dataset.agent = agent;
   for (const s of ROOT.querySelectorAll(".mk")) if (s.parentElement.id) s.innerHTML = MARKS[agent]; // a fixed string, never page text
-  const th = load("theme", "light"); ROOT.dataset.theme = th;
+  const th = lookTheme() || load("theme", "light"); ROOT.dataset.theme = th;
   for (const b of ROOT.querySelectorAll("[data-th]")) b.setAttribute("aria-pressed", String(b.dataset.th === th));
   for (const b of ROOT.querySelectorAll("[data-ag]")) b.setAttribute("aria-pressed", String(b.dataset.ag === agent));
 }
 for (const [k, n] of AGENTS) { const b = el("button"); b.type = "button"; b.dataset.ag = k; b.title = b.ariaLabel = n; const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "mk"); s.setAttribute("viewBox", "0 0 24 24"); s.innerHTML = MARKS[k]; b.append(s); $("aflAgents").append(b); }
-$("aflAgents").onclick = (ev) => { const b = ev.target.closest("[data-ag]"); if (b) { agent = b.dataset.ag; save("agent", agent); paintLook(); } };
-ROOT.querySelector("#aflSetPop").addEventListener("click", (ev) => { const b = ev.target.closest("[data-th]"); if (b) { save("theme", b.dataset.th); paintLook(); } });
-$("aflReset").onclick = () => { agent = "claude"; save("agent", agent); save("theme", "light"); save("pointKey", ""); pkRec = false; paintLook(); pkPaint(); };
+$("aflAgents").onclick = (ev) => { const b = ev.target.closest("[data-ag]"); if (b) { agent = b.dataset.ag; setAgentKey(agent); paintLook(); } };
+ROOT.querySelector("#aflSetPop").addEventListener("click", (ev) => { const b = ev.target.closest("[data-th]"); if (b) { setLookTheme(b.dataset.th); paintLook(); } });
+$("aflReset").onclick = () => { agent = "claude"; setAgentKey(agent); setLookTheme("light"); save("pointKey", ""); pkRec = false; paintLook(); pkPaint(); };
 
 // ---- collapsed or expanded: one click, remembered per page ----
 let pointing = false;
@@ -408,7 +443,9 @@ async function detect() {
   if (D) { try { HOME = await D.os.homedir(); } catch { HOME = "~"; } const meta = document.querySelector('meta[name="telic-dir"], meta[name="ai-feedback-loops-dir"]')?.content;
     // A page made before the rename keeps its notes in ~/ai-feedback-loops/<page>: use that folder if it is there.
     let old = false; if (!meta) { try { old = await D.fs.exists(HOME + "/ai-feedback-loops/" + SURFACE); } catch { old = false; } }
-    DIR = (meta || (old ? "~/ai-feedback-loops/" : "~/telic/") + SURFACE).replace(/^~(?=\/|$)/, HOME); return (route = "desktop"); }
+    DIR = (meta || (old ? "~/ai-feedback-loops/" : "~/telic/") + SURFACE).replace(/^~(?=\/|$)/, HOME);
+    SH.start(D, HOME, SH_KEYS, () => { agent = SH.get("kit.agent") || agent; if (!MARKS[agent]) agent = "claude"; paintLook(); pkPaint(); }); // another app changed the shared Settings
+    return (route = "desktop"); }
   try { C = window.claude?.use ? await window.claude.use("comments") : null; } catch { C = null; }
   route = C && typeof C.openComposer === "function" ? "composer" : C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : "none";
   if (route === "composer") Promise.all(["sample", "artifact"].map((n) => Promise.resolve().then(() => window.claude.use(n)).catch(() => null)))
@@ -693,4 +730,4 @@ paintLook(); if (load("open", false)) setOpen(true, true); else { $("aflFab").se
 detect().then(() => { if (queue.length) arm(); notesDirty(); pollThreads(); });
 })();
 </script>
-<!-- telic:embed v8 -->
+<!-- telic:embed v9 -->

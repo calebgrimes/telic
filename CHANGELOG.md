@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.0 (2026-12-19)
+The owner's ask: "whatever settings you choose stay persistent across the computer usage - regardless of the app / context you're in". Before this, the Point key, App zoom, App colors and Word labels were saved per page, so a choice in one app did not reach another.
+- **One set of Settings.** The Point key, Word labels, App zoom, App colors, Look (`kit.look`) and the AI (`kit.agent`) are the same in every Telic page: an app, Site Review, and the embed block. The embed block's Look follows the theme in `kit.look`, as the apps do. Notes, the queue, and what a page has seen stay per page.
+- **One file on this computer.** With full access (an installed app, the Mac app, Site Review, and the embed block on the desktop route), the Settings live in `~/.telic/settings.json`. A change goes there in 300 ms (read, merge, temp file, rename), and a page reads the file again when its window gets the focus, so another open app takes the change when you go back to it. The first app that opens the file adds what it had saved before. Browser storage keeps a quick copy for the first paint.
+- **Where it cannot reach.** A page in a browser tab has no file access, so it uses only browser storage, which a browser may keep apart for each artifact. The plugin setting `point_key` is still the default for every new page.
+- **Default goes back everywhere.** Default under Point key (Reset on the embed block) clears the shared key, so every page goes back to its own build key.
+- **Checks.** `templates/qa/clicks.mjs`, `scripts/site_clicks.mjs` and `scripts/embed_clicks.mjs`: 3 new checks each (the change reaches the file, only Settings are in the file, a change in the file shows on focus), each with a break. The embed marker is now v9: run `scripts/embed_feedback.py` on a page again to get it.
+
 ## 0.28.0 (2026-12-18)
 The owner's ask: a key that turns Point mode on, with a default, a setting at install, and a way to change it.
 - **The Point key.** Alt+P (Option+P on a Mac) turns Point mode on and off in the app page, in Site Review, and in the embed block. In Site Review it also works with the focus inside the page copy. On the embed block it opens the collapsed bar first. The key does nothing while the focus is in a field. The page reads the key from `KeyP`-style codes, so Option+P on a Mac (which types π) still counts.
