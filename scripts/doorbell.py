@@ -395,7 +395,7 @@ def wake_worker(claude, s, line, start_brief):
             return "held", w["id"]
         # A worker keeps the kit tools it started with, so after a kit update it cannot see new tools (for example
         # the thread). Replace it only when its turn has ended ("blocked" and not waiting); a busy one gets the line.
-        if os.name == "nt" and not stale(s, w):
+        if resume_mode() and (not stale(s, w) or w.get("state") != "blocked"):
             return resume_send(claude, s, w, line)
         if not stale(s, w) or w.get("state") != "blocked":
             return ("sent" if attach_send(claude, w["id"], line) else "unreached"), w["id"]
@@ -412,7 +412,12 @@ def wake_worker(claude, s, line, start_brief):
     return "error", f"start failed, exit {r.returncode}: {(r.stderr or r.stdout).strip()[:200]}"
 
 
-RESUME_WAIT = 15.0     # Windows: seconds between looks at a busy worker
+def resume_mode():
+    """Windows has no pty, so it resumes. TELIC_WAKE_MODE=resume forces that path on a Mac, so the selftest can run it."""
+    return os.name == "nt" or os.environ.get("TELIC_WAKE_MODE") == "resume"
+
+
+RESUME_WAIT = float(os.environ.get("TELIC_RESUME_WAIT") or 15)  # Windows: seconds between looks at a busy worker; env is for tests
 RESUME_GIVE_UP = 900.0  # Windows: stop waiting for a busy worker after this long; the next ring tries again
 
 
@@ -501,10 +506,14 @@ STUB = r'''#!{py}
 import json, os, pathlib, sys
 d = pathlib.Path(os.environ["DOORBELL_STUB"])
 a = sys.argv[1:]
+resume = a[:2] == ["--bg", "--resume"]  # logged as ["resume", sid, line], so the "--bg" count stays the count of starts
 with open(d / "calls.jsonl", "a") as f:
-    f.write(json.dumps(a) + "\n")
+    f.write(json.dumps(["resume"] + a[2:] if resume else a) + "\n")
 st = d / "agents.json"
-if a[:2] == ["agents", "--json"]:
+if resume:
+    with open(d / "received.txt", "ab") as f:
+        f.write(a[3].encode())
+elif a[:2] == ["agents", "--json"]:
     print("some banner text\n" + (st.read_text() if st.exists() else "[]"))
 elif a[:1] == ["--bg"]:
     st.write_text(json.dumps([{"id": "abcd1234", "name": a[2], "state": "working"}]))
@@ -576,6 +585,25 @@ def selftest(broken=None):
             time.sleep(0.1)
         return test()
 
+    proj = tmp / "projects" / "-x"
+    proj.mkdir(parents=True)
+    os.environ["DOORBELL_PROJECTS"] = str(tmp / "projects")
+    ask = {"type": "assistant", "message": {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "Bash"}]}}
+    end = {"type": "assistant", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "done"}]}}
+    (proj / "s-idle.jsonl").write_text(json.dumps(ask) + "\n" + json.dumps({"type": "user", "message": {"content": [{"type": "tool_result"}]}})
+                                       + "\n" + json.dumps(end) + "\n" + json.dumps({"type": "system", "subtype": "turn_duration"}) + "\n")
+    (proj / "s-ask.jsonl").write_text(json.dumps(end) + "\n" + json.dumps(ask) + "\n")
+    idle_w = {"id": "abcd1234", "sessionId": "s-idle", "state": "blocked"}
+    resume = resume_mode()
+    os.environ["TELIC_RESUME_WAIT"] = "0.3"  # short look-again wait for the resume rows
+    globals()["RESUME_WAIT"] = 0.3
+
+    def log_count(word):
+        return (tmp / "doorbell.log").read_text().count(word)
+
+    def turn_ends(name="Test TV change"):  # the busy worker finishes its turn: blocked, transcript ends with end_turn
+        (tmp / "agents.json").write_text(json.dumps([{**idle_w, "name": name}]))
+
     checks = []
     health = json.loads(urllib.request.urlopen(url + "/health", timeout=5).read())
     checks.append(("GET /health answers with no token, and only ok and version",
@@ -592,24 +620,25 @@ def selftest(broken=None):
     second = post({"surface": "Test TV", "count": 2})
     time.sleep(0.5)
     checks.append(("a second ring inside the window does not start or send anything yet",
-                   second == 202 and len(calls("--bg")) == 1 and not calls("attach")))
+                   second == 202 and len(calls("--bg")) == 1 and not calls("attach") and not calls("resume") and log_count("is busy") == 0))
+    if resume:  # a busy worker is queued, and gets nothing until its turn ends
+        queued_ok = until(lambda: log_count("is busy") == 1, 20) and "2 new notes" not in received()
+        turn_ends()
     checks.append(("after the window, the merged ring goes to the running worker as a message, not a second start",
                    until(lambda: "2 new notes are waiting on Test TV" in received(), 20) and len(calls("--bg")) == 1))
+    if resume:
+        checks.append(("resume path: a busy worker is queued, then sent as one resume call with the line, and nothing is typed in",
+                       queued_ok and len(calls("resume")) == 1 and "2 new notes are waiting on Test TV" in calls("resume")[0][2]
+                       and not calls("attach")))
+    else:
+        checks.append(("attach path: the line is typed in through attach, with no resume call",
+                       bool(calls("attach")) and not calls("resume")))
     before = len(calls("agents"))
     checks.append(("a wrong token gets 403", post({"surface": "Test TV", "count": 1}, token="wrong" * 8) == 403))
     checks.append(("an IP not in the allow list gets 403", post({"surface": "Far screen", "count": 1}) == 403))
     checks.append(("an unknown surface gets 403", post({"surface": "Nobody", "count": 1}) == 403))
     time.sleep(window + 1)
     checks.append(("a refused ring starts no action", len(calls("agents")) == before))
-    proj = tmp / "projects" / "-x"
-    proj.mkdir(parents=True)
-    os.environ["DOORBELL_PROJECTS"] = str(tmp / "projects")
-    ask = {"type": "assistant", "message": {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "Bash"}]}}
-    end = {"type": "assistant", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "done"}]}}
-    (proj / "s-idle.jsonl").write_text(json.dumps(ask) + "\n" + json.dumps({"type": "user", "message": {"content": [{"type": "tool_result"}]}})
-                                       + "\n" + json.dumps(end) + "\n" + json.dumps({"type": "system", "subtype": "turn_duration"}) + "\n")
-    (proj / "s-ask.jsonl").write_text(json.dumps(end) + "\n" + json.dumps(ask) + "\n")
-    idle_w = {"id": "abcd1234", "sessionId": "s-idle", "state": "blocked"}
     checks.append(("the wait check: an ended turn is free, a pending tool waits, no transcript waits",
                    (worker_waits(idle_w) is False or broken == "idle") and worker_waits({**idle_w, "sessionId": "s-ask"})
                    and worker_waits({**idle_w, "sessionId": "none"})))
@@ -619,6 +648,9 @@ def selftest(broken=None):
         post({"surface": "Test TV", "count": 3})
         checks.append(("a worker that ended its turn (blocked, end_turn) gets the ring typed in",
                        until(lambda: "3 new notes are waiting on Test TV" in received(), 20)))
+        if resume:
+            checks.append(("resume path: an ended-turn worker gets the ring as a resume call on its session",
+                           until(lambda: any(r[1] == "s-idle" and "3 new notes" in r[2] for r in calls("resume")), 20)))
     if broken != "idle":
         rec = tmp / ".kit" / "worker-kit.json"
         checks.append(("a started worker is recorded with the kit version", json.loads(rec.read_text()) == {"id": "abcd1234", "version": version()}))
@@ -636,6 +668,9 @@ def selftest(broken=None):
         starts, stops, lines = len(calls("--bg")), len(calls("stop")), received().count("replies in a note's thread")
         time.sleep(window + 0.5)
         post({"surface": "Test TV", "count": 1})
+        if resume:  # busy: queued first, then its turn ends and the line goes by resume
+            until(lambda: log_count("is busy") == 2, 20)
+            turn_ends()
         got = until(lambda: received().count("replies in a note's thread") > lines or len(calls("stop")) > stops, 20)
         checks.append(("a busy worker from an older kit is never stopped: it gets the line",
                        got and received().count("replies in a note's thread") > lines

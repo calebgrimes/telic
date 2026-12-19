@@ -234,6 +234,7 @@ def setup(tmp):
     (tmp / "surfaces.json").write_text(json.dumps(cfg), encoding='utf-8')
     env = dict(os.environ, HOME=str(tmp), USERPROFILE=str(tmp), DOORBELL_STUB=str(tmp),
                PYTHONIOENCODING="utf-8", PYTHONUTF8="1",
+               DOORBELL_PROJECTS=str(tmp / "projects"), TELIC_RESUME_WAIT="0.3",  # the resume path reads the worker's transcript
                PATHEXT=os.environ.get("PATHEXT", "") + os.pathsep + ".PY",
                PATH=f"{tmp / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}")
     return web, tv, env
@@ -551,8 +552,21 @@ def run(patch=None):
               and "worker-state.md" in b[0][3] and "30 lines" in b[0][3] and "Handle the test notes." in b[0][3])
         w2, bad = c.call("wake", {"surface": "test-tv", "message": "1 new note is waiting on Test TV."})
         rec = tmp / "received.txt"
+        if doorbell.resume_mode():  # no typing in: a busy worker is queued, and gets a resume call once its turn ends
+            queued = w2.get("action") == "queued"
+            (tmp / "projects" / "-x").mkdir(parents=True)
+            (tmp / "projects" / "-x" / "s-idle.jsonl").write_text(json.dumps(
+                {"type": "assistant", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "done"}]}}) + "\n")
+            (tmp / "agents.json").write_text(json.dumps([{"id": "abcd1234", "sessionId": "s-idle", "name": "Test TV change", "state": "blocked"}]))
+            for _ in range(100):
+                if "1 new note is waiting on Test TV." in (rec.read_bytes().decode(errors="replace") if rec.exists() else ""):
+                    break
+                time.sleep(0.1)
+            sent = lambda: queued and len(stub_calls("resume")) == 1 and not stub_calls("attach")  # noqa: E731
+        else:
+            sent = lambda: w2.get("action") == "sent" and bool(stub_calls("attach")) and not stub_calls("resume")  # noqa: E731
         check(BREAKS["one worker"][1],
-              lambda: not bad and w2.get("action") == "sent" and len(stub_calls("--bg")) == 1
+              lambda: not bad and sent() and len(stub_calls("--bg")) == 1
               and "1 new note is waiting on Test TV." in rec.read_bytes().decode(errors="replace"))
 
         agent_calls = tmp / "agent-calls.jsonl"
