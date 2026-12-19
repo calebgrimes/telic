@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.30.1 (2026-12-19)
+The owner's ask: "make the overlay use the same Point key".
+- **One Point key for the pages and the desktop overlay.** The Mac overlay now takes `kit.pointKey` from `~/.telic/settings.json`, the file the Telic pages share. It reads the file every second, so a new key set in any page's Settings works in the overlay at once. If no page set a key (or Default was chosen), the overlay's own `point_key` counts, then `Alt+P`. `protocol/desktop.md` now says the same for the Windows build.
+- **Checks.** `swift test`: 1 new test (27 in all), proven to fail when the overlay's own key wins.
+
+## 0.30.0 (2026-12-19)
+The owner's ask: "whatever settings you choose stay persistent across the computer usage - regardless of the app / context you're in". Before this, the Point key, App zoom, App colors and Word labels were saved per page, so a choice in one app did not reach another.
+- **One set of Settings.** The Point key, Word labels, App zoom, App colors, Look (`kit.look`) and the AI (`kit.agent`) are the same in every Telic page: an app, Site Review, and the embed block. The embed block's Look follows the theme in `kit.look`, as the apps do. Notes, the queue, and what a page has seen stay per page.
+- **One file on this computer.** With full access (an installed app, the Mac app, Site Review, and the embed block on the desktop route), the Settings live in `~/.telic/settings.json`. A change goes there in 300 ms (read, merge, temp file, rename), and a page reads the file again when its window gets the focus, so another open app takes the change when you go back to it. The first app that opens the file adds what it had saved before. Browser storage keeps a quick copy for the first paint.
+- **Where it cannot reach.** A page in a browser tab has no file access, so it uses only browser storage, which a browser may keep apart for each artifact. The plugin setting `point_key` is still the default for every new page.
+- **Default goes back everywhere.** Default under Point key (Reset on the embed block) clears the shared key, so every page goes back to its own build key.
+- **Checks.** `templates/qa/clicks.mjs`, `scripts/site_clicks.mjs` and `scripts/embed_clicks.mjs`: 3 new checks each (the change reaches the file, only Settings are in the file, a change in the file shows on focus), each with a break. The embed marker is now v9: run `scripts/embed_feedback.py` on a page again to get it.
+
 ## 0.29.0 (2026-12-19)
 The owner's ask: point at anything on the screen, in any app, and get an answer back. Local only.
 - **The desktop overlay for the Mac.** `templates/desktop/mac` is a Swift package (`swift build`, no Xcode) with a menu bar app. The Point key (Option+P by default, set in `~/.config/telic/desktop/settings.json`) puts a see-through layer over every display. A click picks one part, a drag picks a group. The app reads the part through Accessibility: app, window, role, name, and an AX path. It writes a note with the part, a box on its display, and an optional cropped picture. The same wait (20 s), chip, notes list, edit, delete and send now as the web pages. Answers come back as cards pinned at the part, a question shows as buttons or a field, and DONE shows a stamp and a system notice.

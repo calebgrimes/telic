@@ -103,7 +103,12 @@ def token_ok(s, auth):
 def run_claude(claude, args, cwd):
     """Through a login shell, like the page, so the worker gets the person's PATH even under launchd.
     Windows has no zsh: there the command runs as it is, with the PATH of the program that started the doorbell."""
-    cmd = [claude, *args] if os.name == "nt" else ["/bin/zsh", "-lc", 'exec "$0" "$@"', claude, *args]
+    if os.name == "nt":
+        # A .py claude (the selftest's fake) runs by Python, not through cmd.exe, which cuts an argument at its first newline.
+        # shortcut: a real claude.cmd (an npm install) still goes through cmd.exe and loses a multi-line brief; use the native claude.exe.
+        cmd = [sys.executable, claude, *args] if claude.lower().endswith(".py") else [claude, *args]
+    else:
+        cmd = ["/bin/zsh", "-lc", 'exec "$0" "$@"', claude, *args]
     return subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120,
                           encoding="utf-8", errors="replace")
 
@@ -529,6 +534,9 @@ def selftest(broken=None):
     stub = tmp / "bin" / "claude"
     stub.write_text(STUB.replace("{py}", sys.executable))
     stub.chmod(0o755)
+    if os.name == "nt":  # as in mcp/selftest.py: a .py fake found by PATHEXT, run by Python, never through cmd.exe
+        (tmp / "bin" / "claude.py").write_text(STUB.replace("{py}", sys.executable), encoding="utf-8")
+        os.environ["PATHEXT"] = os.environ.get("PATHEXT", "") + os.pathsep + ".PY"
     os.environ["DOORBELL_STUB"] = str(tmp)
     os.environ["PATH"] = f"{tmp / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"
     claude = find_claude()
@@ -577,10 +585,10 @@ def selftest(broken=None):
                    first == 202 and until(lambda: len(calls("--bg")) == 1, 15) and len(calls("--bg")) == 1))
     b = calls("--bg")[0] if calls("--bg") else []
     checks.append(("the start uses the worker name and the brief names the state file and its 30-line limit",
-                   b[1:3] == ["-n", "Test TV change"] and str(tmp / ".kit" / "worker-state.md") in b[3]
+                   len(b) > 3 and b[1:3] == ["-n", "Test TV change"] and str(tmp / ".kit" / "worker-state.md") in b[3]
                    and "30 lines" in b[3] and "Handle the test notes." in b[3]))
     checks.append(("the brief tells the worker to read intent.md first and to ask in the app about out-of-scope or big changes",
-                   "Read intent.md first; out-of-scope or big changes ask in the app before building." in b[3]))
+                   len(b) > 3 and "Read intent.md first; out-of-scope or big changes ask in the app before building." in b[3]))
     second = post({"surface": "Test TV", "count": 2})
     time.sleep(0.5)
     checks.append(("a second ring inside the window does not start or send anything yet",
@@ -675,4 +683,6 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):  # Windows consoles and pipes default to cp1252, which cannot print the check marks
+        stream.reconfigure(encoding="utf-8")
     main()
