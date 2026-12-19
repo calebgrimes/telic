@@ -103,7 +103,12 @@ def token_ok(s, auth):
 def run_claude(claude, args, cwd):
     """Through a login shell, like the page, so the worker gets the person's PATH even under launchd.
     Windows has no zsh: there the command runs as it is, with the PATH of the program that started the doorbell."""
-    cmd = [claude, *args] if os.name == "nt" else ["/bin/zsh", "-lc", 'exec "$0" "$@"', claude, *args]
+    if os.name == "nt":
+        # A .py claude (the selftest's fake) runs by Python, not through cmd.exe, which cuts an argument at its first newline.
+        # shortcut: a real claude.cmd (an npm install) still goes through cmd.exe and loses a multi-line brief; use the native claude.exe.
+        cmd = [sys.executable, claude, *args] if claude.lower().endswith(".py") else [claude, *args]
+    else:
+        cmd = ["/bin/zsh", "-lc", 'exec "$0" "$@"', claude, *args]
     return subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120,
                           encoding="utf-8", errors="replace")
 

@@ -47,21 +47,21 @@ cmd = a[0] if a else ""
 def replies():  # the person's thread replies: printed once, then gone from the "TV"
     q = root / "replies.txt"
     if q.is_file():
-        print(q.read_text(), end="")
+        print(q.read_text(encoding='utf-8'), end="")
         q.unlink()
 wait = "--wait" in a
 args = [x for i, x in enumerate(a[1:], 1) if x != "--wait" and a[i - 1] != "--wait"]
 if cmd == "collect":
-    ready = json.loads((root / "ready.json").read_text())
+    ready = json.loads((root / "ready.json").read_text(encoding='utf-8'))
     print(f"ready {len(ready)} · waiting 0 · sent 0")
     if ready:
         (root / "tv-notes").mkdir(exist_ok=True)
         name = time.strftime("batch-%Y%m%d-%H%M%S.json")
-        (root / "tv-notes" / name).write_text(json.dumps(ready, indent=2) + "\n")
+        (root / "tv-notes" / name).write_text(json.dumps(ready, indent=2) + "\n", encoding='utf-8')
         for n in ready:
             print(f"  {n['id']} | {n['name']} | {n['key']} | {n['text']}")
         print(f"saved {name}; {len(ready)} marked sent on the TV")
-        (root / "ready.json").write_text("[]")
+        (root / "ready.json").write_text("[]", encoding='utf-8')
     replies()
 elif cmd == "ask":
     if len(args) > 2 and args[2] and not re.fullmatch(r"[\w:.\-]+", args[2]):
@@ -69,7 +69,7 @@ elif cmd == "ask":
     print(f"◆ ASKED 4242 | {args[0]}")
     if wait:
         print("✔ ANSWER 99 | an older answer")
-        print("✔ ANSWER 4242 | " + (root / "tv_answer.txt").read_text().strip())
+        print("✔ ANSWER 4242 | " + (root / "tv_answer.txt").read_text(encoding='utf-8').strip())
         print("open questions on the TV: 0")
 elif cmd == "answers":
     print("✔ ANSWER 7 | Yes")
@@ -132,7 +132,7 @@ BREAKS = {
     "thread guards": ("import adapters.website as w; w.thread_ok = lambda ids, note_id, text: None",
                       "reply refuses an unknown note id and a text over 1,000 characters, and writes no thread file for them"),
     "reply seen list": ("import adapters.website as w; w.Website.replies = lambda self: [x for f in sorted(self.threads.glob('*.json')) "
-                        "for m in __import__('json').loads(f.read_text())['messages'] if m['from'] == 'person' for x in [{'kind': 'reply', 'note_id': f.stem, 'text': m['text'], 'at': m['at'], 'id': m['id']}]]",
+                        "for m in __import__('json').loads(f.read_text(encoding='utf-8'))['messages'] if m['from'] == 'person' for x in [{'kind': 'reply', 'note_id': f.stem, 'text': m['text'], 'at': m['at'], 'id': m['id']}]]",
                         "answers returns the person's thread reply once, as kind reply with its note id, and an agent message is not returned"),
     "tv reply guards": ("import adapters.fire_tv as f; f.THREAD_TEXT = 10 ** 9; f.FireTV.reply = lambda self, n, t: {'id': 'm7', 'note_id': n, 'shown': str(self.run(['reply', n, t]))}",
                         "TV reply refuses a note id that is not a number and a text over 1,000 characters before it runs anything"),
@@ -200,24 +200,24 @@ class Client:
 def setup(tmp):
     (tmp / "bin").mkdir()
     stub = tmp / "bin" / "claude"
-    stub.write_text(doorbell.STUB.replace("{py}", sys.executable))
+    stub.write_text(doorbell.STUB.replace("{py}", sys.executable), encoding='utf-8')
     stub.chmod(0o755)
-    if os.name == "nt":  # Windows finds a program by PATHEXT, so `claude` with no extension is invisible to shutil.which
-        (tmp / "bin" / "claude.cmd").write_text(f'@"{sys.executable}" "%~dp0claude" %*\r\n')
+    if os.name == "nt":  # Windows finds a program by PATHEXT; a .py fake runs by Python, so cmd.exe never cuts the multi-line brief
+        (tmp / "bin" / "claude.py").write_text(doorbell.STUB.replace("{py}", sys.executable), encoding='utf-8')
     web = tmp / "site"
     (web / "review").mkdir(parents=True)
-    (web / "changes.md").write_text(LEDGER)
+    (web / "changes.md").write_text(LEDGER, encoding='utf-8')
     tv = tmp / "tv"
     (tv / "tools").mkdir(parents=True)
-    (tv / "tools" / "tv_notes.py").write_text(TV_STUB)
-    (tv / "ready.json").write_text(json.dumps(TV_READY))
-    (tv / "tv_answer.txt").write_text("Bigger\n")
+    (tv / "tools" / "tv_notes.py").write_text(TV_STUB, encoding='utf-8')
+    (tv / "ready.json").write_text(json.dumps(TV_READY), encoding='utf-8')
+    (tv / "tv_answer.txt").write_text("Bigger\n", encoding='utf-8')
     app = tmp / "app"
     (app / ".kit").mkdir(parents=True)
-    (app / "changes.md").write_text(LEDGER)
+    (app / "changes.md").write_text(LEDGER, encoding='utf-8')
     for d in ("codex", "gemini", "deskproj"):
         (tmp / d).mkdir()
-    (tmp / "fake-agent.py").write_text(AGENT_STUB)
+    (tmp / "fake-agent.py").write_text(AGENT_STUB, encoding='utf-8')
     cfg = {"surfaces": [
         {"id": "test-site", "name": "Test site", "adapter": "website", "worker": "Test site change",
          "project": str(web), "review": str(web / "review"), "token": TOKEN, "allow": ["127.0.0.1"]},
@@ -231,9 +231,10 @@ def setup(tmp):
         {"id": "test-desktop", "name": "Test desktop", "adapter": "desktop", "worker": "Test desktop change",
          "project": str(tmp / "deskproj")},
     ]}
-    (tmp / "surfaces.json").write_text(json.dumps(cfg))
+    (tmp / "surfaces.json").write_text(json.dumps(cfg), encoding='utf-8')
     env = dict(os.environ, HOME=str(tmp), USERPROFILE=str(tmp), DOORBELL_STUB=str(tmp),
                PYTHONIOENCODING="utf-8", PYTHONUTF8="1",
+               PATHEXT=os.environ.get("PATHEXT", "") + os.pathsep + ".PY",
                PATH=f"{tmp / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}")
     return web, tv, env
 
@@ -292,18 +293,18 @@ def run(patch=None):
         check("website collect gives the open ledger rows as valid protocol notes",
               lambda: not bad and [n["id"] for n in wn["notes"]] == ["2", "3"] and valid(wn["notes"], "test-site")
               and [n["status"] for n in wn["notes"]] == ["working", "waiting"] and all(n["history"] == [] for n in wn["notes"]))
-        saved = json.loads((MCP.parent / "protocol" / "examples" / "website" / "notes.json").read_text())
+        saved = json.loads((MCP.parent / "protocol" / "examples" / "website" / "notes.json").read_text(encoding='utf-8'))
         kit = web / ".kit"
         kit.mkdir()
-        (kit / "notes.json").write_text(json.dumps(saved))
+        (kit / "notes.json").write_text(json.dumps(saved), encoding='utf-8')
         n1, bad = c.call("collect_notes", {"surface": "test-site"})
         n2, bad2 = c.call("collect_notes", {"surface": "test-site"})
         check("website collect from notes.json gives the waiting and sent notes as valid protocol notes, with their boxes, and a second call gives none",
               lambda: not bad and not bad2 and [n["id"] for n in n1["notes"]] == ["5", "6"] and valid(n1["notes"], "test-site")
               and n1["notes"][1]["parts"][0]["box"]["w"] == 300 and n2["notes"] == []
-              and json.loads((kit / "collected.json").read_text())["ids"] == ["5", "6"])
+              and json.loads((kit / "collected.json").read_text(encoding='utf-8'))["ids"] == ["5", "6"])
         saved["notes"].append({**saved["notes"][3], "id": "7", "status": "waiting"})
-        (kit / "notes.json").write_text(json.dumps(saved))
+        (kit / "notes.json").write_text(json.dumps(saved), encoding='utf-8')
         n3, _ = c.call("collect_notes", {"surface": "test-site"})
         check("a note added later is collected once, and the old ones are not given again",
               lambda: [n["id"] for n in n3["notes"]] == ["7"])
@@ -311,7 +312,7 @@ def run(patch=None):
                  {**saved["notes"][3], "id": "8", "status": "waiting", "created": "2026-12-05T19:00:00Z"},
                  {**saved["notes"][0], "id": "9", "status": "waiting", "created": "2026-12-05T19:01:00Z",
                   "parts": [{**saved["notes"][0]["parts"][0], "id": "new part", "selector": "#brand-new"}]}]
-        (kit / "notes.json").write_text(json.dumps({**saved, "notes": saved["notes"] + extra}))
+        (kit / "notes.json").write_text(json.dumps({**saved, "notes": saved["notes"] + extra}), encoding='utf-8')
         n5, bad = c.call("collect_notes", {"surface": "test-site"})
         h = {n["id"]: n["history"] for n in n5["notes"]}
         check(BREAKS["history"][1],
@@ -321,12 +322,12 @@ def run(patch=None):
               lambda: h["9"] == [] and h["8"][2]["status"] == "working")
         tmpl = saved["notes"][3]
         u1, u2, u3, u4 = ("0b9f6c1e-3d4a-4f5b-8c7d-9e0a1b2c3d4" + c for c in "1234")
-        (web / "changes.md").write_text((web / "changes.md").read_text() + f"| {u1} | A UUID note | WORKING | |\n| L-9 | A legacy note | WORKING | |\n")
+        (web / "changes.md").write_text((web / "changes.md").read_text(encoding='utf-8') + f"| {u1} | A UUID note | WORKING | |\n| L-9 | A legacy note | WORKING | |\n", encoding='utf-8')
         (kit / "notes.json").write_text(json.dumps({**saved, "notes": saved["notes"] + [
             {**tmpl, "id": u1, "status": "waiting"}, {**tmpl, "id": u1, "status": "waiting"},
             {**tmpl, "id": u2, "text": "First words"}, {**tmpl, "id": u2, "text": "Other words"},
             {**tmpl, "id": u3, "history": [{"id": "1", "text": "x" * 70000, "status": "done"}]},
-            {**tmpl, "id": u4, "colour": "blue"}, {**tmpl, "id": "L-9", "status": "waiting"}]}))
+            {**tmpl, "id": u4, "colour": "blue"}, {**tmpl, "id": "L-9", "status": "waiting"}]}), encoding='utf-8')
         sn, bad = c.call("collect_notes", {"surface": "test-site"})
         rej = {r["id"]: r["error"] for r in sn.get("rejected", [])}
         got = {n["id"]: n for n in sn["notes"]}
@@ -335,22 +336,22 @@ def run(patch=None):
         check(BREAKS["size cap note"][1], lambda: "bytes" in rej.get(u3, "") and u3 not in got and u1 in got)
         check(BREAKS["unknown field"][1], lambda: "unknown field colour" in rej.get(u4, "") and u4 not in got)
         d, bad = c.call("mark_done", {"surface": "test-site", "note_ids": ["L-9", u1], "commit": "4be91c0"})
-        md2 = (web / "changes.md").read_text()
+        md2 = (web / "changes.md").read_text(encoding='utf-8')
         check(BREAKS["legacy id"][1], lambda: "L-9" in got and not bad and f"| L-9 | A legacy note | DONE 4be91c0 |" in md2 and f"| {u1} | A UUID note | DONE 4be91c0 |" in md2)
         def rj(f):
             try:
-                return json.loads(f.read_text())
+                return json.loads(f.read_text(encoding='utf-8'))
             except OSError:
                 return {}
         pk = rj(kit / "pickup.json")
-        (kit / "notes.json").write_text("{not json")
+        (kit / "notes.json").write_text("{not json", encoding='utf-8')
         _, badc = c.call("collect_notes", {"surface": "test-site"})
         pk2 = rj(kit / "pickup.json")
-        (kit / "notes.json").write_text(json.dumps(saved))
+        (kit / "notes.json").write_text(json.dumps(saved), encoding='utf-8')
         c.call("collect_notes", {"surface": "test-site"})
         pk3 = rj(kit / "pickup.json")
         check(BREAKS["pickup record"][1], lambda: pk.get("ok") is True and pk["at"].endswith("Z") and badc and pk2.get("ok") is False and pk2["error"] and pk3.get("ok") is True)
-        (kit / "notes.json").write_text(json.dumps(saved))
+        (kit / "notes.json").write_text(json.dumps(saved), encoding='utf-8')
         (kit / "notes.json").rename(kit / "gone.json")
         n4, bad = c.call("collect_notes", {"surface": "test-site"})
         check("website collect falls back to the changes.md rows when notes.json is missing",
@@ -369,11 +370,11 @@ def run(patch=None):
             end = time.time() + 20
             while time.time() < end:
                 for p in askdir.glob("*.json") if askdir.is_dir() else []:
-                    q = json.loads(p.read_text())
+                    q = json.loads(p.read_text(encoding='utf-8'))
                     if "answer" not in q:
                         q.update(answer="More space", answeredAt="2026-12-06T10:00:00Z")
                         tmpf = p.with_suffix(".page.tmp")
-                        tmpf.write_text(json.dumps(q))
+                        tmpf.write_text(json.dumps(q), encoding='utf-8')
                         os.replace(tmpf, p)
                         return
                 time.sleep(0.2)
@@ -381,7 +382,7 @@ def run(patch=None):
         a, bad = c.call("ask", {"surface": "test-site", "question": "Should the cards get more space or get smaller?",
                                 "choices": ["More space", "Smaller cards"], "part": "#cards", "wait_seconds": 15})
         files = list(askdir.glob("*.json")) if askdir.is_dir() else []
-        q = json.loads(files[0].read_text()) if files else {}
+        q = json.loads(files[0].read_text(encoding='utf-8')) if files else {}
         check("website ask writes one question file in the ask.py form and returns the answer the person gave",
               lambda: not bad and a.get("answer") == "More space" and len(files) == 1
               and q["point"] == "#cards" and q["choices"] == ["More space", "Smaller cards"] and q["id"] == a["id"])
@@ -393,18 +394,18 @@ def run(patch=None):
         check(BREAKS["question length"][1],
               lambda: bad3 and len(list(askdir.glob("*.json"))) == 2)
         late = askdir / (a2["id"] + ".json")
-        lq = json.loads(late.read_text())
+        lq = json.loads(late.read_text(encoding='utf-8'))
         lq.update(answer="Yes", answeredAt="2026-12-06T10:01:00Z")
-        late.write_text(json.dumps(lq))
+        late.write_text(json.dumps(lq), encoding='utf-8')
         ans1, _ = c.call("answers", {"surface": "test-site"})
         ans2, _ = c.call("answers", {"surface": "test-site"})
         check("answers gives a late answer once, and not the one ask already returned",
               lambda: [x["id"] for x in ans1["answers"]] == [a2["id"]] and ans1["answers"][0]["answer"] == "Yes"
               and ans2["answers"] == [])
-        nid = json.loads((kit / "notes.json").read_text())["notes"][0]["id"]
+        nid = json.loads((kit / "notes.json").read_text(encoding='utf-8'))["notes"][0]["id"]
         tf = kit / "threads" / f"{nid}.json"
         r1, bad = c.call("reply", {"surface": "test-site", "note_id": nid, "text": "Started on it."})
-        t1 = json.loads(tf.read_text()) if tf.is_file() else {}
+        t1 = json.loads(tf.read_text(encoding='utf-8')) if tf.is_file() else {}
         check("reply writes an agent message into .kit/threads/<note id>.json with an id, a time, and the note id",
               lambda: not bad and t1["note"] == nid and len(t1["messages"]) == 1 and t1["messages"][0]["from"] == "agent"
               and t1["messages"][0]["text"] == "Started on it." and t1["messages"][0]["at"].endswith("Z") and t1["messages"][0]["id"])
@@ -412,21 +413,21 @@ def run(patch=None):
         _, bad2 = c.call("reply", {"surface": "test-site", "note_id": nid, "text": "x" * 1001})
         check(BREAKS["thread guards"][1],
               lambda: bad1 and bad2 and not (kit / "threads" / "no-such-note.json").exists()
-              and len(json.loads(tf.read_text())["messages"]) == 1)
+              and len(json.loads(tf.read_text(encoding='utf-8'))["messages"]) == 1)
         t1["messages"].append({"id": "p1", "from": "person", "text": "Make it blue.", "at": "2026-12-10T10:00:00Z"})
-        tf.write_text(json.dumps(t1))  # the add-on's write
+        tf.write_text(json.dumps(t1), encoding='utf-8')  # the add-on's write
         r2, _ = c.call("reply", {"surface": "test-site", "note_id": nid, "text": "Done, it is blue."})
         check("a second reply keeps the person message that was written in between",
-              lambda: [m["from"] for m in json.loads(tf.read_text())["messages"]] == ["agent", "person", "agent"])
+              lambda: [m["from"] for m in json.loads(tf.read_text(encoding='utf-8'))["messages"]] == ["agent", "person", "agent"])
         ra1, _ = c.call("answers", {"surface": "test-site"})
         ra2, _ = c.call("answers", {"surface": "test-site"})
         check(BREAKS["reply seen list"][1],
               lambda: [(x["kind"], x["note_id"], x["text"], x["id"]) for x in ra1["answers"]] == [("reply", nid, "Make it blue.", "p1")]
               and ra1["answers"][0]["at"] == "2026-12-10T10:00:00Z" and ra2["answers"] == [])
         t1["messages"] = [{"id": f"a{i}", "from": "agent", "text": "m", "at": "2026-12-10T10:00:00Z"} for i in range(200)]
-        tf.write_text(json.dumps(t1))
+        tf.write_text(json.dumps(t1), encoding='utf-8')
         c.call("reply", {"surface": "test-site", "note_id": nid, "text": "newest"})
-        t3 = json.loads(tf.read_text())["messages"]
+        t3 = json.loads(tf.read_text(encoding='utf-8'))["messages"]
         check("a thread keeps 200 messages at most: the oldest one goes", lambda: len(t3) == 200 and t3[-1]["text"] == "newest" and t3[0]["id"] == "a1")
         ta, bad = c.call("ask", {"surface": "test-tv", "question": "Bigger or smaller tiles?",
                                  "choices": ["Bigger", "Smaller"], "part": "tile:com.example.video", "wait_seconds": 30})
@@ -434,7 +435,7 @@ def run(patch=None):
               lambda: not bad and ta.get("id") == "4242" and ta.get("answer") == "Bigger")
         tans, bad = c.call("answers", {"surface": "test-tv"})
         check("TV answers are parsed", lambda: not bad and tans["answers"] == [{"id": "7", "answer": "Yes"}])
-        (tv / "replies.txt").write_text("✔ REPLY 5 m1 | Make it bigger | still\n✔ REPLY 6 m2x | Thanks\n")
+        (tv / "replies.txt").write_text("✔ REPLY 5 m1 | Make it bigger | still\n✔ REPLY 6 m2x | Thanks\n", encoding='utf-8')
         tans, bad = c.call("answers", {"surface": "test-tv"})
         rp = [{k: v for k, v in r.items() if k != "at"} for r in tans["answers"] if r.get("kind") == "reply"]
         check(BREAKS["tv replies parse"][1],
@@ -442,73 +443,73 @@ def run(patch=None):
               and rp == [{"kind": "reply", "note_id": "5", "text": "Make it bigger | still", "id": "m1"},
                          {"kind": "reply", "note_id": "6", "text": "Thanks", "id": "m2x"}]
               and tans["answers"][1]["at"].endswith("Z"))
-        (tv / "ready.json").write_text(json.dumps(TV_READY[:1]))
-        (tv / "replies.txt").write_text("✔ REPLY 5 m3 | While collecting\n")
+        (tv / "ready.json").write_text(json.dumps(TV_READY[:1]), encoding='utf-8')
+        (tv / "replies.txt").write_text("✔ REPLY 5 m3 | While collecting\n", encoding='utf-8')
         tc, bad = c.call("collect_notes", {"surface": "test-tv"})
         tc2, _ = c.call("collect_notes", {"surface": "test-tv"})
         check("TV collect hands over the replies it printed with the notes, once, and gives none the next time",
               lambda: not bad and [n["id"] for n in tc["notes"]] == ["5"]
               and [(r["note_id"], r["id"], r["text"]) for r in tc["replies"]] == [("5", "m3", "While collecting")]
               and "replies" not in tc2)
-        (tv / "replies.txt").write_text("✔ REPLY 6 m4 | With no notes\n")
+        (tv / "replies.txt").write_text("✔ REPLY 6 m4 | With no notes\n", encoding='utf-8')
         tc3, bad = c.call("collect_notes", {"surface": "test-tv"})
         check("TV collect with no ready notes still hands over a reply",
               lambda: not bad and tc3["notes"] == [] and [r["id"] for r in tc3["replies"]] == ["m4"])
         tr, bad = c.call("reply", {"surface": "test-tv", "note_id": "5", "text": "  Done, it is bigger.  "})
-        calls = [json.loads(x) for x in (tv / "calls.jsonl").read_text().splitlines()]
+        calls = [json.loads(x) for x in (tv / "calls.jsonl").read_text(encoding='utf-8').splitlines()]
         check("TV reply runs tv_notes.py reply with the trimmed text and returns the message id",
               lambda: not bad and ["reply", "5", "Done, it is bigger."] in calls and tr["id"] == "m7"
               and tr["note_id"] == "5" and "Thread" in tr["shown"])
         _, bad404 = c.call("reply", {"surface": "test-tv", "note_id": "404", "text": "x"})
         check("TV reply on a note the TV does not know is a tool error (the script says no)", lambda: bad404)
-        n0 = len((tv / "calls.jsonl").read_text().splitlines())
+        n0 = len((tv / "calls.jsonl").read_text(encoding='utf-8').splitlines())
         _, bad1 = c.call("reply", {"surface": "test-tv", "note_id": "5x", "text": "x"})
         _, bad2 = c.call("reply", {"surface": "test-tv", "note_id": "5", "text": "y" * 1001})
         _, bad3 = c.call("reply", {"surface": "test-tv", "note_id": "5", "text": "   "})
-        calls2 = [json.loads(x) for x in (tv / "calls.jsonl").read_text().splitlines()]
+        calls2 = [json.loads(x) for x in (tv / "calls.jsonl").read_text(encoding='utf-8').splitlines()]
         check(BREAKS["tv reply guards"][1],
               lambda: bad1 and bad2 and bad3 and len(calls2) == n0)
 
         d, bad = c.call("mark_done", {"surface": "test-site", "note_ids": ["2"], "commit": "4be91c0",
                                       "summary": "Heading | now says who we are"})
-        md = (web / "changes.md").read_text()
+        md = (web / "changes.md").read_text(encoding='utf-8')
         check("website mark_done sets the row DONE with the commit, by note id, and a pipe in the summary cannot break the table",
               lambda: not bad and "| 2 | Make the team heading say who we are | DONE 4be91c0 | Heading / now says who we are |" in md)
-        before = (web / "changes.md").read_text()
+        before = (web / "changes.md").read_text(encoding='utf-8')
         _, bad = c.call("mark_done", {"surface": "test-site", "note_ids": ["3", "99"]})
         check("mark_done with an unknown id is a tool error and changes nothing",
-              lambda: bad and (web / "changes.md").read_text() == before)
+              lambda: bad and (web / "changes.md").read_text(encoding='utf-8') == before)
         _, bad = c.call("mark_done", {"surface": "test-site", "note_ids": ["3"], "commit": "not a commit"})
         check("a commit that is not a hash is refused", lambda: bad)
         d, bad = c.call("mark_done", {"surface": "test-tv", "note_ids": ["5", "6"], "assumed": "Bigger tiles"})
-        calls = [json.loads(x) for x in (tv / "calls.jsonl").read_text().splitlines()]
+        calls = [json.loads(x) for x in (tv / "calls.jsonl").read_text(encoding='utf-8').splitlines()]
         check("TV mark_done sends the ids to tv_notes.py done", lambda: not bad and ["done", "5,6"] in calls)
         _, bad = c.call("mark_done", {"surface": "test-tv", "note_ids": ["5x"]})
         check("a TV note id that is not a number is refused before any command",
               lambda: bad and not any(x[:1] == ["done"] and "5x" in x[1] for x in
-                                      [json.loads(y) for y in (tv / "calls.jsonl").read_text().splitlines()]))
+                                      [json.loads(y) for y in (tv / "calls.jsonl").read_text(encoding='utf-8').splitlines()]))
 
         wk = web / ".kit" / "whats-new.json"
         w1n, bad = c.call("whats_new", {"surface": "test-site", "title": "New heading", "text": "It says who we are."})
         w2n, _ = c.call("whats_new", {"surface": "test-site", "title": "Roomier cards", "text": "The cards have more space."})
-        ents = json.loads(wk.read_text())["entries"] if wk.is_file() else []
+        ents = json.loads(wk.read_text(encoding='utf-8'))["entries"] if wk.is_file() else []
         check("whats_new writes <project>/.kit/whats-new.json: entries with id, title, text, at; ids increase; shown says how",
               lambda: not bad and [e["id"] for e in ents] == ["w1", "w2"] and ents[0]["title"] == "New heading"
               and ents[1]["text"] == "The cards have more space." and ents[0]["at"].endswith("Z")
               and w1n["id"] == "w1" and w2n["id"] == "w2" and w1n["path"] == str(wk) and "whats-new.json" in w1n["shown"])
         for i in range(3, 56):
             c.call("whats_new", {"surface": "test-site", "title": f"T{i}", "text": f"entry {i}"})
-        ents = json.loads(wk.read_text())["entries"]
+        ents = json.loads(wk.read_text(encoding='utf-8'))["entries"]
         check(BREAKS["whats_new cap"][1],
               lambda: len(ents) == 50 and ents[0]["id"] == "w6" and ents[-1]["id"] == "w55")
-        wk.write_text("{not json")
+        wk.write_text("{not json", encoding='utf-8')
         _, bad = c.call("whats_new", {"surface": "test-site", "title": "x", "text": "y"})
-        check("a damaged whats-new.json is a tool error and is not overwritten", lambda: bad and wk.read_text() == "{not json")
+        check("a damaged whats-new.json is a tool error and is not overwritten", lambda: bad and wk.read_text(encoding='utf-8') == "{not json")
         wtv, bad = c.call("whats_new", {"surface": "test-tv", "title": "x", "text": "y"})
         check("the TV whats_new still says supported: false and points to News.java",
               lambda: not bad and wtv.get("supported") is False and "News.java" in wtv["message"])
         appk = tmp / "app" / ".kit"
-        (appk / "notes.json").write_text(json.dumps(saved))
+        (appk / "notes.json").write_text(json.dumps(saved), encoding='utf-8')
         ap, bad = c.call("collect_notes", {"surface": "test-app"})
         check("app collect gives the waiting and sent notes of <app folder>/.kit/notes.json as valid protocol notes",
               lambda: not bad and [n["id"] for n in ap["notes"]] == ["5", "6", "7"] and valid(ap["notes"], "test-app"))
@@ -516,7 +517,7 @@ def run(patch=None):
         ad, bad2 = c.call("mark_done", {"surface": "test-app", "note_ids": ["2"], "commit": "4be91c0"})
         check("app whats_new writes the app's .kit/whats-new.json, and app mark_done sets the changes.md row",
               lambda: not bad and not bad2 and (appk / "whats-new.json").is_file()
-              and "| 2 | Make the team heading say who we are | DONE 4be91c0 |" in (tmp / "app" / "changes.md").read_text())
+              and "| 2 | Make the team heading say who we are | DONE 4be91c0 |" in (tmp / "app" / "changes.md").read_text(encoding='utf-8'))
 
         desktop_checks(c, check, valid, tmp)
 
@@ -526,10 +527,10 @@ def run(patch=None):
         check("write_state keeps 30 lines in <project>/.kit/worker-state.md, and read_state gives them back",
               lambda: not bad and state.is_file() and rs["text"].splitlines()[-1] == "line 29")
         _, bad = c.call("write_state", {"surface": "test-site", "text": "\n".join(f"line {i}" for i in range(31))})
-        check(BREAKS["state cap"][1], lambda: bad and state.read_text().splitlines()[-1] == "line 29")
+        check(BREAKS["state cap"][1], lambda: bad and state.read_text(encoding='utf-8').splitlines()[-1] == "line 29")
 
         rs0, _ = c.call("read_state", {"surface": "test-app"})
-        (tmp / "app" / "intent.md").write_text("# Intent: Test app\nStatus: accepted.\n")
+        (tmp / "app" / "intent.md").write_text("# Intent: Test app\nStatus: accepted.\n", encoding='utf-8')
         rs1, bad = c.call("read_state", {"surface": "test-app"})
         check(BREAKS["intent status"][1],
               lambda: "intent" not in rs0 and not bad and rs1.get("intent") == {"title": "Test app", "status": "accepted"})
@@ -542,7 +543,7 @@ def run(patch=None):
 
         def stub_calls(kind):
             f = tmp / "calls.jsonl"
-            rows = [json.loads(x) for x in f.read_text().splitlines()] if f.exists() else []
+            rows = [json.loads(x) for x in f.read_text(encoding='utf-8').splitlines()] if f.exists() else []
             return [r for r in rows if r[:1] == [kind]]
         b = stub_calls("--bg")
         check("the first wake starts the worker once, by its name, with a brief that keeps the state file rules",
@@ -561,7 +562,7 @@ def run(patch=None):
             if agent_calls.exists():
                 break
             time.sleep(0.1)
-        rows = [json.loads(x) for x in agent_calls.read_text().splitlines()] if agent_calls.exists() else []
+        rows = [json.loads(x) for x in agent_calls.read_text(encoding='utf-8').splitlines()] if agent_calls.exists() else []
         check(BREAKS["agent pid check"][1],
               lambda: not bad and not bad2 and x1.get("action") == "started" and x2.get("action") == "running"
               and len(rows) == 1 and "worker-state.md" in rows[0][0] and (tmp / "codex" / ".kit" / "agent.pid").is_file()
@@ -607,33 +608,33 @@ def desktop_checks(c, check, valid, tmp):
     e0, bad = c.call("collect_notes", {"surface": "test-desktop"})
     check("desktop collect with no notes.json gives an empty list, not an error",
           lambda: not bad and e0["notes"] == [] and (store / ".kit" / "pickup.json").is_file())
-    saved = json.loads((MCP.parent / "protocol" / "examples" / "desktop" / "notes.json").read_text())
+    saved = json.loads((MCP.parent / "protocol" / "examples" / "desktop" / "notes.json").read_text(encoding='utf-8'))
     (store / ".kit").mkdir(parents=True, exist_ok=True)
-    (store / ".kit" / "notes.json").write_text(json.dumps({"surface": "desktop", "updated": "2026-12-19T15:06:00Z", "notes": saved}))
+    (store / ".kit" / "notes.json").write_text(json.dumps({"surface": "desktop", "updated": "2026-12-19T15:06:00Z", "notes": saved}), encoding='utf-8')
     n1, bad = c.call("collect_notes", {"surface": "test-desktop"})
     n2, bad2 = c.call("collect_notes", {"surface": "test-desktop"})
     ids = [x["id"] for x in saved]
-    ledger = (store / "changes.md").read_text() if (store / "changes.md").is_file() else ""
+    ledger = (store / "changes.md").read_text(encoding='utf-8') if (store / "changes.md").is_file() else ""
     check(BREAKS["desktop store"][1],
           lambda: not bad and not bad2 and [n["id"] for n in n1["notes"]] == ids[1:] and valid(n1["notes"], "test-desktop")
           and n1["notes"][0]["parts"][0]["state"]["bundle_id"] == "com.apple.TextEdit" and n2["notes"] == []
           and all(f"| {i} |" in ledger and "WORKING" in ledger for i in ids[1:]) and not (tmp / "deskproj" / ".kit").exists())
     r, bad = c.call("reply", {"surface": "test-desktop", "note_id": ids[1], "text": "It makes the selection bold."})
     th = store / ".kit" / "threads" / f"{ids[1]}.json"
-    th.write_text(json.dumps({"note": ids[1], "messages": json.loads(th.read_text())["messages"]
-                              + [{"id": "p1", "from": "person", "text": "And when it is bold already?", "at": "2026-12-19T15:08:00Z"}]}))
+    th.write_text(json.dumps({"note": ids[1], "messages": json.loads(th.read_text(encoding='utf-8'))["messages"]
+                              + [{"id": "p1", "from": "person", "text": "And when it is bold already?", "at": "2026-12-19T15:08:00Z"}]}), encoding='utf-8')
     a, bad2 = c.call("answers", {"surface": "test-desktop"})
     check("desktop reply writes the agent message in the store's .kit/threads, and answers gives the person's reply once",
           lambda: not bad and not bad2 and th.is_file() and a["answers"] == [{"kind": "reply", "note_id": ids[1], "text": "And when it is bold already?", "at": "2026-12-19T15:08:00Z", "id": "p1"}])
     q, bad = c.call("ask", {"surface": "test-desktop", "question": "Toolbar button or menu item?", "choices": ["Toolbar button", "Menu item"], "part": ids[1]})
     qf = sorted((store / "ask").glob("q-*.json"))
     check("desktop ask writes the question file in the store's ask/ folder with the part id or note id in point",
-          lambda: not bad and q.get("timed_out") and len(qf) == 1 and json.loads(qf[0].read_text())["point"] == ids[1])
+          lambda: not bad and q.get("timed_out") and len(qf) == 1 and json.loads(qf[0].read_text(encoding='utf-8'))["point"] == ids[1])
     d, bad = c.call("mark_done", {"surface": "test-desktop", "note_ids": [ids[1]], "commit": "4be91c0"})
     w, bad2 = c.call("whats_new", {"surface": "test-desktop", "title": "A", "text": "B"})
     check("desktop mark_done sets the row DONE in the store's changes.md, and whats_new writes the store's .kit/whats-new.json",
-          lambda: not bad and not bad2 and f"| {ids[1]} |" in (store / "changes.md").read_text()
-          and f"DONE 4be91c0" in (store / "changes.md").read_text() and (store / ".kit" / "whats-new.json").is_file()
+          lambda: not bad and not bad2 and f"| {ids[1]} |" in (store / "changes.md").read_text(encoding='utf-8')
+          and f"DONE 4be91c0" in (store / "changes.md").read_text(encoding='utf-8') and (store / ".kit" / "whats-new.json").is_file()
           and not (tmp / "deskproj" / ".kit").exists())
 
 
@@ -656,7 +657,7 @@ def default_configs(tmp, env):
     door = tmp / ".config" / "artifact-app-kit" / "doorbell.json"
     door.parent.mkdir(parents=True)
     door.write_text(json.dumps({"surfaces": [{"name": "Door TV", "worker": "Door TV change", "project": str(tmp / "tv"),
-                                              "token": TOKEN, "allow": ["127.0.0.1"]}]}))
+                                              "token": TOKEN, "allow": ["127.0.0.1"]}]}), encoding='utf-8')
 
     def ids():
         c = Client([sys.executable, str(MCP / "server.py")], env)
@@ -668,7 +669,7 @@ def default_configs(tmp, env):
     first = ids()
     own = tmp / ".config" / "telic" / "surfaces.json"
     own.parent.mkdir(parents=True, exist_ok=True)  # the desktop checks made .config/telic already
-    own.write_text(json.dumps({"surfaces": [{"name": "Own site", "worker": "Own site change", "project": str(tmp / "site")}]}))
+    own.write_text(json.dumps({"surfaces": [{"name": "Own site", "worker": "Own site change", "project": str(tmp / "site")}]}), encoding='utf-8')
     return first == ["door-tv"] and ids() == ["own-site"]
 
 
