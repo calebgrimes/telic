@@ -18,6 +18,7 @@
   window.__sizeAsks = []; // each prompt of the quick step; set window.__haiku to its answer, for example '{"notes":[{"n":1,"size":"large"}],"groups":[[1]]}'
   window.__waiting = window.__waiting || false; // true: the change worker waits on a question
   window.__mem = window.__mem || {}; window.__mt = {}; window.__tick = 0;
+  try { Object.assign(window.__mem, JSON.parse(localStorage.getItem("fake.mem") || "{}")); } catch {} // a test can seed files that are there before the page starts
   // A test writes a question as tools/ask.py would, with a new mtime so the page sees it.
   window.__put = (p, text) => { window.__mem[p] = text; window.__mt[p] = ++window.__tick; };
   const proc = (out, code = 0, delay = 5) => {
