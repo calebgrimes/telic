@@ -137,7 +137,7 @@ const sharedSteps = (check, gear, pk, allowed) => {
   const f = `JSON.parse(window.__mem[${JSON.stringify(SF)}] || "{}")`;
   return [`click=#${gear}`, `click=#${pk}`, "key=Control+Alt+k", "wait=700", "key=Escape", "wait=150",
     check(SN.write, `${f}["kit.pointKey"] === '"Ctrl+Alt+K"'`),
-    check(SN.only, `Object.keys(${f}).every((k) => ${JSON.stringify(allowed)}.includes(k))`),
+    check(SN.only, `[...Object.keys(${f}), ...Object.keys(localStorage).filter((k) => k.startsWith("kit."))].every((k) => ${JSON.stringify(allowed)}.includes(k))`), // browser storage too: a queue saved later, with no click, never reaches the file
     `eval=(window.__mem[${JSON.stringify(SF)}] = JSON.stringify({ ...${f}, "kit.pointKey": '"Ctrl+Alt+L"' }), dispatchEvent(new Event("focus")), "ok")`, "wait=400",
     check(SN.pull, `/^Ctrl\\+(Option|Alt)\\+L$/.test(document.getElementById("${pk}").textContent)`)];
 };
