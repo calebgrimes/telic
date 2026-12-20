@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.4 (2026-12-19)
+- **Permissions survive a rebuild.** `templates/desktop/mac/scripts/make-signing-key.sh` makes a self-signed "Telic Local Signing" key once, in its own keychain on that Mac. `make-app.sh` signs each build with it when it exists, so macOS sees every build as the same app and the Accessibility and Screen Recording switches stay on. Without the key, the build is signed ad hoc, as before. Checked: two builds got the same designated requirement (certificate leaf hash), and `codesign --verify --strict` passes.
+- **The Telic logo.** The app has the Telic icon (Finder, System Settings, the permission panes), and the menu bar shows the logo's two interlocked triangles as a template image, so it follows light and dark menu bars.
+
 ## 0.30.3 (2026-12-19)
 The owner's report: "the permissions are on for my mac, but the settings tab doesn't show that to be true."
 - **Live permission state.** The overlay reads Accessibility and Screen Recording again every second. The Settings window shows each one at the bottom (✔ on, ◐ off, with hover text), and the permission card updates by itself instead of showing the state at the time it opened.
