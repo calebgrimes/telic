@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.3 (2026-12-19)
+The owner's report: "the permissions are on for my mac, but the settings tab doesn't show that to be true."
+- **Live permission state.** The overlay reads Accessibility and Screen Recording again every second. The Settings window shows each one at the bottom (✔ on, ◐ off, with hover text), and the permission card updates by itself instead of showing the state at the time it opened.
+- **Why a switch can be on but not count.** macOS ties the switch to one build of an ad hoc signed app, so a new build is a stranger to it. The card now says so and gives the fix: in the pane, remove Telic Desktop with −, then add it again with +. A **Restart** button quits and opens Telic, because Screen Recording counts only after a fresh start.
+
 ## 0.30.2 (2026-12-19)
 A fix found in review: a Settings value saved for one page before 0.30 (most of all the Point key and Word labels) did not reach the shared file, so that page kept its old key while the others used the default.
 - **Old values carry over.** At start, each shared Setting that has no shared value takes the page's own older value. It stays local until the page reaches `~/.telic/settings.json`, where it is added only if the file has no value yet: the file still wins. The embed block does the same for its Point key, theme and AI.

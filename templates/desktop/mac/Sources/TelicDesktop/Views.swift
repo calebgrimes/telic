@@ -213,6 +213,7 @@ final class SettingsModel: ObservableObject {
 /// Settings, in the same plain rows as the Settings panel in a Telic page: a symbol, a short name, the control. Details are in the hover text.
 struct SettingsView: View {
     @ObservedObject var s: SettingsModel
+    @ObservedObject var p: PermissionModel
     var record: () -> Void
     var reset: () -> Void
     var changed: () -> Void
@@ -245,10 +246,14 @@ struct SettingsView: View {
                 Toggle("", isOn: $s.excerpt).labelsHidden().toggleStyle(.switch).tint(Palette.blue).onChange(of: s.excerpt) { changed() }
             }
             Divider()
-            HStack {
-                Button(action: permissions) { Label("Permissions", systemImage: "lock.shield") }.help("Accessibility and Screen Recording")
+            HStack(spacing: 10) {
+                Button(action: permissions) { Label("Permissions", systemImage: "lock.shield") }
                 Spacer()
-            }
+                Glyph(text: p.ax ? "✔" : "◐", color: p.ax ? Palette.blue : Palette.orange, label: p.ax ? "Accessibility is on" : "Accessibility is off")
+                Image(systemName: "accessibility").foregroundStyle(p.ax ? Palette.blue : Palette.orange).accessibilityHidden(true)
+                Glyph(text: p.scr ? "✔" : "◐", color: p.scr ? Palette.blue : Palette.orange, label: p.scr ? "Screen Recording is on" : "Screen Recording is off")
+                Image(systemName: "rectangle.dashed.badge.record").foregroundStyle(p.scr ? Palette.blue : Palette.orange).accessibilityHidden(true)
+            }.help("Accessibility: \(p.ax ? "on" : "off"). Screen Recording: \(p.scr ? "on" : "off"). Click Permissions to fix one.")
         }.padding(18).frame(width: 380)
     }
     func row<C: View>(_ icon: String, _ name: String, _ why: String, @ViewBuilder _ control: () -> C) -> some View {
@@ -261,21 +266,39 @@ struct SettingsView: View {
     }
 }
 
+/// The two permissions, read again every second while Telic runs, so a window never shows an old state.
+final class PermissionModel: ObservableObject {
+    @Published var ax = false
+    @Published var scr = false
+    var all: Bool { ax && scr }
+}
+
 struct PermissionView: View {
-    var accessibility: Bool
-    var screen: Bool
+    @ObservedObject var p: PermissionModel
     var open: (String) -> Void
+    var restart: () -> Void
     var done: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack { Glyph(text: "◎", color: Palette.blue, label: "Telic desktop"); Text("Telic needs one permission to point at other apps").font(.system(size: 14, weight: .semibold)) }
-            row(ok: accessibility, name: "Accessibility", pane: "System Settings > Privacy & Security > Accessibility",
+            row(ok: p.ax, name: "Accessibility", pane: "System Settings > Privacy & Security > Accessibility",
                 why: "Needed: it tells Telic what is under the pointer.", url: "Privacy_Accessibility")
-            row(ok: screen, name: "Screen Recording", pane: "System Settings > Privacy & Security > Screen & System Audio Recording",
+            row(ok: p.scr, name: "Screen Recording", pane: "System Settings > Privacy & Security > Screen & System Audio Recording",
                 why: "Optional: a picture of the part. Without it, notes go with no picture (◐ no picture).", url: "Privacy_ScreenCapture")
-            Text("Telic does not change any setting. Switch Telic on in the pane, then press the Point key again.").font(.system(size: 11)).foregroundStyle(.secondary)
-            HStack { Spacer(); Button("Close", action: done) }
-        }.padding(16).frame(width: 440)
+            if !p.all {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Switch on, but still off here?").font(.system(size: 12, weight: .semibold))
+                    Text("The switch belongs to an older Telic build. macOS ties it to one build. In the pane, select Telic Desktop, click −, then click + and pick Telic Desktop in your Applications folder. Screen Recording also needs Restart.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack {
+                Text("Telic changes no setting. This card updates by itself.").font(.system(size: 11)).foregroundStyle(.secondary)
+                Spacer()
+                Button(action: restart) { Label("Restart", systemImage: "arrow.clockwise") }.help("Quit Telic and open it again")
+                Button("Close", action: done)
+            }
+        }.padding(16).frame(width: 460)
     }
     func row(ok: Bool, name: String, pane: String, why: String, url: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
