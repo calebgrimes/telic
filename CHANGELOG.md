@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.30.5 (2026-12-19)
+The owner's ask: "set option+c and alt+c as the overlay default - it's a 'comment'".
+- **The default Point key is now Alt+C (Option+C on a Mac).** C is for Comment. It changes in the app page, Site Review, the embed block, the plugin setting `point_key`, the scripts (`scaffold.py`, `site_review.py`, `embed_feedback.py`), the Mac overlay (`PointKey.default`, virtual key code 8) and the docs. A key a person already chose (in a page's Settings, in `~/.telic/settings.json` or in `point_key`) stays. Option+C types ç, but its code is still `KeyC`, so the page and the overlay still read it. The Windows overlay is not part of this change.
+- **Checks.** The tests that press or expect the default now use Alt+C; the tests for another key (Ctrl+Alt+K, Alt+O, a plain letter) are the same.
+## 0.30.4 (2026-12-19)
+- **Permissions survive a rebuild.** `templates/desktop/mac/scripts/make-signing-key.sh` makes a self-signed "Telic Local Signing" key once, in its own keychain on that Mac. `make-app.sh` signs each build with it when it exists, so macOS sees every build as the same app and the Accessibility and Screen Recording switches stay on. Without the key, the build is signed ad hoc, as before. Checked: two builds got the same designated requirement (certificate leaf hash), and `codesign --verify --strict` passes.
+- **The Telic logo.** The app has the Telic icon (Finder, System Settings, the permission panes), and the menu bar shows the logo's two interlocked triangles as a template image, so it follows light and dark menu bars.
+
+## 0.30.3 (2026-12-19)
+The owner's report: "the permissions are on for my mac, but the settings tab doesn't show that to be true."
+- **Live permission state.** The overlay reads Accessibility and Screen Recording again every second. The Settings window shows each one at the bottom (✔ on, ◐ off, with hover text), and the permission card updates by itself instead of showing the state at the time it opened.
+- **Why a switch can be on but not count.** macOS ties the switch to one build of an ad hoc signed app, so a new build is a stranger to it. The card now says so and gives the fix: in the pane, remove Telic Desktop with −, then add it again with +. A **Restart** button quits and opens Telic, because Screen Recording counts only after a fresh start.
+
+## 0.30.2 (2026-12-19)
+A fix found in review: a Settings value saved for one page before 0.30 (most of all the Point key and Word labels) did not reach the shared file, so that page kept its old key while the others used the default.
+- **Old values carry over.** At start, each shared Setting that has no shared value takes the page's own older value. It stays local until the page reaches `~/.telic/settings.json`, where it is added only if the file has no value yet: the file still wins. The embed block does the same for its Point key, theme and AI.
+- **A Settings window in the desktop overlay.** The owner's ask: "no settings in the overlay menu. I have to open the JSON file ... it needs to be simple." The menu now has **Settings…** (⌘,) in place of "Open settings.json": the Point key (click, then press the new key; Esc cancels; the arrow goes back to Option+P), Wait before sending (5 to 600 s), Picture of the part, and A little of its text, in the same plain rows as a page's Settings, with the details in the hover text. A new Point key goes to `~/.telic/settings.json`, so every page takes it too. `TelicDesktop --settings` opens the window, and `--settings-png FILE` draws it to a picture for checks.
+- **Checks.** `templates/qa/clicks.mjs`, `scripts/site_clicks.mjs` and `scripts/embed_clicks.mjs`: 1 new check each, each with a break. `swift test`: 1 new test (28 in all) for the key press, the shared write and the overlay's own settings.
+- The CHANGELOG line for 0.30.0 that says the first app "adds what it had saved before" is true from this version on.
+
 ## 0.30.1 (2026-12-19)
 The owner's ask: "make the overlay use the same Point key".
 - **One Point key for the pages and the desktop overlay.** The Mac overlay now takes `kit.pointKey` from `~/.telic/settings.json`, the file the Telic pages share. It reads the file every second, so a new key set in any page's Settings works in the overlay at once. If no page set a key (or Default was chosen), the overlay's own `point_key` counts, then `Alt+P`. `protocol/desktop.md` now says the same for the Windows build.

@@ -68,13 +68,13 @@ const LEDGER = "# Change ledger\n\n## Rows\n| # | Request | Status | Where |\n|-
 const rows = `document.querySelectorAll("#reqList li").length`, RES = `document.getElementById("reqRes").textContent`;
 const waitNote = (t) => ["clicktext=Point and comment", "click=#starter h2", `type=#pop-text::${t}`, "click=#pop-go", "key=Escape", "wait=300"];
 // 0.28: the Point key turns Point mode on and off; Settings > Point key changes it. Shared by the checks and their breaks.
-// The steps set the page's build key to Ctrl+Alt+J and its own key to Alt+P first, so they pass whatever key a new app was made with.
+// The steps set the page's build key to Ctrl+Alt+J and its own key to Alt+C first, so they pass whatever key a new app was made with.
 const KY = {
   base: "the page's build key (Ctrl+Alt+J here) turns Point mode on",
-  on: "the Point key (Alt+P) turns Point mode on, and pressed again turns it off",
+  on: "the Point key (Alt+C) turns Point mode on, and pressed again turns it off",
   other: "another key (Alt+O) does not turn Point mode on",
   set: "Settings > Point key takes the next key pressed (Ctrl+Alt+K) and shows it",
-  use: "the new Point key (Ctrl+Alt+K) works and the old one (Alt+P) no longer does",
+  use: "the new Point key (Ctrl+Alt+K) works and the old one (Alt+C) no longer does",
   reset: "Default (or Reset) in Settings goes back to the page's build key",
   frame: "the Point key works with the focus inside the page copy",
   opens: "the Point key opens the collapsed kit and turns Point mode on",
@@ -85,9 +85,14 @@ const SN = {
   write: "a Settings change goes to the shared file ~/.telic/settings.json",
   only: "the shared file holds only Settings, never notes or the queue",
   pull: "a change in the shared file (from another app) shows here when the window gets the focus",
+  carry: "a Point key saved for one page before 0.30 joins the shared file at the next start",
   seed: "a new or cleared page takes the shared file's Settings and does not write its own defaults over them",
 };
 // The file is there before the page starts, and the page's own storage is empty (a new app, or one whose storage was cleared).
+// Before 0.30 the Point key was saved only for its own page. The shared file is empty, the old key is there.
+const carrySteps = (check, pk) => [`eval=(localStorage.removeItem("fake.mem"), Object.keys(localStorage).filter((k) => k.startsWith("kit.")).forEach((k) => localStorage.removeItem(k)), localStorage.setItem("{{APP_SLUG}}-" + "pointKey", JSON.stringify("Ctrl+Alt+N")), "ok")`,
+  "reload", "wait=900",
+  check(SN.carry, `JSON.parse(window.__mem[${JSON.stringify(SF)}] || "{}")["kit.pointKey"] === '"Ctrl+Alt+N"' && /^Ctrl\\+(Option|Alt)\\+N$/.test(document.getElementById("${pk}").textContent)`)];
 const seedSteps = (check, pk, extra) => {
   const seed = JSON.stringify({ "kit.pointKey": '"Ctrl+Alt+M"', "kit.look": '{"pt":18}', ...extra });
   return [`eval=(localStorage.setItem("fake.mem", JSON.stringify({ ${JSON.stringify(SF)}: ${JSON.stringify(seed)} })), Object.keys(localStorage).filter((k) => !k.startsWith("fake.")).forEach((k) => localStorage.removeItem(k)), "ok")`,
@@ -108,11 +113,11 @@ const sharedSteps = (check, gear, pk, allowed) => {
 const keySteps = (check, point, gear, pk, reset, setBase) => {
   const on = `document.getElementById("${point}").getAttribute("aria-pressed") === "true"`;
   return [`eval=(${setBase}, "ok")`, "key=Control+Alt+j", "wait=150", check(KY.base, on), "key=Escape", "wait=150",
-    `click=#${gear}`, `click=#${pk}`, "key=Alt+p", `click=#${gear}`, "wait=150",
-    "key=Alt+p", "wait=150", `eval=(window.__k1 = ${on}, "ok")`, "key=Alt+p", "wait=150", check(KY.on, `window.__k1 && !(${on})`),
+    `click=#${gear}`, `click=#${pk}`, "key=Alt+c", `click=#${gear}`, "wait=150",
+    "key=Alt+c", "wait=150", `eval=(window.__k1 = ${on}, "ok")`, "key=Alt+c", "wait=150", check(KY.on, `window.__k1 && !(${on})`),
     "key=Alt+o", "wait=150", check(KY.other, `!(${on})`),
     `click=#${gear}`, `click=#${pk}`, "key=Control+Alt+k", "wait=150", check(KY.set, `/^✔ Ctrl\\+(Option|Alt)\\+K$/.test(document.getElementById("${pk}").textContent)`),
-    `click=#${gear}`, "wait=150", "key=Control+Alt+k", "wait=150", `eval=(window.__k2 = ${on}, "ok")`, "key=Escape", "wait=150", "key=Alt+p", "wait=150", check(KY.use, `window.__k2 && !(${on})`),
+    `click=#${gear}`, "wait=150", "key=Control+Alt+k", "wait=150", `eval=(window.__k2 = ${on}, "ok")`, "key=Escape", "wait=150", "key=Alt+c", "wait=150", check(KY.use, `window.__k2 && !(${on})`),
     "key=Escape", `click=#${gear}`, `click=#${reset}`, `click=#${gear}`, "wait=150", "key=Control+Alt+j", "wait=150", check(KY.reset, on), "key=Escape", "wait=150"];
 };
 const check = (name, js) => `eval=(() => { try { return (${js}) ? "✔ PASS ${name}" : "✖ FAIL ${name}"; } catch (e) { return "✖ FAIL ${name} (" + e.message + ")"; } })()`;
@@ -408,10 +413,12 @@ const steps = [
   "key=Escape", ...keySteps(check, "pointBtn", "gearBtn", "pkBtn", "pkReset", `document.querySelector('meta[name="telic-point-key"]').content = "Ctrl+Alt+J"`),
   ...sharedSteps(check, "gearBtn", "pkBtn", ["kit.pointKey", "kit.labels", "kit.scale", "kit.theme", "kit.look", "kit.agent"]),
   ...seedSteps(check, "pkBtn", { "kit.scale": "1.2" }),
+  ...carrySteps(check, "pkBtn"),
 ];
 // --break: each run damages one new look feature in a copy of the page; the check named on the right must then fail.
 const BREAKS = [
   // 0.29 breaks: shared Settings
+  ['for (const k of SHARED) if (SH.get("kit." + k) == null) try { const v = localStorage.getItem(KEY + k); if (v != null) SH.set("kit." + k, v); } catch {}', '', SN.carry],
   ['if (navigator.userActivation && !navigator.userActivation.isActive) return; ', '', SN.seed],
   ['for (const k of ks) d[k] = get(k);', 'for (const k of ks) void k;', SN.write],
   ['const shk = (k) => (SHARED.includes(k) ? "kit." + k : null);', 'const shk = (k) => "kit." + k;', SN.only],

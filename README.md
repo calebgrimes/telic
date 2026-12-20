@@ -59,14 +59,16 @@ You need an agent that can run the worker. Claude Code is the first one supporte
 Then type `/telic:start` to see where things stand, or `/telic:start <what you want>`. You can also start a new app with `/telic:new`, or just say "make me a desktop app that …" or "add a feedback loop to my app". The AI asks if you want a Claude artifact app or a Mac app.
 
 ### The Point key
-One key turns Point mode on and off: **Alt+P** (Option+P on a Mac). It works in an app, in Site Review (also with the focus inside the page copy), and in the small feedback block on any artifact. On the small block, the key also opens the bar. The key does nothing while you type in a field.
-- **Pick it in the plugin settings.** The plugin has one setting, `point_key`, with the default Alt+P, so the install asks you nothing. Change it any time with `/plugin configure telic@telic`, in `/config`, or with `claude plugin install telic@telic --config point_key=Ctrl+Alt+K` from a shell. Use Ctrl, Alt (Option) or Cmd with a letter or digit (for example `Ctrl+Alt+K`), or F1 to F12. A plain letter is refused, so the key never eats your typing.
+One key turns Point mode on and off: **Alt+C** (Option+C on a Mac). It works in an app, in Site Review (also with the focus inside the page copy), and in the small feedback block on any artifact. On the small block, the key also opens the bar. The key does nothing while you type in a field.
+- **Pick it in the plugin settings.** The plugin has one setting, `point_key`, with the default Alt+C, so the install asks you nothing. Change it any time with `/plugin configure telic@telic`, in `/config`, or with `claude plugin install telic@telic --config point_key=Ctrl+Alt+K` from a shell. Use Ctrl, Alt (Option) or Cmd with a letter or digit (for example `Ctrl+Alt+K`), or F1 to F12. A plain letter is refused, so the key never eats your typing.
 - **New pages take the setting.** `scaffold.py`, `site_review.py make` and `embed_feedback.py` write the key into the page; each takes `--point-key` too. A page made before you changed the setting keeps its key until it is made again.
 - **Change it in Settings.** Click the key under Point key and press the new key (Esc cancels). Default (Reset on the small block) goes back to the page's own key.
 
 ### One set of Settings
 Your Settings are the same in every Telic page: the Point key, Word labels, App zoom, App colors, Look, and the AI. Change one in any app, and the others show it when you go back to their window. Notes and the queue stay with each page.
 - **Installed apps share one file:** `~/.telic/settings.json`. Every app with full access (an installed app, the Mac app, Site Review, and the small block in the desktop app) reads and writes it.
+- **The desktop overlay uses the same Point key.** It reads `kit.pointKey` from that file every second.
+- **Keys from before 0.30 carry over.** A key set for one page before 0.30 joins the shared file the next time that page starts, unless the file already has one.
 - **A browser tab cannot read files.** There, Settings use the browser's own storage, which may be kept apart for each artifact. Set the key in the plugin settings, so each new page starts with it.
 
 ## Review a website
@@ -113,7 +115,7 @@ A page you publish as a Claude artifact (a report, a doc, a one-off page) can ca
 - **Check it:** `python3 scripts/embed_feedback.py --selftest`, `python3 scripts/artifact_hook.py --selftest`, `node scripts/embed_clicks.mjs` (each also has `--break`).
 
 ## Point at anything on your screen (Mac)
-Telic can point at any app, not only a review page. A small menu bar app puts a see-through layer over your screens. Press the Point key (Option+P). Click a part of any app, or drag a frame over several. Write a note. After the 20 second wait, the note goes to the Claude session of that app, and the answer comes back as a card next to the part. A question from Claude shows as buttons or a field.
+Telic can point at any app, not only a review page. A small menu bar app puts a see-through layer over your screens. Press the Point key (Option+C). Click a part of any app, or drag a frame over several. Write a note. After the 20 second wait, the note goes to the Claude session of that app, and the answer comes back as a card next to the part. A question from Claude shows as buttons or a field.
 
 - **Build it:** `cd templates/desktop/mac && swift build` (Command Line Tools are enough; no Xcode). `scripts/make-app.sh` makes `.build/Telic Desktop.app`. It installs nothing and adds no login item.
 - **One permission:** Accessibility (System Settings > Privacy & Security > Accessibility). Screen Recording is optional (a picture of the part). The app never asks by itself. It shows one card that names the pane. You switch it on.

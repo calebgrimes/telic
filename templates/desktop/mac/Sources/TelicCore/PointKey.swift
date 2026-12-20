@@ -5,7 +5,7 @@ import Foundation
 public struct PointKey: Equatable {
     public var ctrl = false, alt = false, shift = false, cmd = false
     public var key: String          // "P", "7", "F5"
-    public static let `default` = PointKey(alt: true, key: "P")
+    public static let `default` = PointKey(alt: true, key: "C")
 
     public init(ctrl: Bool = false, alt: Bool = false, shift: Bool = false, cmd: Bool = false, key: String) {
         self.ctrl = ctrl; self.alt = alt; self.shift = shift; self.cmd = cmd; self.key = key
@@ -43,8 +43,18 @@ public struct PointKey: Equatable {
     /// Carbon modifier mask: cmdKey 256, shiftKey 512, optionKey 2048, controlKey 4096.
     public var carbonModifiers: UInt32 { (cmd ? 256 : 0) | (shift ? 512 : 0) | (alt ? 2048 : 0) | (ctrl ? 4096 : 0) }
 
-    /// The virtual key code (ANSI layout). The code names the physical key, so Option+P works though Option+P types a different character.
+    /// The virtual key code (ANSI layout). The code names the physical key, so Option+C works though Option+C types ç (not c).
     public var keyCode: UInt32? { PointKey.codes[key] }
+
+    /// The key a person pressed (a virtual key code and its modifiers), or nil if it is not a valid Point key.
+    public static func pressed(keyCode: UInt16, ctrl: Bool, alt: Bool, shift: Bool, cmd: Bool) -> PointKey? {
+        guard let name = codes.first(where: { $0.value == UInt32(keyCode) })?.key else { return nil }
+        let t = [ctrl ? "Ctrl" : nil, alt ? "Alt" : nil, shift ? "Shift" : nil, cmd ? "Meta" : nil, name].compactMap { $0 }.joined(separator: "+")
+        return parse(t)
+    }
+
+    /// The Mac way to write it: "⌃⌥K".
+    public var symbols: String { (ctrl ? "⌃" : "") + (alt ? "⌥" : "") + (shift ? "⇧" : "") + (cmd ? "⌘" : "") + key }
 
     static let codes: [String: UInt32] = [
         "A": 0, "S": 1, "D": 2, "F": 3, "H": 4, "G": 5, "Z": 6, "X": 7, "C": 8, "V": 9, "B": 11, "Q": 12, "W": 13, "E": 14, "R": 15,
@@ -64,6 +74,15 @@ public enum SharedSettings {
               !v.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return v
     }
+    /// Writes the shared Point key the way a page does (JSON text inside the string). nil means Default: every page and
+    /// the overlay go back to their own key. Other Settings in the file are kept.
+    public static func setPointKey(_ text: String?, _ url: URL = SharedSettings.url) throws {
+        var o: [String: Any] = [:]
+        if let d = try? Data(contentsOf: url), let x = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { o = x }
+        let inner = try JSONSerialization.data(withJSONObject: text ?? "", options: .fragmentsAllowed)
+        o["kit.pointKey"] = String(decoding: inner, as: UTF8.self)
+        try writeAtomic(try JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys]), to: url)
+    }
     /// The overlay's key: the shared key first, so a page and the overlay always use one key. Then the overlay's own point_key, then the default.
     public static func choose(shared: String?, own: String?) -> String? { shared ?? own }
 }
@@ -76,6 +95,10 @@ public struct Settings: Codable, Equatable {
     public var text_excerpt: Bool?     // false: never copy a short piece of the part's text into the note
     public var kit_dir: String?        // the Telic kit folder (the one with mcp/server.py); default: found from the app's own place
     public init() {}
+    public func save(_ url: URL) throws {
+        let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try writeAtomic(try e.encode(self), to: url)
+    }
     public var wait: Int { min(max(debounce_seconds ?? 20, 1), 600) }
     public static func load(_ url: URL) -> Settings {
         guard let d = try? Data(contentsOf: url), let s = try? JSONDecoder().decode(Settings.self, from: d) else { return Settings() }

@@ -77,7 +77,7 @@ import Foundation
 @Test func pointKeyAcceptsAndRefusesLikeThePages() {
     // The same samples as scripts/embed_feedback.py --selftest.
     let ok = ["alt+p", " Option + p ", "cmd+shift+k", "Shift+Ctrl+9", "f5", "", "${user_config.point_key}"].map { PointKey.parse($0)?.text }
-    #expect(ok == ["Alt+P", "Alt+P", "Shift+Meta+K", "Ctrl+Shift+9", "F5", "Alt+P", "Alt+P"])
+    #expect(ok == ["Alt+P", "Alt+P", "Shift+Meta+K", "Ctrl+Shift+9", "F5", "Alt+C", "Alt+C"])
     let bad = ["p", "Shift+P", "Alt+Space", "Alt+Alt+P", "Hyper+P", "Alt+", "F13", "Alt+P\"><script>"].map { PointKey.parse($0) }
     #expect(bad.allSatisfy { $0 == nil })
 }
@@ -98,9 +98,33 @@ import Foundation
     #expect(SharedSettings.pointKey(f) == nil)
 }
 
+@Test func settingsWindowSavesTheKeyTheWayAPageDoes() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("telic-set-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let f = dir.appendingPathComponent("settings.json")
+    // A key press: Control+Option and the K key (code 40). A plain letter is refused.
+    let k = PointKey.pressed(keyCode: 40, ctrl: true, alt: true, shift: false, cmd: false)
+    #expect(k?.text == "Ctrl+Alt+K" && k?.symbols == "⌃⌥K")
+    #expect(PointKey.pressed(keyCode: 40, ctrl: false, alt: false, shift: false, cmd: false) == nil)
+    #expect(PointKey.pressed(keyCode: 49, ctrl: true, alt: false, shift: false, cmd: false) == nil)   // the space bar
+    // Saved as a page saves it, the other Settings kept, and read back.
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try #"{"kit.labels": "true"}"#.write(to: f, atomically: true, encoding: .utf8)
+    try SharedSettings.setPointKey(k!.text, f)
+    let o = try JSONSerialization.jsonObject(with: Data(contentsOf: f)) as! [String: String]
+    #expect(o["kit.pointKey"] == "\"Ctrl+Alt+K\"" && o["kit.labels"] == "true")
+    #expect(SharedSettings.pointKey(f) == "Ctrl+Alt+K")
+    try SharedSettings.setPointKey(nil, f)                      // Default
+    #expect(SharedSettings.pointKey(f) == nil)
+    // The overlay's own settings round trip.
+    var st = Settings(); st.debounce_seconds = 45; st.picture = false
+    let g = dir.appendingPathComponent("own.json"); try st.save(g)
+    #expect(Settings.load(g) == st)
+}
+
 @Test func pointKeyMapsToCarbon() {
     let k = PointKey.default
-    #expect(k.carbonModifiers == 2048 && k.keyCode == 35)       // Option + the P key
+    #expect(k.carbonModifiers == 2048 && k.keyCode == 8)        // Option + the C key
     let m = PointKey.parse("Ctrl+Cmd+K")!
     #expect(m.carbonModifiers == 4096 + 256 && m.keyCode == 40)
     #expect(PointKey.parse("F5")!.keyCode == 96)

@@ -6,6 +6,8 @@ import TelicCore
 //   TelicDesktop --point    start with point mode on
 //   TelicDesktop --pick X,Y  click once at a point (CG space, top-left origin) and print the part as JSON; for tests
 //   ... --send "words"       with --pick: write the note and send it at once (the wake is skipped with TELIC_NO_WAKE=1)
+//   TelicDesktop --settings  start with the Settings window open
+//   TelicDesktop --settings-png FILE [--dark]  draw the Settings window to a PNG and quit; for checks, no permission needed
 //   TelicDesktop --demo     start with a made-up part and the comment box open (shows the look; needs no permission)
 // Test variables: TELIC_DESKTOP_DIR (the folder for all files), TELIC_NO_WAKE=1 (never ring a worker), TELIC_KIT (the kit folder).
 
@@ -17,8 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ctl.start()
         let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let b = bar.button {
-            b.image = NSImage(systemSymbolName: "dot.viewfinder", accessibilityDescription: "Telic: point at anything on the screen")
-            if b.image == nil { b.title = "◎" }
+            b.image = telicMark()
             b.toolTip = "Telic: point at anything on the screen"
         }
         bar.menu = menu()
@@ -30,6 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let j = args.firstIndex(of: "--send"), j + 1 < args.count {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [ctl = self.ctl] in ctl.debugSend(args[j + 1]); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) } }
             }
+        } else if let i = args.firstIndex(of: "--settings-png"), i + 1 < args.count {
+            ctl.renderSettings(to: args[i + 1], dark: args.contains("--dark")); NSApp.terminate(nil)
+        } else if args.contains("--settings") { ctl.showSettings()
         } else if args.contains("--demo") { ctl.demo() } else if args.contains("--point") { ctl.enterPoint() }
     }
 
@@ -43,13 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func notes() { ctl.toggleList() }
     @objc func permissions() { ctl.showPermissions() }
     @objc func reload() { ctl.loadConfig(); ctl.refresh() }
-    @objc func settingsFile() {
-        let u = ctl.store.settingsURL
-        if !FileManager.default.fileExists(atPath: u.path) {
-            try? writeAtomic(Data("{\n  \"point_key\": \"Alt+P\",\n  \"debounce_seconds\": 20\n}\n".utf8), to: u)
-        }
-        NSWorkspace.shared.activateFileViewerSelecting([u])
-    }
+    @objc func settings() { ctl.showSettings() }
     @objc func quit() { NSApp.terminate(nil) }
 }
 
@@ -61,9 +59,8 @@ extension AppDelegate: NSMenuDelegate {
         let p = menu.addItem(withTitle: "◎ Point on the screen (\(ctl.model.point))", action: #selector(point), keyEquivalent: ""); p.target = self
         let n = menu.addItem(withTitle: "Notes (\(ctl.model.rows.count))", action: #selector(notes), keyEquivalent: ""); n.target = self
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Permissions", action: #selector(permissions), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Open settings.json", action: #selector(settingsFile), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Read settings and routes again", action: #selector(reload), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "q").target = self
     }
@@ -74,3 +71,24 @@ app.setActivationPolicy(.accessory)      // no Dock icon, as LSUIElement does in
 let delegate = AppDelegate()
 app.delegate = delegate
 app.run()
+
+/// The Telic logo's two interlocked triangles (docs/images/telic-icon.svg), drawn as a menu bar template image.
+func telicMark() -> NSImage {
+    let up: [(CGFloat, CGFloat)] = [(490, 487.73), (260.5, 487.73), (422, 208), (583.5, 487.73), (562.14, 487.73)]
+    let down: [(CGFloat, CGFloat)] = [(534, 355.27), (763.5, 355.27), (602, 635), (440.5, 355.27), (461.86, 355.27)]
+    let img = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+        let s: CGFloat = 16 / 503, dx = 1 - 260.5 * s, dy = (18 - 427 * s) / 2 - 208 * s
+        for pts in [up, down] {
+            let p = NSBezierPath(); p.lineWidth = 1.5; p.lineJoinStyle = .round; p.lineCapStyle = .round
+            for (i, (x, y)) in pts.enumerated() {
+                let q = NSPoint(x: x * s + dx, y: y * s + dy)
+                if i == 0 { p.move(to: q) } else { p.line(to: q) }
+            }
+            NSColor.black.setStroke(); p.stroke()
+        }
+        return true
+    }
+    img.isTemplate = true   // macOS colors it for light and dark menu bars
+    img.accessibilityDescription = "Telic: point at anything on the screen"
+    return img
+}

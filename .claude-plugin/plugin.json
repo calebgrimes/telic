@@ -1,7 +1,7 @@
 {
   "name": "telic",
   "displayName": "Telic",
-  "version": "0.30.1",
+  "version": "0.30.5",
   "description": "Point at any part of what you are making, say what you want, and an AI worker changes it there, asks there, and marks it done. Works on websites, apps, TV screens, and Blender. Claude Code is the first supported agent.",
   "author": {
     "name": "Caleb Grimes",
@@ -26,7 +26,7 @@
       "type": "string",
       "title": "Point key",
       "description": "The key that turns Point mode on and off in Telic pages and apps: Ctrl, Alt (Option) or Cmd with a letter or digit, or F1-F12. Each page can change it in Settings.",
-      "default": "Alt+P"
+      "default": "Alt+C"
     }
   }
 }

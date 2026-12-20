@@ -115,13 +115,13 @@ const vis = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].fil
 const same = (a, b, name) => { try { const x = JSON.parse(a.slice(5)), y = JSON.parse(b.slice(5)), bad = Object.keys(x).filter((k) => x[k] !== y[k]); return bad.length ? `✖ FAIL ${name} (${bad.join(", ")})` : `✔ PASS ${name}`; } catch { return `✖ FAIL ${name} (no snapshot)`; } };
 
 // 0.28: the Point key turns Point mode on and off; Settings > Point key changes it. Shared by the checks and their breaks.
-// The steps set the page's build key to Ctrl+Alt+J and its own key to Alt+P first, so they pass whatever key a new app was made with.
+// The steps set the page's build key to Ctrl+Alt+J and its own key to Alt+C first, so they pass whatever key a new app was made with.
 const KY = {
   base: "the page's build key (Ctrl+Alt+J here) turns Point mode on",
-  on: "the Point key (Alt+P) turns Point mode on, and pressed again turns it off",
+  on: "the Point key (Alt+C) turns Point mode on, and pressed again turns it off",
   other: "another key (Alt+O) does not turn Point mode on",
   set: "Settings > Point key takes the next key pressed (Ctrl+Alt+K) and shows it",
-  use: "the new Point key (Ctrl+Alt+K) works and the old one (Alt+P) no longer does",
+  use: "the new Point key (Ctrl+Alt+K) works and the old one (Alt+C) no longer does",
   reset: "Default (or Reset) in Settings goes back to the page's build key",
   frame: "the Point key works with the focus inside the page copy",
   opens: "the Point key opens the collapsed kit and turns Point mode on",
@@ -130,11 +130,11 @@ const KY = {
 const keySteps = (check, point, gear, pk, reset, setBase) => {
   const on = `document.getElementById("${point}").getAttribute("aria-pressed") === "true"`;
   return [`eval=(${setBase}, "ok")`, "key=Control+Alt+j", "wait=150", check(KY.base, on), "key=Escape", "wait=150",
-    `click=#${gear}`, `click=#${pk}`, "key=Alt+p", `click=#${gear}`, "wait=150",
-    "key=Alt+p", "wait=150", `eval=(window.__k1 = ${on}, "ok")`, "key=Alt+p", "wait=150", check(KY.on, `window.__k1 && !(${on})`),
+    `click=#${gear}`, `click=#${pk}`, "key=Alt+c", `click=#${gear}`, "wait=150",
+    "key=Alt+c", "wait=150", `eval=(window.__k1 = ${on}, "ok")`, "key=Alt+c", "wait=150", check(KY.on, `window.__k1 && !(${on})`),
     "key=Alt+o", "wait=150", check(KY.other, `!(${on})`),
     `click=#${gear}`, `click=#${pk}`, "key=Control+Alt+k", "wait=150", check(KY.set, `/^✔ Ctrl\\+(Option|Alt)\\+K$/.test(document.getElementById("${pk}").textContent)`),
-    `click=#${gear}`, "wait=150", "key=Control+Alt+k", "wait=150", `eval=(window.__k2 = ${on}, "ok")`, "key=Escape", "wait=150", "key=Alt+p", "wait=150", check(KY.use, `window.__k2 && !(${on})`),
+    `click=#${gear}`, "wait=150", "key=Control+Alt+k", "wait=150", `eval=(window.__k2 = ${on}, "ok")`, "key=Escape", "wait=150", "key=Alt+c", "wait=150", check(KY.use, `window.__k2 && !(${on})`),
     "key=Escape", `click=#${gear}`, `click=#${reset}`, `click=#${gear}`, "wait=150", "key=Control+Alt+j", "wait=150", check(KY.reset, on), "key=Escape", "wait=150"];
 };
 const RUNS = [
@@ -289,9 +289,9 @@ const RUNS = [
 ];
 
 RUNS.push((brk) => [
-  ...desk(write(withEmbed(PAGE(), brk)), ["key=Alt+p", "wait=200",
+  ...desk(write(withEmbed(PAGE(), brk)), ["key=Alt+c", "wait=200",
     check(KY.opens, `document.getElementById("aflKit").dataset.open === "1" && document.getElementById("aflPoint").getAttribute("aria-pressed") === "true"`),
-    "key=Alt+p", "wait=150", ...keySteps(check, "aflPoint", "aflSet", "aflPk", "aflReset", `document.getElementById("aflKit").dataset.pointKey = "Ctrl+Alt+J"`)]),
+    "key=Alt+c", "wait=150", ...keySteps(check, "aflPoint", "aflSet", "aflPk", "aflReset", `document.getElementById("aflKit").dataset.pointKey = "Ctrl+Alt+J"`)]),
 ]);
 // 0.29: shared Settings: one set for every Telic page and app, in ~/.telic/settings.json (the fake desktop layer keeps it in memory).
 const SF = "/Users/example/.telic/settings.json";
@@ -299,7 +299,12 @@ const SN = {
   write: "a Settings change goes to the shared file ~/.telic/settings.json",
   only: "the shared file holds only Settings, never notes or the queue",
   pull: "a change in the shared file (from another app) shows here when the window gets the focus",
+  carry: "a Point key saved for one page before 0.30 joins the shared file at the next start",
 };
+// Before 0.30 the Point key was saved only for its own page. The shared file is empty, the old key is there.
+const carrySteps = (check, pk) => [`eval=(localStorage.removeItem("fake.mem"), Object.keys(localStorage).filter((k) => k.startsWith("kit.")).forEach((k) => localStorage.removeItem(k)), localStorage.setItem("aflKit:" + location.pathname + ":" + (document.title || "").slice(0, 60) + ":" + "pointKey", JSON.stringify("Ctrl+Alt+N")), "ok")`,
+  "reload", "wait=900",
+  check(SN.carry, `JSON.parse(window.__mem[${JSON.stringify(SF)}] || "{}")["kit.pointKey"] === '"Ctrl+Alt+N"' && /^Ctrl\\+(Option|Alt)\\+N$/.test(document.getElementById("${pk}").textContent)`)];
 // allowed: the kit.* keys this page may write to the shared file.
 const sharedSteps = (check, gear, pk, allowed) => {
   const f = `JSON.parse(window.__mem[${JSON.stringify(SF)}] || "{}")`;
@@ -311,7 +316,7 @@ const sharedSteps = (check, gear, pk, allowed) => {
 };
 RUNS.push((brk) => [
   ...desk(write(withEmbed(PAGE(FULL).replace("<head>", "<head><script>" + fake + "</script>"), brk)), ["wait=300", "click=#aflFab", "wait=150",
-    ...sharedSteps(check, "aflSet", "aflPk", ["kit.pointKey", "kit.agent", "kit.look"])]),
+    ...sharedSteps(check, "aflSet", "aflPk", ["kit.pointKey", "kit.agent", "kit.look"]), ...carrySteps(check, "aflPk")]),
 ]);
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
@@ -319,6 +324,7 @@ const BREAKS = [
   ['for (const k of ks) d[k] = get(k);', 'for (const k of ks) void k;', SN.write, [RUNS.length - 1]],
   ['const SHK = { pointKey: "kit.pointKey" };', 'const SHK = new Proxy({}, { get: (o, k) => "kit." + String(k) });', SN.only, [RUNS.length - 1]],
   ['if (ch) cb();', 'if (ch) void 0;', SN.pull, [RUNS.length - 1]],
+  ['  if (SH.get("kit.pointKey") == null && typeof old("pointKey") === "string") SH.set("kit.pointKey", JSON.stringify(old("pointKey")));', '', SN.carry, [RUNS.length - 1]],
   // 0.28 breaks: the Point key (the run before the last)
   ['ev.preventDefault(); if (ROOT.dataset.open !== "1") setOpen(true, true); setPointing(!pointing);', "ev.preventDefault(); setPointing(!pointing);", KY.opens, [RUNS.length - 2]],
   ["|| PK.of(ev) !== pointKey() ||", "|| !PK.of(ev) ||", KY.other, [RUNS.length - 2]],

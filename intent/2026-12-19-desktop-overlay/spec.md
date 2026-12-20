@@ -2,7 +2,7 @@
 From: intent.md (accepted by the owner, 2026-12-19). Status: ready for the person's go.
 
 ## Requirements
-- R1. Point key: a settings file sets the key; the rule is the same as the Point key of the web pages (Ctrl, Alt or Cmd with a letter or digit, or F1 to F12). A bad key gives a plain message and the default Alt+P.
+- R1. Point key: a settings file sets the key; the rule is the same as the Point key of the web pages (Ctrl, Alt or Cmd with a letter or digit, or F1 to F12). A bad key gives a plain message and the default Alt+C.
 - R2. Point mode puts a see-through panel over every display. A click picks one part. A drag of 5 points or more picks a frame (a group, at most 30 parts). Esc leaves. The app's own windows are never a part.
 - R3. A part has a stable id, a plain name, a box in screen points on one display, an AX path as `selector`, and the app, bundle id, window, role and display in `state`.
 - R4. The box lies inside the viewport. The viewport is the display size, and the box is local to that display.

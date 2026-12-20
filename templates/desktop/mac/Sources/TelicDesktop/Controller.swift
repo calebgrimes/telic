@@ -38,6 +38,10 @@ final class Controller: NSObject, OverlayDelegate {
     private var chipPanel: NSPanel?
     private var listPanel: ListPanel?
     private var permPanel: NSWindow?
+    private var setPanel: NSWindow?
+    private let setModel = SettingsModel()
+    let perm = PermissionModel()
+    private var keyMon: Any?
     private var cards: [String: (panel: CardPanel, item: CardItem, box: TextBox)] = [:]
 
     // notes
@@ -77,14 +81,104 @@ final class Controller: NSObject, OverlayDelegate {
     private var keyRaw: String?? = .none
     func applyKey() {
         let raw = SharedSettings.choose(shared: SharedSettings.pointKey(), own: settings.point_key ?? ProcessInfo.processInfo.environment["TELIC_POINT_KEY"])
-        if keyRaw == .some(raw) { return }   // no change: keep the key that is registered
+        if keyMon != nil || keyRaw == .some(raw) { return }   // recording a new key, or no change: keep what is registered
         keyRaw = .some(raw)
         let want = PointKey.parse(raw)
         let key = want ?? .default
-        keyProblem = want == nil ? "The Point key \"\(raw ?? "")\" is not valid. Use Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. Using Alt+P." : nil
+        keyProblem = want == nil ? "The Point key \"\(raw ?? "")\" is not valid. Use Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. Using Alt+C." : nil
         let status = hotkey.register(key) { [weak self] in self?.togglePoint() }
         if status != noErr { keyProblem = "The Point key \(key.text) is taken by another app or refused (code \(status)). Pick another in a Telic page's Settings." }
         model.point = key.text
+        setModel.key = key.symbols
+    }
+
+    // MARK: settings window
+
+    func showSettings() {
+        setModel.key = (PointKey.parse(model.point) ?? .default).symbols
+        setModel.wait = settings.wait; setModel.picture = settings.picture != false; setModel.excerpt = settings.text_excerpt != false
+        setModel.problem = keyProblem
+        if setPanel == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            w.title = "Telic"
+            w.isReleasedWhenClosed = false
+            perm.ax = AXHit.trusted(); perm.scr = Shot.allowed()
+            let host = NSHostingView(rootView: SettingsView(s: setModel, p: perm, record: { [weak self] in self?.recordKey() }, reset: { [weak self] in self?.resetKey() },
+                                                            changed: { [weak self] in self?.settingsChanged() }, permissions: { [weak self] in self?.showPermissions() }))
+            w.contentView = host
+            w.setContentSize(host.fittingSize)
+            w.center(); w.level = .floating
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in self?.stopRecording() }
+            setPanel = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        setPanel?.makeKeyAndOrderFront(nil)
+    }
+
+    /// For checks: the Settings window drawn to a PNG, with no window on screen.
+    @MainActor func renderSettings(to path: String, dark: Bool) {
+        NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        showSettings()
+        guard let w = setPanel, let v = w.contentView else { return }
+        w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        w.setFrameOrigin(NSPoint(x: -10000, y: -10000))   // drawn, but off every screen
+        v.layoutSubtreeIfNeeded(); v.display()
+        if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+            v.cacheDisplay(in: v.bounds, to: rep)
+            let img = NSImage(size: v.bounds.size)   // the window's own background under the view, as on screen
+            img.lockFocus()
+            w.appearance?.performAsCurrentDrawingAppearance { NSColor.windowBackgroundColor.setFill(); NSRect(origin: .zero, size: v.bounds.size).fill() }
+            rep.draw(in: NSRect(origin: .zero, size: v.bounds.size))
+            img.unlockFocus()
+            if let t = img.tiffRepresentation, let b = NSBitmapImageRep(data: t) { try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
+        }
+    }
+
+    /// Click the key button, then press the new key. The global key is off while Telic listens, so the old key can be pressed too.
+    func recordKey() {
+        if keyMon != nil { stopRecording(); return }
+        setModel.recording = true; setModel.problem = nil
+        hotkey.unregister()
+        keyMon = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self else { return e }
+            if e.keyCode == 53 { self.stopRecording(); return nil }   // Esc
+            let f = e.modifierFlags
+            if let k = PointKey.pressed(keyCode: e.keyCode, ctrl: f.contains(.control), alt: f.contains(.option), shift: f.contains(.shift), cmd: f.contains(.command)) {
+                do { try SharedSettings.setPointKey(k.text) } catch { self.setModel.problem = "Not saved: \(error.localizedDescription)" }
+                self.stopRecording()
+            } else {
+                self.setModel.problem = "Use Control, Option or Command with a letter or digit, or F1 to F12."
+            }
+            return nil
+        }
+    }
+
+    func stopRecording() {
+        if let m = keyMon { NSEvent.removeMonitor(m); keyMon = nil }
+        setModel.recording = false
+        keyRaw = .none; applyKey()        // register the key again: the new one, or the old one after Esc
+        if let p = keyProblem { setModel.problem = p }
+    }
+
+    /// Default: Option+C everywhere (the shared key and this app's own point_key are cleared).
+    func resetKey() {
+        if keyMon != nil { stopRecording() }
+        settings.point_key = nil
+        do { try SharedSettings.setPointKey(nil); try settings.save(store.settingsURL); setModel.problem = nil } catch { setModel.problem = "Not saved: \(error.localizedDescription)" }
+        keyRaw = .none; applyKey()
+    }
+
+    /// Quit and open again: macOS gives Screen Recording only to a fresh start.
+    static func restart() {
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+        try? p.run(); NSApp.terminate(nil)
+    }
+
+    func settingsChanged() {
+        settings.debounce_seconds = setModel.wait; settings.picture = setModel.picture; settings.text_excerpt = setModel.excerpt
+        do { try settings.save(store.settingsURL) } catch { setModel.problem = "Not saved: \(error.localizedDescription)" }
+        wait = Wait(seconds: settings.wait)
     }
 
     // MARK: point mode
@@ -296,6 +390,8 @@ final class Controller: NSObject, OverlayDelegate {
         }
         if model.status != nil, Date() > statusUntil, count == 0 { model.status = nil }
         applyKey()   // a new key in any Telic page's Settings takes effect here within a second
+        let ax = AXHit.trusted(), scr = Shot.allowed()
+        if perm.ax != ax { perm.ax = ax }; if perm.scr != scr { perm.scr = scr }
         refresh()
         updateChip()
     }
@@ -545,13 +641,13 @@ final class Controller: NSObject, OverlayDelegate {
 
     func showPermissions() {
         permPanel?.close()
-        let ax = AXHit.trusted(), scr = Shot.allowed()
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 260), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        perm.ax = AXHit.trusted(); perm.scr = Shot.allowed()
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         w.title = "Telic desktop"
         w.isReleasedWhenClosed = false
-        let view = PermissionView(accessibility: ax, screen: scr, open: { pane in
+        let view = PermissionView(p: perm, open: { pane in
             if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(u) }
-        }, done: { [weak w] in w?.close() })
+        }, restart: { Controller.restart() }, done: { [weak w] in w?.close() })
         let host = NSHostingView(rootView: view)
         w.contentView = host
         w.setContentSize(host.fittingSize)
