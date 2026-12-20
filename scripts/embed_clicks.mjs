@@ -299,7 +299,12 @@ const SN = {
   write: "a Settings change goes to the shared file ~/.telic/settings.json",
   only: "the shared file holds only Settings, never notes or the queue",
   pull: "a change in the shared file (from another app) shows here when the window gets the focus",
+  carry: "a Point key saved for one page before 0.30 joins the shared file at the next start",
 };
+// Before 0.30 the Point key was saved only for its own page. The shared file is empty, the old key is there.
+const carrySteps = (check, pk) => [`eval=(localStorage.removeItem("fake.mem"), Object.keys(localStorage).filter((k) => k.startsWith("kit.")).forEach((k) => localStorage.removeItem(k)), localStorage.setItem("aflKit:" + location.pathname + ":" + (document.title || "").slice(0, 60) + ":" + "pointKey", JSON.stringify("Ctrl+Alt+N")), "ok")`,
+  "reload", "wait=900",
+  check(SN.carry, `JSON.parse(window.__mem[${JSON.stringify(SF)}] || "{}")["kit.pointKey"] === '"Ctrl+Alt+N"' && /^Ctrl\\+(Option|Alt)\\+N$/.test(document.getElementById("${pk}").textContent)`)];
 // allowed: the kit.* keys this page may write to the shared file.
 const sharedSteps = (check, gear, pk, allowed) => {
   const f = `JSON.parse(window.__mem[${JSON.stringify(SF)}] || "{}")`;
@@ -311,7 +316,7 @@ const sharedSteps = (check, gear, pk, allowed) => {
 };
 RUNS.push((brk) => [
   ...desk(write(withEmbed(PAGE(FULL).replace("<head>", "<head><script>" + fake + "</script>"), brk)), ["wait=300", "click=#aflFab", "wait=150",
-    ...sharedSteps(check, "aflSet", "aflPk", ["kit.pointKey", "kit.agent", "kit.look"])]),
+    ...sharedSteps(check, "aflSet", "aflPk", ["kit.pointKey", "kit.agent", "kit.look"]), ...carrySteps(check, "aflPk")]),
 ]);
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
@@ -319,6 +324,7 @@ const BREAKS = [
   ['for (const k of ks) d[k] = get(k);', 'for (const k of ks) void k;', SN.write, [RUNS.length - 1]],
   ['const SHK = { pointKey: "kit.pointKey" };', 'const SHK = new Proxy({}, { get: (o, k) => "kit." + String(k) });', SN.only, [RUNS.length - 1]],
   ['if (ch) cb();', 'if (ch) void 0;', SN.pull, [RUNS.length - 1]],
+  ['  if (SH.get("kit.pointKey") == null && typeof old("pointKey") === "string") SH.set("kit.pointKey", JSON.stringify(old("pointKey")));', '', SN.carry, [RUNS.length - 1]],
   // 0.28 breaks: the Point key (the run before the last)
   ['ev.preventDefault(); if (ROOT.dataset.open !== "1") setOpen(true, true); setPointing(!pointing);', "ev.preventDefault(); setPointing(!pointing);", KY.opens, [RUNS.length - 2]],
   ["|| PK.of(ev) !== pointKey() ||", "|| !PK.of(ev) ||", KY.other, [RUNS.length - 2]],

@@ -169,6 +169,11 @@ const SH_KEYS = ["kit.pointKey", "kit.agent", "kit.look"];
 const lookTheme = () => { try { const t = JSON.parse(SH.get("kit.look") || "{}").theme; return ["light", "dark", "auto"].includes(t) ? t : null; } catch { return null; } };
 const setLookTheme = (t) => { let l = {}; try { l = JSON.parse(SH.get("kit.look") || "{}") || {}; } catch {} l.theme = t; SH.set("kit.look", JSON.stringify(l)); };
 const setAgentKey = (a) => SH.set("kit.agent", a);
+// Values saved for this page before 0.30 join the shared Settings; the file still wins.
+try { const old = (k) => { const v = localStorage.getItem(KEY + k); return v == null ? null : JSON.parse(v); };
+  if (SH.get("kit.pointKey") == null && typeof old("pointKey") === "string") SH.set("kit.pointKey", JSON.stringify(old("pointKey")));
+  if (lookTheme() == null && ["light", "dark", "auto"].includes(old("theme"))) setLookTheme(old("theme"));
+  if (SH.get("kit.agent") == null && typeof old("agent") === "string") setAgentKey(old("agent")); } catch {}
 // ---- the Point key: one key turns Point mode on and off. Default Alt+P (Option+P on a Mac). ----
 // The plugin setting point_key puts the page's own default in at build time; Settings > Point key changes it for this page.
 const PK = (() => {

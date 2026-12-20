@@ -577,6 +577,7 @@ const SHARED = ["pointKey", "labels", "scale", "theme"]; // these Settings are t
 const SH_KEYS = [...SHARED.map((k) => "kit." + k), "kit.look", "kit.agent"];
 const shk = (k) => (SHARED.includes(k) ? "kit." + k : null);
 function load(k, d) { try { const s = shk(k), v = (s && SH.get(s)) ?? localStorage.getItem(KEY + k); return v == null ? d : JSON.parse(v); } catch { return d; } } // an older page-only value still loads
+for (const k of SHARED) if (SH.get("kit." + k) == null) try { const v = localStorage.getItem(KEY + k); if (v != null) SH.set("kit." + k, v); } catch {} // a value saved for this page before 0.30 joins the shared Settings; the file still wins
 function save(k, v) { const s = shk(k); if (s) SH.set(s, JSON.stringify(v)); else try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} if (k === "queue" || k === "sent") notesDirty(); }
 // ---- the Point key: one key turns Point mode on and off. Default Alt+P (Option+P on a Mac). ----
 // The plugin setting point_key puts the page's own default in at build time; Settings > Point key changes it for this page.

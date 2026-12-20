@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.30.2 (2026-12-19)
+A fix found in review: a Settings value saved for one page before 0.30 (most of all the Point key and Word labels) did not reach the shared file, so that page kept its old key while the others used the default.
+- **Old values carry over.** At start, each shared Setting that has no shared value takes the page's own older value. It stays local until the page reaches `~/.telic/settings.json`, where it is added only if the file has no value yet: the file still wins. The embed block does the same for its Point key, theme and AI.
+- **A Settings window in the desktop overlay.** The owner's ask: "no settings in the overlay menu. I have to open the JSON file ... it needs to be simple." The menu now has **Settings…** (⌘,) in place of "Open settings.json": the Point key (click, then press the new key; Esc cancels; the arrow goes back to Option+P), Wait before sending (5 to 600 s), Picture of the part, and A little of its text, in the same plain rows as a page's Settings, with the details in the hover text. A new Point key goes to `~/.telic/settings.json`, so every page takes it too. `TelicDesktop --settings` opens the window, and `--settings-png FILE` draws it to a picture for checks.
+- **Checks.** `templates/qa/clicks.mjs`, `scripts/site_clicks.mjs` and `scripts/embed_clicks.mjs`: 1 new check each, each with a break. `swift test`: 1 new test (28 in all) for the key press, the shared write and the overlay's own settings.
+- The CHANGELOG line for 0.30.0 that says the first app "adds what it had saved before" is true from this version on.
+
 ## 0.30.1 (2026-12-19)
 The owner's ask: "make the overlay use the same Point key".
 - **One Point key for the pages and the desktop overlay.** The Mac overlay now takes `kit.pointKey` from `~/.telic/settings.json`, the file the Telic pages share. It reads the file every second, so a new key set in any page's Settings works in the overlay at once. If no page set a key (or Default was chosen), the overlay's own `point_key` counts, then `Alt+P`. `protocol/desktop.md` now says the same for the Windows build.

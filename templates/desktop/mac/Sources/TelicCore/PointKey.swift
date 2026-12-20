@@ -46,6 +46,16 @@ public struct PointKey: Equatable {
     /// The virtual key code (ANSI layout). The code names the physical key, so Option+P works though Option+P types a different character.
     public var keyCode: UInt32? { PointKey.codes[key] }
 
+    /// The key a person pressed (a virtual key code and its modifiers), or nil if it is not a valid Point key.
+    public static func pressed(keyCode: UInt16, ctrl: Bool, alt: Bool, shift: Bool, cmd: Bool) -> PointKey? {
+        guard let name = codes.first(where: { $0.value == UInt32(keyCode) })?.key else { return nil }
+        let t = [ctrl ? "Ctrl" : nil, alt ? "Alt" : nil, shift ? "Shift" : nil, cmd ? "Meta" : nil, name].compactMap { $0 }.joined(separator: "+")
+        return parse(t)
+    }
+
+    /// The Mac way to write it: "⌃⌥K".
+    public var symbols: String { (ctrl ? "⌃" : "") + (alt ? "⌥" : "") + (shift ? "⇧" : "") + (cmd ? "⌘" : "") + key }
+
     static let codes: [String: UInt32] = [
         "A": 0, "S": 1, "D": 2, "F": 3, "H": 4, "G": 5, "Z": 6, "X": 7, "C": 8, "V": 9, "B": 11, "Q": 12, "W": 13, "E": 14, "R": 15,
         "Y": 16, "T": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29, "O": 31, "U": 32,
@@ -64,6 +74,15 @@ public enum SharedSettings {
               !v.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return v
     }
+    /// Writes the shared Point key the way a page does (JSON text inside the string). nil means Default: every page and
+    /// the overlay go back to their own key. Other Settings in the file are kept.
+    public static func setPointKey(_ text: String?, _ url: URL = SharedSettings.url) throws {
+        var o: [String: Any] = [:]
+        if let d = try? Data(contentsOf: url), let x = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { o = x }
+        let inner = try JSONSerialization.data(withJSONObject: text ?? "", options: .fragmentsAllowed)
+        o["kit.pointKey"] = String(decoding: inner, as: UTF8.self)
+        try writeAtomic(try JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys]), to: url)
+    }
     /// The overlay's key: the shared key first, so a page and the overlay always use one key. Then the overlay's own point_key, then the default.
     public static func choose(shared: String?, own: String?) -> String? { shared ?? own }
 }
@@ -76,6 +95,10 @@ public struct Settings: Codable, Equatable {
     public var text_excerpt: Bool?     // false: never copy a short piece of the part's text into the note
     public var kit_dir: String?        // the Telic kit folder (the one with mcp/server.py); default: found from the app's own place
     public init() {}
+    public func save(_ url: URL) throws {
+        let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try writeAtomic(try e.encode(self), to: url)
+    }
     public var wait: Int { min(max(debounce_seconds ?? 20, 1), 600) }
     public static func load(_ url: URL) -> Settings {
         guard let d = try? Data(contentsOf: url), let s = try? JSONDecoder().decode(Settings.self, from: d) else { return Settings() }

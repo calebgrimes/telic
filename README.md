@@ -67,6 +67,8 @@ One key turns Point mode on and off: **Alt+P** (Option+P on a Mac). It works in 
 ### One set of Settings
 Your Settings are the same in every Telic page: the Point key, Word labels, App zoom, App colors, Look, and the AI. Change one in any app, and the others show it when you go back to their window. Notes and the queue stay with each page.
 - **Installed apps share one file:** `~/.telic/settings.json`. Every app with full access (an installed app, the Mac app, Site Review, and the small block in the desktop app) reads and writes it.
+- **The desktop overlay uses the same Point key.** It reads `kit.pointKey` from that file every second.
+- **Keys from before 0.30 carry over.** A key set for one page before 0.30 joins the shared file the next time that page starts, unless the file already has one.
 - **A browser tab cannot read files.** There, Settings use the browser's own storage, which may be kept apart for each artifact. Set the key in the plugin settings, so each new page starts with it.
 
 ## Review a website
