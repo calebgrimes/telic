@@ -40,6 +40,7 @@ final class Controller: NSObject, OverlayDelegate {
     private var permPanel: NSWindow?
     private var setPanel: NSWindow?
     private let setModel = SettingsModel()
+    let perm = PermissionModel()
     private var keyMon: Any?
     private var cards: [String: (panel: CardPanel, item: CardItem, box: TextBox)] = [:]
 
@@ -101,7 +102,8 @@ final class Controller: NSObject, OverlayDelegate {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Telic"
             w.isReleasedWhenClosed = false
-            let host = NSHostingView(rootView: SettingsView(s: setModel, record: { [weak self] in self?.recordKey() }, reset: { [weak self] in self?.resetKey() },
+            perm.ax = AXHit.trusted(); perm.scr = Shot.allowed()
+            let host = NSHostingView(rootView: SettingsView(s: setModel, p: perm, record: { [weak self] in self?.recordKey() }, reset: { [weak self] in self?.resetKey() },
                                                             changed: { [weak self] in self?.settingsChanged() }, permissions: { [weak self] in self?.showPermissions() }))
             w.contentView = host
             w.setContentSize(host.fittingSize)
@@ -164,6 +166,13 @@ final class Controller: NSObject, OverlayDelegate {
         settings.point_key = nil
         do { try SharedSettings.setPointKey(nil); try settings.save(store.settingsURL); setModel.problem = nil } catch { setModel.problem = "Not saved: \(error.localizedDescription)" }
         keyRaw = .none; applyKey()
+    }
+
+    /// Quit and open again: macOS gives Screen Recording only to a fresh start.
+    static func restart() {
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+        try? p.run(); NSApp.terminate(nil)
     }
 
     func settingsChanged() {
@@ -381,6 +390,8 @@ final class Controller: NSObject, OverlayDelegate {
         }
         if model.status != nil, Date() > statusUntil, count == 0 { model.status = nil }
         applyKey()   // a new key in any Telic page's Settings takes effect here within a second
+        let ax = AXHit.trusted(), scr = Shot.allowed()
+        if perm.ax != ax { perm.ax = ax }; if perm.scr != scr { perm.scr = scr }
         refresh()
         updateChip()
     }
@@ -630,13 +641,13 @@ final class Controller: NSObject, OverlayDelegate {
 
     func showPermissions() {
         permPanel?.close()
-        let ax = AXHit.trusted(), scr = Shot.allowed()
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 260), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        perm.ax = AXHit.trusted(); perm.scr = Shot.allowed()
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         w.title = "Telic desktop"
         w.isReleasedWhenClosed = false
-        let view = PermissionView(accessibility: ax, screen: scr, open: { pane in
+        let view = PermissionView(p: perm, open: { pane in
             if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(u) }
-        }, done: { [weak w] in w?.close() })
+        }, restart: { Controller.restart() }, done: { [weak w] in w?.close() })
         let host = NSHostingView(rootView: view)
         w.contentView = host
         w.setContentSize(host.fittingSize)

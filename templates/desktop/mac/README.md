@@ -6,6 +6,7 @@ A menu bar app. Point at any part of any app, write a note, get the answer back 
 ```
 swift build                 # a bare binary: .build/debug/TelicDesktop
 swift test                  # the core tests
+scripts/make-signing-key.sh # once per Mac: a local signing key, so a rebuild keeps the Accessibility and Screen Recording switches
 scripts/make-app.sh         # .build/Telic Desktop.app (no Dock icon). Open it with: open ".build/Telic Desktop.app"
 ```
 The build installs nothing. It adds no login item and changes no setting. Quit from the menu bar item.

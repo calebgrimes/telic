@@ -1,9 +1,17 @@
 # Changelog
 
-## 0.30.3 (2026-12-19)
+## 0.30.5 (2026-12-19)
 The owner's ask: "set option+c and alt+c as the overlay default - it's a 'comment'".
 - **The default Point key is now Alt+C (Option+C on a Mac).** C is for Comment. It changes in the app page, Site Review, the embed block, the plugin setting `point_key`, the scripts (`scaffold.py`, `site_review.py`, `embed_feedback.py`), the Mac overlay (`PointKey.default`, virtual key code 8) and the docs. A key a person already chose (in a page's Settings, in `~/.telic/settings.json` or in `point_key`) stays. Option+C types ç, but its code is still `KeyC`, so the page and the overlay still read it. The Windows overlay is not part of this change.
 - **Checks.** The tests that press or expect the default now use Alt+C; the tests for another key (Ctrl+Alt+K, Alt+O, a plain letter) are the same.
+## 0.30.4 (2026-12-19)
+- **Permissions survive a rebuild.** `templates/desktop/mac/scripts/make-signing-key.sh` makes a self-signed "Telic Local Signing" key once, in its own keychain on that Mac. `make-app.sh` signs each build with it when it exists, so macOS sees every build as the same app and the Accessibility and Screen Recording switches stay on. Without the key, the build is signed ad hoc, as before. Checked: two builds got the same designated requirement (certificate leaf hash), and `codesign --verify --strict` passes.
+- **The Telic logo.** The app has the Telic icon (Finder, System Settings, the permission panes), and the menu bar shows the logo's two interlocked triangles as a template image, so it follows light and dark menu bars.
+
+## 0.30.3 (2026-12-19)
+The owner's report: "the permissions are on for my mac, but the settings tab doesn't show that to be true."
+- **Live permission state.** The overlay reads Accessibility and Screen Recording again every second. The Settings window shows each one at the bottom (✔ on, ◐ off, with hover text), and the permission card updates by itself instead of showing the state at the time it opened.
+- **Why a switch can be on but not count.** macOS ties the switch to one build of an ad hoc signed app, so a new build is a stranger to it. The card now says so and gives the fix: in the pane, remove Telic Desktop with −, then add it again with +. A **Restart** button quits and opens Telic, because Screen Recording counts only after a fresh start.
 
 ## 0.30.2 (2026-12-19)
 A fix found in review: a Settings value saved for one page before 0.30 (most of all the Point key and Word labels) did not reach the shared file, so that page kept its old key while the others used the default.

@@ -19,8 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ctl.start()
         let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let b = bar.button {
-            b.image = NSImage(systemSymbolName: "dot.viewfinder", accessibilityDescription: "Telic: point at anything on the screen")
-            if b.image == nil { b.title = "◎" }
+            b.image = telicMark()
             b.toolTip = "Telic: point at anything on the screen"
         }
         bar.menu = menu()
@@ -72,3 +71,24 @@ app.setActivationPolicy(.accessory)      // no Dock icon, as LSUIElement does in
 let delegate = AppDelegate()
 app.delegate = delegate
 app.run()
+
+/// The Telic logo's two interlocked triangles (docs/images/telic-icon.svg), drawn as a menu bar template image.
+func telicMark() -> NSImage {
+    let up: [(CGFloat, CGFloat)] = [(490, 487.73), (260.5, 487.73), (422, 208), (583.5, 487.73), (562.14, 487.73)]
+    let down: [(CGFloat, CGFloat)] = [(534, 355.27), (763.5, 355.27), (602, 635), (440.5, 355.27), (461.86, 355.27)]
+    let img = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+        let s: CGFloat = 16 / 503, dx = 1 - 260.5 * s, dy = (18 - 427 * s) / 2 - 208 * s
+        for pts in [up, down] {
+            let p = NSBezierPath(); p.lineWidth = 1.5; p.lineJoinStyle = .round; p.lineCapStyle = .round
+            for (i, (x, y)) in pts.enumerated() {
+                let q = NSPoint(x: x * s + dx, y: y * s + dy)
+                if i == 0 { p.move(to: q) } else { p.line(to: q) }
+            }
+            NSColor.black.setStroke(); p.stroke()
+        }
+        return true
+    }
+    img.isTemplate = true   // macOS colors it for light and dark menu bars
+    img.accessibilityDescription = "Telic: point at anything on the screen"
+    return img
+}
