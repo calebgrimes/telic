@@ -84,7 +84,7 @@ final class Controller: NSObject, OverlayDelegate {
         keyRaw = .some(raw)
         let want = PointKey.parse(raw)
         let key = want ?? .default
-        keyProblem = want == nil ? "The Point key \"\(raw ?? "")\" is not valid. Use Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. Using Alt+P." : nil
+        keyProblem = want == nil ? "The Point key \"\(raw ?? "")\" is not valid. Use Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. Using Alt+C." : nil
         let status = hotkey.register(key) { [weak self] in self?.togglePoint() }
         if status != noErr { keyProblem = "The Point key \(key.text) is taken by another app or refused (code \(status)). Pick another in a Telic page's Settings." }
         model.point = key.text
@@ -158,7 +158,7 @@ final class Controller: NSObject, OverlayDelegate {
         if let p = keyProblem { setModel.problem = p }
     }
 
-    /// Default: Option+P everywhere (the shared key and this app's own point_key are cleared).
+    /// Default: Option+C everywhere (the shared key and this app's own point_key are cleared).
     func resetKey() {
         if keyMon != nil { stopRecording() }
         settings.point_key = nil

@@ -35,7 +35,7 @@ final class Model: ObservableObject {
     @Published var editing = false
     @Published var pictureNote: String? = nil     // "no picture" reason, or nil when a picture is possible
     @Published var error: String? = nil
-    @Published var point: String = "Alt+P"
+    @Published var point: String = "Alt+C"
 }
 
 struct Glyph: View {
@@ -231,7 +231,7 @@ struct SettingsView: View {
                 .help(s.recording ? "Press Control, Option or Command with a letter or digit, or F1 to F12. Esc cancels." : "Click, then press the new key")
                 .accessibilityLabel(s.recording ? "Press the new Point key" : "Point key \(s.key). Click to change it.")
                 Button(action: reset) { Image(systemName: "arrow.uturn.backward") }
-                    .help("Default: Option+P").accessibilityLabel("Default Point key, Option+P")
+                    .help("Default: Option+C").accessibilityLabel("Default Point key, Option+C")
             }
             if let p = s.problem { Text("✖ \(p)").font(.system(size: 11)).foregroundStyle(Palette.orange).fixedSize(horizontal: false, vertical: true) }
             row("timer", "Wait before sending", "After your last note, Telic waits this long, then sends all notes at once. A new note starts the wait again.") {

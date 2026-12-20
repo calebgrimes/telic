@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.3 (2026-12-19)
+The owner's ask: "set option+c and alt+c as the overlay default - it's a 'comment'".
+- **The default Point key is now Alt+C (Option+C on a Mac).** C is for Comment. It changes in the app page, Site Review, the embed block, the plugin setting `point_key`, the scripts (`scaffold.py`, `site_review.py`, `embed_feedback.py`), the Mac overlay (`PointKey.default`, virtual key code 8) and the docs. A key a person already chose (in a page's Settings, in `~/.telic/settings.json` or in `point_key`) stays. Option+C types ç, but its code is still `KeyC`, so the page and the overlay still read it. The Windows overlay is not part of this change.
+- **Checks.** The tests that press or expect the default now use Alt+C; the tests for another key (Ctrl+Alt+K, Alt+O, a plain letter) are the same.
+
 ## 0.30.2 (2026-12-19)
 A fix found in review: a Settings value saved for one page before 0.30 (most of all the Point key and Word labels) did not reach the shared file, so that page kept its old key while the others used the default.
 - **Old values carry over.** At start, each shared Setting that has no shared value takes the page's own older value. It stays local until the page reaches `~/.telic/settings.json`, where it is added only if the file has no value yet: the file still wins. The embed block does the same for its Point key, theme and AI.

@@ -5,7 +5,7 @@ import Foundation
 public struct PointKey: Equatable {
     public var ctrl = false, alt = false, shift = false, cmd = false
     public var key: String          // "P", "7", "F5"
-    public static let `default` = PointKey(alt: true, key: "P")
+    public static let `default` = PointKey(alt: true, key: "C")
 
     public init(ctrl: Bool = false, alt: Bool = false, shift: Bool = false, cmd: Bool = false, key: String) {
         self.ctrl = ctrl; self.alt = alt; self.shift = shift; self.cmd = cmd; self.key = key
@@ -43,7 +43,7 @@ public struct PointKey: Equatable {
     /// Carbon modifier mask: cmdKey 256, shiftKey 512, optionKey 2048, controlKey 4096.
     public var carbonModifiers: UInt32 { (cmd ? 256 : 0) | (shift ? 512 : 0) | (alt ? 2048 : 0) | (ctrl ? 4096 : 0) }
 
-    /// The virtual key code (ANSI layout). The code names the physical key, so Option+P works though Option+P types a different character.
+    /// The virtual key code (ANSI layout). The code names the physical key, so Option+C works though Option+C types ç (not c).
     public var keyCode: UInt32? { PointKey.codes[key] }
 
     /// The key a person pressed (a virtual key code and its modifiers), or nil if it is not a valid Point key.

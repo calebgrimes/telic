@@ -1,4 +1,4 @@
-<!-- telic:embed v9 -->
+<!-- telic:embed v10 -->
 <style id="aflKitStyle">
 /* telic embed: every rule starts with #aflKit, so the page's own styles are never touched. */
 #aflKit{--ink:#1F2A30;--muted:#55626A;--surf:#fff;--on:#fff;--accent:#0072B2;--bad:#B84F00;--wait:#B25000;--ir:31 42 48;--hair:rgb(var(--ir)/.14);--field:#F6F9FF;--shp:0 6px 20px #1018282e;--ag:#D97757;
@@ -82,7 +82,7 @@
 @media print{#aflKit{display:none!important}}
 @media (prefers-reduced-motion:reduce){#aflKit *{transition:none!important;animation:none!important}}
 </style>
-<div id="aflKit" data-open="0" data-theme="light" data-agent="claude" data-point-key="Alt+P">
+<div id="aflKit" data-open="0" data-theme="light" data-agent="claude" data-point-key="Alt+C">
   <button id="aflFab" type="button" aria-label="Feedback kit: open" aria-expanded="false" title="Feedback kit: open"><svg class="mk" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="n" hidden></span></button>
   <div id="aflSay" role="status" aria-live="polite" hidden></div>
   <div id="aflBar" role="toolbar" aria-label="Feedback kit">
@@ -174,19 +174,19 @@ try { const old = (k) => { const v = localStorage.getItem(KEY + k); return v == 
   if (SH.get("kit.pointKey") == null && typeof old("pointKey") === "string") SH.set("kit.pointKey", JSON.stringify(old("pointKey")));
   if (lookTheme() == null && ["light", "dark", "auto"].includes(old("theme"))) setLookTheme(old("theme"));
   if (SH.get("kit.agent") == null && typeof old("agent") === "string") setAgentKey(old("agent")); } catch {}
-// ---- the Point key: one key turns Point mode on and off. Default Alt+P (Option+P on a Mac). ----
+// ---- the Point key: one key turns Point mode on and off. Default Alt+C (Option+C on a Mac). ----
 // The plugin setting point_key puts the page's own default in at build time; Settings > Point key changes it for this page.
 const PK = (() => {
   const MODS = [["Ctrl", "ctrlKey"], ["Alt", "altKey"], ["Shift", "shiftKey"], ["Meta", "metaKey"]];
   const ALIAS = { ctrl: "Ctrl", control: "Ctrl", alt: "Alt", option: "Alt", opt: "Alt", shift: "Shift", meta: "Meta", cmd: "Meta", command: "Meta" };
-  // "option+p" gives "Alt+P"; null unless F1-F12, or a letter or digit with Ctrl, Alt or Meta (a plain letter would eat typing). Same rules as point_key() in scripts/embed_feedback.py.
+  // "option+c" gives "Alt+C"; null unless F1-F12, or a letter or digit with Ctrl, Alt or Meta (a plain letter would eat typing). Same rules as point_key() in scripts/embed_feedback.py.
   function norm(s) {
     const ps = String(s || "").split("+").map((x) => x.trim()), key = ps.pop().toUpperCase(), got = new Set();
     for (const p of ps) { const m = ALIAS[p.toLowerCase()]; if (!m || got.has(m)) return null; got.add(m); }
     if (!/^F([1-9]|1[0-2])$/.test(key) && !(/^[A-Z0-9]$/.test(key) && ["Ctrl", "Alt", "Meta"].some((m) => got.has(m)))) return null;
     return [...MODS.map((m) => m[0]).filter((m) => got.has(m)), key].join("+");
   }
-  // The key an event presses, read from ev.code: Option+P on a Mac types π, but its code is still KeyP.
+  // The key an event presses, read from ev.code: Option+C on a Mac types ç, but its code is still KeyC.
   function of(ev) {
     const c = String(ev.code || ""), k = /^Key[A-Z]$/.test(c) ? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : /^F([1-9]|1[0-2])$/.test(c) ? c : "";
     return k ? norm([...MODS.filter((m) => ev[m[1]]).map((m) => m[0]), k].join("+")) : null;
@@ -195,7 +195,7 @@ const PK = (() => {
   const show = (k) => (mac ? k.replace("Alt", "Option").replace("Meta", "Cmd") : k);
   return { norm, of, show, typing: (t) => !!t?.matches?.("input, textarea, select, [contenteditable], [contenteditable] *") };
 })();
-const pointKey = () => PK.norm(load("pointKey", "")) || PK.norm(ROOT.dataset.pointKey) || "Alt+P"; // data-point-key: embed_feedback.py --point-key
+const pointKey = () => PK.norm(load("pointKey", "")) || PK.norm(ROOT.dataset.pointKey) || "Alt+C"; // data-point-key: embed_feedback.py --point-key
 
 // ---- the agent mark (the only place the agent color shows) ----
 const f20 = (p, k) => `<g transform="translate(${12 - 12 * k} ${12 - 12 * k}) scale(${k})"><path class="f" fill="var(--ag)" d="${p}"/></g>`;
@@ -737,4 +737,4 @@ paintLook(); if (load("open", false)) setOpen(true, true); else { $("aflFab").se
 detect().then(() => { if (queue.length) arm(); notesDirty(); pollThreads(); });
 })();
 </script>
-<!-- telic:embed v9 -->
+<!-- telic:embed v10 -->

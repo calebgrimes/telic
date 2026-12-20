@@ -77,7 +77,7 @@ import Foundation
 @Test func pointKeyAcceptsAndRefusesLikeThePages() {
     // The same samples as scripts/embed_feedback.py --selftest.
     let ok = ["alt+p", " Option + p ", "cmd+shift+k", "Shift+Ctrl+9", "f5", "", "${user_config.point_key}"].map { PointKey.parse($0)?.text }
-    #expect(ok == ["Alt+P", "Alt+P", "Shift+Meta+K", "Ctrl+Shift+9", "F5", "Alt+P", "Alt+P"])
+    #expect(ok == ["Alt+P", "Alt+P", "Shift+Meta+K", "Ctrl+Shift+9", "F5", "Alt+C", "Alt+C"])
     let bad = ["p", "Shift+P", "Alt+Space", "Alt+Alt+P", "Hyper+P", "Alt+", "F13", "Alt+P\"><script>"].map { PointKey.parse($0) }
     #expect(bad.allSatisfy { $0 == nil })
 }
@@ -124,7 +124,7 @@ import Foundation
 
 @Test func pointKeyMapsToCarbon() {
     let k = PointKey.default
-    #expect(k.carbonModifiers == 2048 && k.keyCode == 35)       // Option + the P key
+    #expect(k.carbonModifiers == 2048 && k.keyCode == 8)        // Option + the C key
     let m = PointKey.parse("Ctrl+Cmd+K")!
     #expect(m.carbonModifiers == 4096 + 256 && m.keyCode == 40)
     #expect(PointKey.parse("F5")!.keyCode == 96)

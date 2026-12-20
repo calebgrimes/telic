@@ -332,19 +332,19 @@ const shk = (k) => (SHARED.includes(k) ? "kit." + k : null);
 function load(k, d) { try { const s = shk(k), v = (s && SH.get(s)) ?? localStorage.getItem(KEY + k); return v == null ? d : JSON.parse(v); } catch { return d; } } // an older page-only value still loads
 for (const k of SHARED) if (SH.get("kit." + k) == null) try { const v = localStorage.getItem(KEY + k); if (v != null) SH.set("kit." + k, v); } catch {} // a value saved for this page before 0.30 joins the shared Settings; the file still wins
 function save(k, v) { const s = shk(k); if (s) SH.set(s, JSON.stringify(v)); else try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} if (k === "queue" || k === "sent") notesDirty(); }
-// ---- the Point key: one key turns Point mode on and off. Default Alt+P (Option+P on a Mac). ----
+// ---- the Point key: one key turns Point mode on and off. Default Alt+C (Option+C on a Mac). ----
 // The plugin setting point_key puts the page's own default in at build time; Settings > Point key changes it for this page.
 const PK = (() => {
   const MODS = [["Ctrl", "ctrlKey"], ["Alt", "altKey"], ["Shift", "shiftKey"], ["Meta", "metaKey"]];
   const ALIAS = { ctrl: "Ctrl", control: "Ctrl", alt: "Alt", option: "Alt", opt: "Alt", shift: "Shift", meta: "Meta", cmd: "Meta", command: "Meta" };
-  // "option+p" gives "Alt+P"; null unless F1-F12, or a letter or digit with Ctrl, Alt or Meta (a plain letter would eat typing). Same rules as point_key() in scripts/embed_feedback.py.
+  // "option+c" gives "Alt+C"; null unless F1-F12, or a letter or digit with Ctrl, Alt or Meta (a plain letter would eat typing). Same rules as point_key() in scripts/embed_feedback.py.
   function norm(s) {
     const ps = String(s || "").split("+").map((x) => x.trim()), key = ps.pop().toUpperCase(), got = new Set();
     for (const p of ps) { const m = ALIAS[p.toLowerCase()]; if (!m || got.has(m)) return null; got.add(m); }
     if (!/^F([1-9]|1[0-2])$/.test(key) && !(/^[A-Z0-9]$/.test(key) && ["Ctrl", "Alt", "Meta"].some((m) => got.has(m)))) return null;
     return [...MODS.map((m) => m[0]).filter((m) => got.has(m)), key].join("+");
   }
-  // The key an event presses, read from ev.code: Option+P on a Mac types π, but its code is still KeyP.
+  // The key an event presses, read from ev.code: Option+C on a Mac types ç, but its code is still KeyC.
   function of(ev) {
     const c = String(ev.code || ""), k = /^Key[A-Z]$/.test(c) ? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : /^F([1-9]|1[0-2])$/.test(c) ? c : "";
     return k ? norm([...MODS.filter((m) => ev[m[1]]).map((m) => m[0]), k].join("+")) : null;
@@ -353,7 +353,7 @@ const PK = (() => {
   const show = (k) => (mac ? k.replace("Alt", "Option").replace("Meta", "Cmd") : k);
   return { norm, of, show, typing: (t) => !!t?.matches?.("input, textarea, select, [contenteditable], [contenteditable] *") };
 })();
-const pointKey = () => PK.norm(load("pointKey", "")) || PK.norm(SITE.pointKey) || "Alt+P"; // SITE.pointKey: site_review.py make --point-key
+const pointKey = () => PK.norm(load("pointKey", "")) || PK.norm(SITE.pointKey) || "Alt+C"; // SITE.pointKey: site_review.py make --point-key
 let pkRec = false, pkT = 0;
 function pkPaint(msg) {
   clearTimeout(pkT); $("pkBtn").textContent = msg || (pkRec ? "Press the new key…" : PK.show(pointKey()));
