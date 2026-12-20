@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.30.5 (2026-12-19)
+- **The permission card follows the switches.** When both are on, its title reads "✔ Telic can point at other apps". A card that opened by itself at start closes by itself once both are on; a card opened from the menu stays until you close it.
+
 ## 0.30.4 (2026-12-19)
 - **Permissions survive a rebuild.** `templates/desktop/mac/scripts/make-signing-key.sh` makes a self-signed "Telic Local Signing" key once, in its own keychain on that Mac. `make-app.sh` signs each build with it when it exists, so macOS sees every build as the same app and the Accessibility and Screen Recording switches stay on. Without the key, the build is signed ad hoc, as before. Checked: two builds got the same designated requirement (certificate leaf hash), and `codesign --verify --strict` passes.
 - **The Telic logo.** The app has the Telic icon (Finder, System Settings, the permission panes), and the menu bar shows the logo's two interlocked triangles as a template image, so it follows light and dark menu bars.
