@@ -2,7 +2,7 @@
 
 Usage:
   python3 scaffold.py --name "Reading List" --dir ~/apps/reading-list [--target artifact|mac] [--connect] \
-      --purpose "One line on why the app exists." --users "Who uses it." --data "What data it shows." [--point-key Alt+P]
+      --purpose "One line on why the app exists." --users "Who uses it." --data "What data it shows." [--point-key Alt+C]
 
 --target artifact (the default): one Claude artifact that the person installs with "Install as app".
 --target mac: the same page in a Mac app of its own (electron/), with tools/app_drive.py for Claude's pointer.
@@ -46,7 +46,7 @@ def main(argv=None):
     a.add_argument("--purpose", default="(Say in one line why this app exists.)")
     a.add_argument("--users", default="(Say who uses it.)")
     a.add_argument("--data", default="(Say what data it shows and where that data lives.)")
-    a.add_argument("--point-key", default="", help="the key that turns Point mode on (default: the plugin setting point_key, else Alt+P)")
+    a.add_argument("--point-key", default="", help="the key that turns Point mode on (default: the plugin setting point_key, else Alt+C)")
     a.add_argument("--force", action="store_true")
     o = a.parse_args(argv)
 

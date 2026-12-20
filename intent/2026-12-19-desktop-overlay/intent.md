@@ -7,7 +7,7 @@ Accepted by the owner on 2026-12-19, in his own words: "make Telic run as a syst
 Telic can point at a part of a review page, an app page, a TV screen or a Blender scene. It cannot point at a part of any other app. The owner sees a thing in an app, and has to leave it to say what he wants.
 
 ## Proposed outcome
-A small menu bar app on the Mac. A key (default Alt+P, Option+P on a Mac) turns on point mode over every display. A click picks one part of any app. A drag picks a group. The person writes a note. After the usual wait, the note goes to the Claude session for that app. The answer comes back as a card next to the part. A question from Claude shows as buttons or a field. The same design runs on Windows, with the Windows tools for the same jobs.
+A small menu bar app on the Mac. A key (default Alt+C, Option+C on a Mac) turns on point mode over every display. A click picks one part of any app. A drag picks a group. The person writes a note. After the usual wait, the note goes to the Claude session for that app. The answer comes back as a card next to the part. A question from Claude shows as buttons or a field. The same design runs on Windows, with the Windows tools for the same jobs.
 
 ## User stories
 Not needed: one surface, built to the existing surface contract.
