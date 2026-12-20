@@ -200,6 +200,67 @@ struct CardView: View {
     func go() { let t = box.text.trimmingCharacters(in: .whitespaces); if !t.isEmpty { reply(t); box.text = "" } }
 }
 
+/// What the Settings window shows. The Controller owns the saving.
+final class SettingsModel: ObservableObject {
+    @Published var key = "⌥P"
+    @Published var recording = false
+    @Published var problem: String? = nil
+    @Published var wait = 20
+    @Published var picture = true
+    @Published var excerpt = true
+}
+
+/// Settings, in the same plain rows as the Settings panel in a Telic page: a symbol, a short name, the control. Details are in the hover text.
+struct SettingsView: View {
+    @ObservedObject var s: SettingsModel
+    var record: () -> Void
+    var reset: () -> Void
+    var changed: () -> Void
+    var permissions: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Image(systemName: "gearshape").foregroundStyle(Palette.blue).accessibilityHidden(true)
+                Text("Settings").font(.system(size: 15, weight: .semibold))
+            }
+            row("keyboard", "Point key", "Press this key over any app to point at a part. It is the same key in every Telic page.") {
+                Button(action: record) {
+                    Text(s.recording ? "Press a key…" : s.key).font(.system(size: 13, weight: .semibold, design: .rounded)).frame(minWidth: 96)
+                }
+                .buttonStyle(.bordered).tint(s.recording ? Palette.orange : Palette.blue)
+                .help(s.recording ? "Press Control, Option or Command with a letter or digit, or F1 to F12. Esc cancels." : "Click, then press the new key")
+                .accessibilityLabel(s.recording ? "Press the new Point key" : "Point key \(s.key). Click to change it.")
+                Button(action: reset) { Image(systemName: "arrow.uturn.backward") }
+                    .help("Default: Option+P").accessibilityLabel("Default Point key, Option+P")
+            }
+            if let p = s.problem { Text("✖ \(p)").font(.system(size: 11)).foregroundStyle(Palette.orange).fixedSize(horizontal: false, vertical: true) }
+            row("timer", "Wait before sending", "After your last note, Telic waits this long, then sends all notes at once. A new note starts the wait again.") {
+                Stepper(value: $s.wait, in: 5...600, step: 5) { Text("\(s.wait) s").monospacedDigit() }
+                    .onChange(of: s.wait) { changed() }.accessibilityLabel("Wait before sending, \(s.wait) seconds")
+            }
+            row("camera", "Picture of the part", "A small picture of the part goes with the note. It stays on this Mac. It needs Screen Recording.") {
+                Toggle("", isOn: $s.picture).labelsHidden().toggleStyle(.switch).tint(Palette.blue).onChange(of: s.picture) { changed() }
+            }
+            row("text.quote", "A little of its text", "A short piece of the part's own text goes with the note, so the worker can find it.") {
+                Toggle("", isOn: $s.excerpt).labelsHidden().toggleStyle(.switch).tint(Palette.blue).onChange(of: s.excerpt) { changed() }
+            }
+            Divider()
+            HStack {
+                Button(action: permissions) { Label("Permissions", systemImage: "lock.shield") }.help("Accessibility and Screen Recording")
+                Spacer()
+            }
+        }.padding(18).frame(width: 380)
+    }
+    func row<C: View>(_ icon: String, _ name: String, _ why: String, @ViewBuilder _ control: () -> C) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).frame(width: 20).foregroundStyle(Palette.blue).accessibilityHidden(true)
+            Text(name).font(.system(size: 13))
+            Spacer()
+            control()
+        }.help(why).accessibilityElement(children: .contain).accessibilityHint(why)
+    }
+}
+
 struct PermissionView: View {
     var accessibility: Bool
     var screen: Bool

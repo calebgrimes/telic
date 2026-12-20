@@ -7,6 +7,8 @@ final class Hotkey {
     private static var handlerRef: EventHandlerRef?
     static var fire: (() -> Void)?
 
+    func unregister() { if let r = ref { UnregisterEventHotKey(r); ref = nil } }
+
     /// noErr on success. Other codes: the key is taken (-9878) or refused.
     func register(_ key: PointKey, _ action: @escaping () -> Void) -> OSStatus {
         if let r = ref { UnregisterEventHotKey(r); ref = nil }

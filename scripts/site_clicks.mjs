@@ -122,9 +122,14 @@ const SN = {
   write: "a Settings change goes to the shared file ~/.telic/settings.json",
   only: "the shared file holds only Settings, never notes or the queue",
   pull: "a change in the shared file (from another app) shows here when the window gets the focus",
+  carry: "a Point key saved for one page before 0.30 joins the shared file at the next start",
   seed: "a new or cleared page takes the shared file's Settings and does not write its own defaults over them",
 };
 // The file is there before the page starts, and the page's own storage is empty (a new app, or one whose storage was cleared).
+// Before 0.30 the Point key was saved only for its own page. The shared file is empty, the old key is there.
+const carrySteps = (check, pk) => [`eval=(localStorage.removeItem("fake.mem"), Object.keys(localStorage).filter((k) => k.startsWith("kit.")).forEach((k) => localStorage.removeItem(k)), localStorage.setItem("site-review-Test Site-" + "pointKey", JSON.stringify("Ctrl+Alt+N")), "ok")`,
+  "reload", "wait=900",
+  check(SN.carry, `JSON.parse(window.__mem[${JSON.stringify(SF)}] || "{}")["kit.pointKey"] === '"Ctrl+Alt+N"' && /^Ctrl\\+(Option|Alt)\\+N$/.test(document.getElementById("${pk}").textContent)`)];
 const seedSteps = (check, pk, extra) => {
   const seed = JSON.stringify({ "kit.pointKey": '"Ctrl+Alt+M"', "kit.look": '{"pt":18}', ...extra });
   return [`eval=(localStorage.setItem("fake.mem", JSON.stringify({ ${JSON.stringify(SF)}: ${JSON.stringify(seed)} })), Object.keys(localStorage).filter((k) => !k.startsWith("fake.")).forEach((k) => localStorage.removeItem(k)), "ok")`,
@@ -143,6 +148,7 @@ const sharedSteps = (check, gear, pk, allowed) => {
 };
 const BREAKS = [
   // 0.29 breaks: shared Settings
+  ['for (const k of SHARED) if (SH.get("kit." + k) == null) try { const v = localStorage.getItem(KEY + k); if (v != null) SH.set("kit." + k, v); } catch {}', '', SN.carry],
   ['if (navigator.userActivation && !navigator.userActivation.isActive) return; ', '', SN.seed],
   ['for (const k of ks) d[k] = get(k);', 'for (const k of ks) void k;', SN.write],
   ['const shk = (k) => (SHARED.includes(k) ? "kit." + k : null);', 'const shk = (k) => "kit." + k;', SN.only],
@@ -760,6 +766,7 @@ const visit7 = [
   "key=Escape", "wait=300",
   ...sharedSteps(check, "gearBtn", "pkBtn", ["kit.pointKey", "kit.labels", "kit.look", "kit.agent"]),
   ...seedSteps(check, "pkBtn", {}),
+  ...carrySteps(check, "pkBtn"),
 ];
 function runOnce(brk, granted = false, list = steps) { // the result lines of one run: only the step and check lines, never the echoed command
   preview(brk, granted);
