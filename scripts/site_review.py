@@ -2,7 +2,7 @@
 """Site Review: a private artifact page that shows copies of a static site's pages, with Point and comment on top.
 
 Usage:
-  python3 site_review.py make --site <served folder> --name "<site name>" --out <review folder> [--repo <folder>] [--exclude <glob>]... [--purpose "<one line>"] [--point-key Alt+P]
+  python3 site_review.py make --site <served folder> --name "<site name>" --out <review folder> [--repo <folder>] [--exclude <glob>]... [--purpose "<one line>"] [--point-key Alt+C]
   python3 <review folder>/site_review.py check      # PASS if every page in review.html has its file in the site folder
   python3 <review folder>/site_review.py files      # the publish list: [{"as", "path"}], review.html as index.html, site files under site/
   python3 site_review.py --selftest                 # builds a fake site in a temp folder and proves check can fail
@@ -270,7 +270,7 @@ def main(argv=None):
     m.add_argument("--repo", help="the folder the change worker works in (default: the git root of --site)")
     m.add_argument("--exclude", action="append", default=[], help="a glob of site paths to leave out; repeat it")
     m.add_argument("--purpose", default="", help="one line on why the site exists, for the draft intent.md")
-    m.add_argument("--point-key", default="", help="the key that turns Point mode on (default: the plugin setting point_key, else Alt+P)")
+    m.add_argument("--point-key", default="", help="the key that turns Point mode on (default: the plugin setting point_key, else Alt+C)")
     for c in ("check", "files"):
         s = sub.add_parser(c)
         s.add_argument("--out", default=str(HERE), help="the review folder (default: this script's folder)")
