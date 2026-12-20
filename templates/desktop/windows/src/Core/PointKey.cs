@@ -14,7 +14,7 @@ namespace Telic
         public bool Ctrl, Alt, Shift, Meta;
         public string Key;   // "P", "7", "F5"
 
-        public static PointKey Default() { return new PointKey { Alt = true, Key = "P" }; }
+        public static PointKey Default() { return new PointKey { Alt = true, Key = "C" }; }
 
         public string Text
         {
@@ -61,6 +61,12 @@ namespace Telic
             return null;
         }
 
+        /// <summary>The key a person pressed in the Settings window ("K", "7", "F5") with the modifiers held. Null when the rule refuses it.</summary>
+        public static PointKey FromPress(bool ctrl, bool alt, bool shift, string key)
+        {
+            return Parse((ctrl ? "Ctrl+" : "") + (alt ? "Alt+" : "") + (shift ? "Shift+" : "") + key);
+        }
+
         /// <summary>RegisterHotKey modifier mask: MOD_ALT 1, MOD_CONTROL 2, MOD_SHIFT 4, MOD_WIN 8.</summary>
         public uint Modifiers { get { return (uint)((Alt ? 1 : 0) | (Ctrl ? 2 : 0) | (Shift ? 4 : 0) | (Meta ? 8 : 0)); } }
 
@@ -100,6 +106,14 @@ namespace Telic
                 return v == null || v.Trim().Length == 0 ? null : v;
             }
             catch (Exception) { return null; }
+        }
+
+        /// <summary>Write the shared key as JSON text. Null or empty means the default. Every other key of the file stays. A damaged file throws and is not changed.</summary>
+        public static void SetPointKey(string path, string text)
+        {
+            var d = Store.ReadObject(path);
+            d["kit.pointKey"] = Json.Write(text ?? "");
+            Store.WriteAtomic(path, Json.Write(d));
         }
 
         /// <summary>The shared key first, so a page and the overlay use one key. Then the overlay's own point_key.</summary>

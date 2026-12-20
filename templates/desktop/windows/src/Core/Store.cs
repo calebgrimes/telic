@@ -58,6 +58,17 @@ namespace Telic
             }
         }
 
+        /// <summary>A JSON object file for a change that keeps its other keys. A missing or empty file gives an empty object. A damaged file throws.</summary>
+        public static Dictionary<string, object> ReadObject(string path)
+        {
+            if (!File.Exists(path)) return new Dictionary<string, object>();
+            string t = File.ReadAllText(path, Encoding.UTF8);
+            if (t.Trim().Length == 0) return new Dictionary<string, object>();
+            var o = Json.Obj(Json.Parse(t));
+            if (o == null) throw new InvalidDataException(path + " is not a JSON object. It was not changed.");
+            return o;
+        }
+
         static string ReadText(string path)
         {
             try { return File.ReadAllText(path, Encoding.UTF8); } catch (Exception) { return null; }

@@ -57,6 +57,13 @@ namespace Telic
             catch (Exception) { return null; }
         }
 
+        /// <summary>True when UI Automation answers: the desktop root element can be read. Windows asks for no permission for this.</summary>
+        public static bool UiaReady()
+        {
+            try { return AutomationElement.RootElement.Current.ControlType != null; }
+            catch (Exception) { return false; }
+        }
+
         public static bool IsOwn(AutomationElement e)
         {
             try { return e.Current.ProcessId == Process.GetCurrentProcess().Id; } catch (Exception) { return true; }

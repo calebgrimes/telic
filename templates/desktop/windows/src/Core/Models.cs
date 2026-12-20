@@ -65,6 +65,19 @@ namespace Telic
         public string KitDir;
         public int Wait { get { return Math.Min(Math.Max(DebounceSeconds ?? 20, 1), 600); } }
 
+        /// <summary>The range of the Settings window. The file itself may hold 1 to 600.</summary>
+        public static int ClampWait(int v) { return Math.Min(Math.Max(v, 5), 600); }
+
+        /// <summary>Write the file whole and keep the keys this class does not know (kit_dir stays). A damaged file throws and is not changed.</summary>
+        public void Save(string path)
+        {
+            var d = Store.ReadObject(path);
+            if (PointKey != null) d["point_key"] = PointKey; else d.Remove("point_key");
+            if (DebounceSeconds != null) d["debounce_seconds"] = DebounceSeconds.Value;
+            d["picture"] = Picture; d["text_excerpt"] = TextExcerpt;
+            Store.WriteAtomic(path, Json.Write(d));
+        }
+
         public static Settings FromJson(string text)
         {
             var s = new Settings();

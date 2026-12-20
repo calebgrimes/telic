@@ -160,7 +160,7 @@ namespace Telic
         {
             // The same samples as scripts/embed_feedback.py --selftest and the Mac test.
             string[] good = { "alt+p", " Option + p ", "cmd+shift+k", "Shift+Ctrl+9", "f5", "", "${user_config.point_key}" };
-            string[] want = { "Alt+P", "Alt+P", "Shift+Meta+K", "Ctrl+Shift+9", "F5", "Alt+P", "Alt+P" };
+            string[] want = { "Alt+P", "Alt+P", "Shift+Meta+K", "Ctrl+Shift+9", "F5", "Alt+C", "Alt+C" };
             for (int i = 0; i < good.Length; i++)
             {
                 var k = PointKey.Parse(good[i]);
@@ -171,7 +171,7 @@ namespace Telic
             foreach (var b in bad) if (PointKey.Parse(b) != null) { allNull = false; Console.WriteLine("  accepted: " + b); }
             Check("point key refuses the bad samples", allNull);
             var d = PointKey.Default();
-            Check("default Alt+P: MOD_ALT and the P key", d.Modifiers == 1 && d.VirtualKey == 0x50);
+            Check("default Alt+C: MOD_ALT and the C key", d.Text == "Alt+C" && d.Modifiers == 1 && d.VirtualKey == 0x43);
             var m = PointKey.Parse("Ctrl+Win+K");
             Check("Ctrl+Win+K: MOD_CONTROL|MOD_WIN and the K key", m.Modifiers == 2 + 8 && m.VirtualKey == 0x4B);
             Check("F5 is VK 0x74, Shift adds MOD_SHIFT", PointKey.Parse("F5").VirtualKey == 0x74 && PointKey.Parse("Alt+Shift+7").Modifiers == 1 + 4 && PointKey.Parse("Alt+Shift+7").VirtualKey == 0x37);
@@ -194,13 +194,56 @@ namespace Telic
                 Check("shared key: a value that is not JSON text gives none", SharedSettings.PointKey(f) == null);
                 File.WriteAllText(f, "{\"kit.pointKey\": \"\\\"Alt+Space\\\"\"}");
                 string badKey = SharedSettings.Choose(SharedSettings.PointKey(f), "Alt+O");
-                Check("shared key: an invalid key is refused, the default Alt+P is used (as the Mac does)", PointKey.Parse(badKey) == null && PointKey.Default().Text == "Alt+P");
+                Check("shared key: an invalid key is refused, the default Alt+C is used (as the Mac does)", PointKey.Parse(badKey) == null && PointKey.Default().Text == "Alt+C");
             }
             finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
-            Same("settings: debounce is clamped", Settings.FromJson("{\"debounce_seconds\": 9000}").Wait, 600);
+            SettingsWindowCases();
+            Same("settings: debounce is clamped",Settings.FromJson("{\"debounce_seconds\": 9000}").Wait, 600);
             Same("settings: default wait is 20", Settings.FromJson("").Wait, 20);
             var st = Settings.FromJson("{\"picture\": false, \"text_excerpt\": false, \"debounce_seconds\": 1, \"point_key\": \"Ctrl+F2\"}");
             Check("settings: picture and text_excerpt false", !st.Picture && !st.TextExcerpt && st.Wait == 1 && st.PointKey == "Ctrl+F2");
+        }
+
+        // ---- the Settings window: what it writes (a temp folder only, never the real settings files) ----
+        static void SettingsWindowCases()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "telic-setwin-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string shared = Path.Combine(dir, "shared.json");
+                File.WriteAllText(shared, "{\"kit.labels\": \"true\", \"kit.look\": \"\\\"dark\\\"\"}");
+                SharedSettings.SetPointKey(shared, "Ctrl+Alt+K");
+                var o = Json.Obj(Json.Parse(File.ReadAllText(shared)));
+                Check("window: a new key goes to kit.pointKey as JSON text", Json.Str(o, "kit.pointKey") == "\"Ctrl+Alt+K\"");
+                Check("window: the other shared keys stay as they were", Json.Str(o, "kit.labels") == "true" && Json.Str(o, "kit.look") == "\"dark\"");
+                Same("window: the page rule reads the key back", SharedSettings.PointKey(shared), "Ctrl+Alt+K");
+                SharedSettings.SetPointKey(shared, null);
+                o = Json.Obj(Json.Parse(File.ReadAllText(shared)));
+                Check("window: reset writes the empty JSON text", Json.Str(o, "kit.pointKey") == "\"\"" && Json.Str(o, "kit.labels") == "true");
+                Check("window: reset reads back as no shared key", SharedSettings.PointKey(shared) == null);
+                string bad = Path.Combine(dir, "bad.json");
+                File.WriteAllText(bad, "{not json");
+                bool threw = false;
+                try { SharedSettings.SetPointKey(bad, "Alt+K"); } catch (Exception) { threw = true; }
+                Check("window: a damaged shared file is refused and left as it was", threw && File.ReadAllText(bad) == "{not json");
+
+                string own = Path.Combine(dir, "settings.json");
+                File.WriteAllText(own, "{\"kit_dir\": \"C:\\\\kit\", \"point_key\": \"Ctrl+F2\", \"debounce_seconds\": 20}");
+                var s = Settings.FromJson(File.ReadAllText(own));
+                s.DebounceSeconds = Settings.ClampWait(45); s.Picture = false; s.TextExcerpt = false; s.PointKey = null;
+                s.Save(own);
+                var back = Settings.FromJson(File.ReadAllText(own));
+                Check("window: wait, picture and text are saved", back.Wait == 45 && !back.Picture && !back.TextExcerpt);
+                Check("window: kit_dir stays, the old point_key is cleared on reset", back.KitDir == "C:\\kit" && back.PointKey == null);
+            }
+            finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
+            Same("window: a wait under 5 is 5", Settings.ClampWait(1), 5);
+            Same("window: a wait over 600 is 600", Settings.ClampWait(9000), 600);
+            Same("window: 5 and 600 stay", Settings.ClampWait(5) + Settings.ClampWait(600), 605);
+            Same("window: pressed Ctrl+Alt+K", PointKey.FromPress(true, true, false, "K").Text, "Ctrl+Alt+K");
+            Check("window: a plain letter or Shift alone is refused", PointKey.FromPress(false, false, false, "P") == null && PointKey.FromPress(false, false, true, "P") == null);
+            Same("window: F5 alone is allowed", PointKey.FromPress(false, false, false, "F5").Text, "F5");
         }
 
         // ---- the wait ----

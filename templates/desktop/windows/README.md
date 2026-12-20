@@ -12,7 +12,7 @@ This is the Windows build of the desktop surface. The design is shared with the 
 ## Build and run
 1. Run `build.cmd`. It writes `build\TelicDesktop.exe` and `build\TelicTests.exe`. The `build` folder is not committed.
 2. Run `build\TelicDesktop.exe`. A tray icon appears. There is no installer, no login item, and no setting change.
-3. Press the Point key (default `Alt+P`). Blue edges appear on every monitor.
+3. Press the Point key (default `Alt+C`, C for comment). Blue edges appear on every monitor.
 
 ## Use it
 - Click a part. It gets a dashed blue outline and a numbered pin.
@@ -25,13 +25,22 @@ This is the Windows build of the desktop surface. The design is shared with the 
 
 Blue is you. Orange is the agent and the wait. The app never pairs red with green. Every state has a glyph and a word, so color is never the only signal.
 
+## Settings
+Right-click the tray icon and choose **Settings...** (or start `TelicDesktop.exe --settings`). There are 4 rows, with the details in the tooltip of each row:
+- **Point key**: click the button, then press the new key (Ctrl or Alt with a letter or digit, or F1 to F12). Esc cancels. **Reset** goes back to `Alt+C`. The key goes to `kit.pointKey` in `%USERPROFILE%\.telic\settings.json`, so every Telic page takes it too.
+- **Wait before sending**: 5 to 600 seconds.
+- **Picture of the part**: on or off.
+- **A little of its text**: on or off.
+
+A change works at once, with no restart. The window also shows what Telic needs on this computer, live: `✔ Ready` (blue) or `✖` with the reason (orange). On Windows that is the Point key (is it registered, or taken by another app) and UI Automation (it needs no permission).
+
 ## Files
 All files sit in `%USERPROFILE%\.config\telic\desktop`. Set `TELIC_DESKTOP_DIR` to use another folder.
 
 | File | Writer | Use |
 |---|---|---|
-| `settings.json` | you | `point_key`, `debounce_seconds`, `picture`, `text_excerpt`, `kit_dir` |
-| `%USERPROFILE%\.telic\settings.json` | the Telic pages | the shared Point key, `kit.pointKey`. It wins over `point_key`. The app reads it again every second and switches keys at once. If the new key is taken, the old key stays and the chip says why. Set `TELIC_SHARED_SETTINGS` to use another path (tests). |
+| `settings.json` | you, or the Settings window | `point_key`, `debounce_seconds`, `picture`, `text_excerpt`, `kit_dir` |
+| `%USERPROFILE%\.telic\settings.json` | the Telic pages, and the Settings window (new Point key) | the shared Point key, `kit.pointKey`. It wins over `point_key`. The app reads it again every second and switches keys at once. If the new key is taken, the old key stays and the chip says why. Set `TELIC_SHARED_SETTINGS` to use another path (tests). |
 | `routes.json` | you | which app goes to which surface (see `../routes.example.json`) |
 | `app-state.json` | the app | cards you have closed |
 | `surfaces\<id>\queue.json` | the app | notes in the wait |

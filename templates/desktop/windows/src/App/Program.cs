@@ -12,6 +12,7 @@ namespace Telic
         const string Usage =
             "Telic Desktop (Windows)\n" +
             "  TelicDesktop.exe                       run the overlay (the Point key turns point mode on and off)\n" +
+            "  TelicDesktop.exe --settings            run the overlay and open the Settings window at once\n" +
             "  TelicDesktop.exe --write-sample <dir>  write one note through the store code into <dir>, then exit\n" +
             "  TelicDesktop.exe --pick X,Y            print the part at a screen pixel as JSON (read only), then exit\n" +
             "Test variables: TELIC_DESKTOP_DIR (the store folder), TELIC_NO_WAKE=1 (no worker ring, no dialog), TELIC_KIT.";
@@ -23,7 +24,8 @@ namespace Telic
             if (args.Length > 0 && (args[0] == "--help" || args[0] == "-h")) { Console.WriteLine(Usage); return 0; }
             if (args.Length >= 2 && args[0] == "--write-sample") return WriteSample(args[1]);
             if (args.Length >= 2 && args[0] == "--pick") return Pick(args[1]);
-            if (args.Length > 0) { Console.Error.WriteLine("\u2716 unknown switch " + args[0] + "\n" + Usage); return 2; }
+            bool openSettings = args.Length == 1 && args[0] == "--settings";
+            if (args.Length > 0 && !openSettings) { Console.Error.WriteLine("\u2716 unknown switch " + args[0] + "\n" + Usage); return 2; }
 
             bool created;
             using (var mutex = new Mutex(true, "Local\\TelicDesktopOverlay", out created))
@@ -37,6 +39,7 @@ namespace Telic
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 var c = new Controller(new Store(Store.DefaultRoot()));
+                c.OpenSettingsAtStart = openSettings;
                 int rc = c.Start();
                 if (rc != 0) return rc;
                 Application.Run();

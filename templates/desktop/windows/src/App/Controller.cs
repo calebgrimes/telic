@@ -90,36 +90,113 @@ namespace Telic
             var menu = new ContextMenuStrip();
             menu.Items.Add("Point (" + key.Text + ")", null, (s, e) => TogglePoint());
             menu.Items.Add("Notes", null, (s, e) => ShowList());
+            menu.Items.Add("Settings\u2026", null, (s, e) => ShowSettings());
             menu.Items.Add("Quit", null, (s, e) => Quit());
             tray.ContextMenuStrip = menu;
             timer.Interval = 1000; timer.Tick += (s, e) => Tick(); timer.Start();
+            if (OpenSettingsAtStart) ShowSettings();
             return 0;
+        }
+
+        public bool OpenSettingsAtStart;
+
+        // ---- the Settings window (the form only draws; these methods keep the rules) ----
+        SettingsForm setForm;
+        bool recording;
+
+        public bool Recording { get { return recording; } }
+        public int WaitSeconds { get { return settings.Wait; } }
+        public bool PictureOn { get { return settings.Picture; } }
+        public bool ExcerptOn { get { return settings.TextExcerpt; } }
+        public string KeyText { get { return (keyWanted ?? PointKey.Default()).Text; } }
+
+        public void ShowSettings()
+        {
+            if (setForm == null || setForm.IsDisposed)
+            {
+                setForm = new SettingsForm(this);
+                setForm.FormClosed += (s, e) => setForm = null;
+            }
+            setForm.Show(); setForm.Activate();
+        }
+
+        /// <summary>While the person presses the new key, the old key must be free: let go of it. RecordStop takes a key again.</summary>
+        public void RecordStart() { if (recording) return; recording = true; hot.Unregister(); }
+
+        public void RecordStop()
+        {
+            if (!recording) return;
+            recording = false; key = null; keyKnown = false;     // the old registration is gone: register the new or the old key now
+            ApplyKey(false);
+        }
+
+        /// <summary>The Point key is "ready" when the wanted key is the registered key. The text has a glyph and a word.</summary>
+        public bool KeyStatus(out string text)
+        {
+            if (recording) { text = "\u25D0 Waiting for a key"; return false; }
+            if (key == null) { text = "\u2716 No Point key is active"; return false; }
+            if (keyWanted != null && keyWanted.Text != key.Text) { text = "\u2716 Key taken: " + keyWanted.Text + " (" + key.Text + " stays)"; return false; }
+            if (keyProblem != null) { text = "\u2716 Key not valid, " + key.Text + " is used"; return false; }
+            text = "\u2714 Ready: " + key.Text; return true;
+        }
+
+        /// <summary>Save a pressed key to the shared file, so every Telic page takes it too. Returns null, or the reason it was not saved.</summary>
+        public string SaveKey(PointKey k)
+        {
+            try { SharedSettings.SetPointKey(SharedSettings.Path(), k.Text); return null; }
+            catch (Exception ex) { return "Not saved: " + ex.Message; }
+        }
+
+        /// <summary>Default Alt+C everywhere: the shared key and the own point_key are cleared.</summary>
+        public string ResetKey()
+        {
+            RecordStop();
+            try
+            {
+                settings.PointKey = null;
+                SharedSettings.SetPointKey(SharedSettings.Path(), null);
+                settings.Save(store.SettingsPath);
+            }
+            catch (Exception ex) { return "Not saved: " + ex.Message; }
+            finally { keyKnown = false; ApplyKey(false); }
+            return null;
+        }
+
+        public string SaveSettings(int waitSeconds, bool picture, bool excerpt)
+        {
+            settings.DebounceSeconds = Settings.ClampWait(waitSeconds); settings.Picture = picture; settings.TextExcerpt = excerpt;
+            try { settings.Save(store.SettingsPath); }
+            catch (Exception ex) { return "Not saved: " + ex.Message; }
+            finally { wait = new Wait(settings.Wait); }
+            return null;
         }
 
         PointKey keyWanted;
         string keyRaw; bool keyKnown;
 
         /// <summary>
-        /// The Point key: the shared key of the Telic pages first, then point_key of settings.json, then Alt+P.
-        /// An invalid shared or own key is refused with a message and the default Alt+P is used (as the Mac build does).
+        /// The Point key: the shared key of the Telic pages first, then point_key of settings.json, then Alt+C.
+        /// An invalid shared or own key is refused with a message and the default Alt+C is used (as the Mac build does).
         /// Called at the start and once a second. Returns 0, or the Windows error when the first registration fails.
         /// If a later key is taken, the old key stays and the chip shows the reason.
         /// </summary>
         int ApplyKey(bool first)
         {
+            if (recording) return 0;                     // the Settings window listens for a new key: the old key is free until it stops
             string raw = SharedSettings.Choose(SharedSettings.PointKey(SharedSettings.Path()), settings.PointKey);
             if (keyKnown && raw == keyRaw) return 0;     // no change: keep the key that is registered
             keyKnown = true; keyRaw = raw;
             var want = PointKey.Parse(raw);
             var k = want ?? PointKey.Default();
             keyWanted = k;
-            string problem = want == null ? "\u2716 The Point key '" + Limits.Trim(raw ?? "", 30) + "' is not valid. Use Ctrl, Alt or Win with a letter or digit, or F1 to F12. Alt+P is used." : null;
+            string problem = want == null ? "\u2716 The Point key '" + Limits.Trim(raw ?? "", 30) + "' is not valid. Use Ctrl, Alt or Win with a letter or digit, or F1 to F12. Alt+C is used." : null;
             if (key != null && key.Text == k.Text) { keyProblem = problem; if (problem != null) Say(problem, true, 20); return 0; }
             int err;
             if (!hot.Register(k, out err))
             {
                 if (first) return err;
-                string why = "\u2716 The Point key " + k.Text + " is taken by another app (Windows error " + err + "). " + key.Text + " stays.";
+                string why = "\u2716 The Point key " + k.Text + " is taken by another app (Windows error " + err + ")." + (key == null ? " No Point key is active." : " " + key.Text + " stays.");
+                if (key == null) keyKnown = false;       // nothing is registered: try again at the next tick
                 Say(why, true, 20); Log.Write(why);
                 return 0;
             }
@@ -137,7 +214,9 @@ namespace Telic
 
         public void Quit()
         {
-            timer.Stop(); EndPoint("quit"); hot.Unregister();
+            timer.Stop(); EndPoint("quit");
+            if (setForm != null) setForm.Close();     // before the key is let go: closing ends a key recording
+            hot.Unregister();
             foreach (var c in new List<CardForm>(cards.Values)) c.Close();
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
             Application.Exit();
