@@ -34,7 +34,7 @@ enum AXHit {
         let me = getpid()
         var tried = Set<pid_t>()
         let bigArea = Double(NSScreen.screens.map { $0.frame.width * $0.frame.height }.max() ?? 0) * 0.5
-        let info = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+        let info = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
         for w in info {
             guard let owner = w[kCGWindowOwnerPID as String] as? pid_t, owner != me, !tried.contains(owner),
                   (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
@@ -42,10 +42,18 @@ enum AXHit {
                   let x = b["X"], let y = b["Y"], let ww = b["Width"], let hh = b["Height"],
                   Rect(x: x, y: y, w: ww, h: hh).contains(Double(p.x), Double(p.y)) else { continue }
             // The system keeps screen-sized see-through windows (banners, the Dock's hot corners) above the apps: not parts.
-            if (w[kCGWindowLayer as String] as? Int ?? 0) != 0, ww * hh >= bigArea { continue }
+            // Below the apps (a negative layer) is the desktop: Finder's icons, then the wallpaper. Those are parts too.
+            let layer = w[kCGWindowLayer as String] as? Int ?? 0
+            if layer > 0, ww * hh >= bigArea { continue }
             tried.insert(owner)
             var el: AXUIElement?
-            if AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(owner), Float(p.x), Float(p.y), &el) == .success, let e = el { return e }
+            if AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(owner), Float(p.x), Float(p.y), &el) == .success, let e = el {
+                // A desktop widget layer (Übersicht and the like) can answer with a part that is not under the pointer, or with
+                // one screen-sized backdrop: pass it, so the click reaches Finder's desktop below it.
+                if layer < 0, let f = frame(e), !f.contains(Double(p.x), Double(p.y))
+                    || (f.w * f.h >= bigArea && NSRunningApplication(processIdentifier: owner)?.bundleIdentifier != "com.apple.finder") { continue }
+                return e
+            }
             if tried.count >= 8 { break }
         }
         var el: AXUIElement?

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.7 (2026-12-19)
+The owner's report: "i cant select the desktop."
+- **The desktop is a part.** The overlay left the desktop out of its window list, and skipped every screen-sized window outside the app layer. On a screen with a desktop widget layer (Übersicht and the like, which sits just above the desktop), a click on the desktop fell through to the window behind it, or to nothing. Now the desktop (Finder's icons) is in the list. A window below the apps counts only when the part it gives is under the pointer and is not a screen-sized backdrop (Finder's own desktop excepted).
+- **Checked** with `TelicDesktop --pick X,Y` on a real Mac: a desktop spot under a widget layer gave the window behind it before and gives Finder's Desktop now; a bare desktop and an app page give the same part as before.
+
 ## 0.30.6 (2026-12-19)
 - **The permission card follows the switches.** When both are on, its title reads "✔ Telic can point at other apps". A card that opened by itself at start closes by itself once both are on; a card opened from the menu stays until you close it.
 
