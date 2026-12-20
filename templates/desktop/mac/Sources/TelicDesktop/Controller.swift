@@ -41,6 +41,7 @@ final class Controller: NSObject, OverlayDelegate {
     private var setPanel: NSWindow?
     private let setModel = SettingsModel()
     let perm = PermissionModel()
+    private var permAuto = false   // the card opened by itself at start: it closes by itself once both are on
     private var keyMon: Any?
     private var cards: [String: (panel: CardPanel, item: CardItem, box: TextBox)] = [:]
 
@@ -67,7 +68,7 @@ final class Controller: NSObject, OverlayDelegate {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             if self?.pointMode == true { self?.exitPoint() }
         }
-        if !AXHit.trusted() { showPermissions() }
+        if !AXHit.trusted() { showPermissions(); permAuto = true }
         refresh()
     }
 
@@ -392,6 +393,7 @@ final class Controller: NSObject, OverlayDelegate {
         applyKey()   // a new key in any Telic page's Settings takes effect here within a second
         let ax = AXHit.trusted(), scr = Shot.allowed()
         if perm.ax != ax { perm.ax = ax }; if perm.scr != scr { perm.scr = scr }
+        if permAuto && ax && scr { permAuto = false; permPanel?.close() }
         refresh()
         updateChip()
     }
@@ -640,7 +642,7 @@ final class Controller: NSObject, OverlayDelegate {
     }
 
     func showPermissions() {
-        permPanel?.close()
+        permPanel?.close(); permAuto = false
         perm.ax = AXHit.trusted(); perm.scr = Shot.allowed()
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         w.title = "Telic desktop"

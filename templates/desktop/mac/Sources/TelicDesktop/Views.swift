@@ -280,7 +280,7 @@ struct PermissionView: View {
     var done: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack { Glyph(text: "◎", color: Palette.blue, label: "Telic desktop"); Text("Telic needs one permission to point at other apps").font(.system(size: 14, weight: .semibold)) }
+            HStack { Glyph(text: p.all ? "✔" : "◎", color: Palette.blue, label: p.all ? "Telic can point at other apps" : "Telic desktop"); Text(p.all ? "Telic can point at other apps" : "Telic needs one permission to point at other apps").font(.system(size: 14, weight: .semibold)) }
             row(ok: p.ax, name: "Accessibility", pane: "System Settings > Privacy & Security > Accessibility",
                 why: "Needed: it tells Telic what is under the pointer.", url: "Privacy_Accessibility")
             row(ok: p.scr, name: "Screen Recording", pane: "System Settings > Privacy & Security > Screen & System Audio Recording",
