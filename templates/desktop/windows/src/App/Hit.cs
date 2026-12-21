@@ -32,7 +32,7 @@ namespace Telic
             return p == null ? "" : Path.GetFileName(p).ToLowerInvariant();
         }
 
-        static string AppNameOf(int pid)
+        public static string AppNameOf(int pid)
         {
             string p = Native.ExePath((uint)pid);
             if (p == null) return "";

@@ -36,7 +36,7 @@ namespace Telic
         {
             try { Console.OutputEncoding = new System.Text.UTF8Encoding(false); } catch (Exception) { }
             if (args.Length > 0) repoRoot = args[0];
-            Paths(); Parts(); Routing(); Keys(); Waiting(); Geometry(); StoreCases();
+            Paths(); Parts(); Routing(); Keys(); Waiting(); Geometry(); StoreCases(); Overlay();
             Console.WriteLine((fail == 0 ? "\u2714 " : "\u2716 ") + pass + " passed, " + fail + " failed");
             return fail == 0 ? 0 : 1;
         }
@@ -426,6 +426,115 @@ namespace Telic
                 Check("a surface folder is listed", SameList(s.Surfaces(), new List<string> { "desktop" }));
             }
             finally { try { Directory.Delete(root, true); } catch (Exception) { } }
+        }
+
+        // ---- the overlay parity with the Mac build (0.30.8 to 0.30.17 and Unreleased) ----
+        static void Overlay()
+        {
+            // a click that slips: under 8 points, or a frame under 24 points on both sides
+            Check("slip: 7.9 points is a click", PointRules.IsClick(7.9, 100, 100));
+            Check("slip: 8 points is a drag", !PointRules.IsClick(8, 100, 100));
+            Check("slip: a 23 x 23 frame is a click", PointRules.IsClick(30, 23, 23));
+            Check("slip: a 24 x 23 frame is a frame", !PointRules.IsClick(30, 24, 23));
+            Check("slip: a thin 200 x 10 frame is a frame", !PointRules.IsClick(200, 200, 10));
+
+            // a spot with no named part: 260 x 170 points around the point, inside the display
+            var disp = new Rect(0, 0, 1920, 1080);
+            var sp = PointRules.SpotBox(960, 540, disp, 1.0);
+            Check("spot: 260 x 170 around the point", sp.W == 260 && sp.H == 170 && sp.MidX == 960 && sp.MidY == 540);
+            var edge = PointRules.SpotBox(5, 1075, disp, 1.0);
+            Check("spot: inside the display at a corner", edge.X == 0 && edge.Y == 1080 - 170 && edge.W == 260);
+            var sp15 = PointRules.SpotBox(960, 540, disp, 1.5);
+            Check("spot: 390 x 255 pixels at 150 percent", sp15.W == 390 && sp15.H == 255);
+            var tiny = PointRules.SpotBox(10, 10, new Rect(0, 0, 200, 100), 1.0);
+            Check("spot: never bigger than the display", tiny.W == 200 && tiny.H == 100);
+
+            // the picture of a small part is at least 220 x 140 points
+            var pic = PointRules.PictureBox(new Rect(100, 100, 40, 20), 1.0);
+            Check("picture: a small part gets 220 x 140 around its middle", pic.W == 220 && pic.H == 140 && pic.MidX == 120 && pic.MidY == 110);
+            var big = PointRules.PictureBox(new Rect(0, 0, 500, 300), 1.0);
+            Check("picture: a big part keeps its own box", big.W == 500 && big.H == 300);
+            Same("picture: 330 pixels wide at 150 percent", PointRules.PictureBox(new Rect(0, 0, 10, 10), 1.5).W, 330.0);
+
+            // an area: one whole part with its "Holds" words; a frame around one thing is that thing
+            Check("area: one part inside is that part", PointRules.FrameIsOnePart(1, 0));
+            Check("area: 3 parts with one name is that name", PointRules.FrameIsOnePart(3, 1));
+            Check("area: 4 parts with one name is an area", !PointRules.FrameIsOnePart(4, 1));
+            Check("area: 2 parts with 2 names is an area", !PointRules.FrameIsOnePart(2, 2));
+            Same("area: Holds lists the names", PointRules.Holds(new List<string> { "Save", "Cancel" }), "Holds: Save; Cancel");
+            Same("area: no names, no Holds", PointRules.Holds(new List<string>()), "");
+            Check("area: Holds is cut to 200 characters", PointRules.Holds(new List<string> { new string('x', 400) }).Length == Limits.ExcerptChars);
+            var areaPart = PartBuilder.Make(new Facts { Exe = "app.exe", App = "Widgets", Role = "Area", Px = new Rect(10, 10, 300, 200), Text = "Holds: Save; Cancel",
+                Steps = new List<Step> { new Step("Area", 1, "300x200") } }, new List<Display> { new Display(0, new Rect(0, 0, 1920, 1080), 1.0) }, new Routes());
+            Same("area: the name", (string)areaPart["name"], "Area in Widgets");
+            Same("area: the kind", (string)areaPart["kind"], "region");
+            Same("area: the text holds the names", (string)areaPart["text"], "Holds: Save; Cancel");
+            var spotPart = PartBuilder.Make(new Facts { Exe = "game.exe", App = "A Game", Role = "Spot", Px = new Rect(0, 0, 260, 170), Steps = new List<Step> { new Step("Spot", 5, null) } },
+                new List<Display> { new Display(0, new Rect(0, 0, 1920, 1080), 1.0) }, new Routes(), new Settings { TextExcerpt = false });
+            Same("spot: the name", (string)spotPart["name"], "Spot in A Game");
+            Check("spot: the text says it is picture only, even with the text excerpt off", ((string)spotPart["text"]).StartsWith("Picture only"));
+
+            // take one pick out
+            var ids = new List<string> { "a", "b", "c" };
+            Same("chip: Shift on a picked part gives its index", PointRules.ShiftTarget(ids, "b", true), 1);
+            Same("chip: no Shift, no removal", PointRules.ShiftTarget(ids, "b", false), -1);
+            Same("chip: Shift on a new part removes nothing", PointRules.ShiftTarget(ids, "z", true), -1);
+            ids.RemoveAt(PointRules.ShiftTarget(ids, "a", true));
+            Same("chip: after the removal 2 picks are left", ids.Count, 2);
+
+            // the card text size: System, Larger (+3 points), Largest (+6 points)
+            Same("text size: System is 1.0", CardTextSize.Scale("system", 9), 1.0);
+            Same("text size: Larger adds 3 points to 9", CardTextSize.Scale("larger", 9), 12.0 / 9);
+            Same("text size: Largest adds 6 points to 9", CardTextSize.Scale("largest", 9), 15.0 / 9);
+            Same("text size: a word we do not know is System", CardTextSize.Normalize("huge"), "system");
+            Same("text size: the label", CardTextSize.Label("larger"), "Larger");
+
+            // which cards float
+            Check("cards: a question floats", CardRules.Floats("question", ""));
+            Check("cards: a done change floats", CardRules.Floats("done", "DONE"));
+            Check("cards: a progress reply does not float", !CardRules.Floats("agent", "WORKING"));
+            Check("cards: a reply on a finished note floats", CardRules.Floats("agent", "DONE"));
+            Check("cards: a notice floats", CardRules.Floats("notice", ""));
+
+            // where the panels go: clamp, drag, the comment box, the hover panel
+            var area = new Rect(0, 0, 1920, 1040);
+            var c1 = PanelLayout.Clamp(new Rect(1900, -20, 340, 200), area);
+            Check("clamp: a card past the right and top edge comes back inside", c1.X == 1920 - 340 && c1.Y == 0);
+            Check("drag: 4 pixels is not a drag", !PanelLayout.IsDrag(3, 2, 4));
+            Check("drag: 5 pixels is a drag", PanelLayout.IsDrag(5, 0, 4));
+            var cb = PanelLayout.Beside(new Rect(100, 100, 50, 30), 380, 220, area, 12);
+            Check("comment box: to the right of the part, top aligned", cb.X == 162 && cb.Y == 100);
+            var cb2 = PanelLayout.Beside(new Rect(1800, 100, 100, 30), 380, 220, area, 12);
+            Check("comment box: to the left when the right has no room", cb2.X == 1800 - 380 - 12 && cb2.Y == 100);
+            var cb3 = PanelLayout.Beside(new Rect(10, 100, 1900, 30), 380, 220, area, 12);
+            Check("comment box: below when neither side has room", cb3.Y == 142);
+            var zoom = PanelLayout.ZoomBeside(new Rect(800, 300, 340, 200), 480, 300, area, 6);
+            Check("hover panel: left of the card, top aligned", zoom.X == 800 - 6 - 480 && zoom.Y == 300);
+            var zEdge = PanelLayout.ZoomBeside(new Rect(100, 300, 340, 200), 480, 300, area, 6);
+            Check("hover panel: right of the card at the left screen edge", zEdge.X == 100 + 340 + 6);
+            var zLow = PanelLayout.ZoomBeside(new Rect(800, 900, 340, 200), 480, 300, area, 6);
+            Check("hover panel: kept inside the screen at the bottom", zLow.Y + zLow.H <= 1040);
+
+            // settings.json: the dictation app, its key, the card text size; keys we do not know stay
+            string dir = Path.Combine(Path.GetTempPath(), "telic-tests-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string f = Path.Combine(dir, "settings.json");
+                File.WriteAllText(f, "{\"kit_dir\":\"C:/kit\",\"dictation_engine\":\"superwhisper\",\"dictation_key\":\"Ctrl+Alt+D\",\"card_text\":\"larger\"}");
+                var st = Settings.FromJson(File.ReadAllText(f));
+                Check("settings: dictation and card text are read", st.DictationEngine == "superwhisper" && st.DictationKey == "Ctrl+Alt+D" && st.CardText == "larger" && st.MicReady);
+                st.DictationEngine = "wisprflow"; st.CardText = "largest"; st.Save(f);
+                var back = Settings.FromJson(File.ReadAllText(f));
+                Check("settings: a save keeps the new values and kit_dir", back.DictationEngine == "wisprflow" && back.CardText == "largest" && back.KitDir == "C:/kit");
+                st.DictationEngine = null; st.CardText = "system"; st.Save(f);
+                var gone = Json.Obj(Json.Parse(File.ReadAllText(f)));
+                Check("settings: Off and System leave no key in the file", !gone.ContainsKey("dictation_engine") && !gone.ContainsKey("card_text"));
+                Check("settings: no mic button without an app", !Settings.FromJson("{\"dictation_key\":\"Ctrl+Alt+D\"}").MicReady);
+                Check("settings: no mic button without a valid key", !Settings.FromJson("{\"dictation_engine\":\"superwhisper\",\"dictation_key\":\"nonsense\"}").MicReady);
+                Check("settings: an unknown dictation app is ignored", Settings.FromJson("{\"dictation_engine\":\"other\"}").DictationEngine == null);
+            }
+            finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
         }
     }
 }

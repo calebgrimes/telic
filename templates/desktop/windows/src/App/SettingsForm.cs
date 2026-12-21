@@ -13,7 +13,10 @@ namespace Telic
         readonly Controller ctl;
         readonly double scale;
         readonly ToolTip tips = new ToolTip { AutoPopDelay = 20000, InitialDelay = 300 };
-        readonly Button keyBtn, resetBtn;
+        readonly Button keyBtn, resetBtn, dictBtn;
+        readonly ComboBox sizeBox, engineBox;
+        static readonly string[] SizeKeys = { "system", "larger", "largest" }, EngineKeys = { "", "superwhisper", "wisprflow" };
+        bool dictRec;
         readonly NumericUpDown waitBox;
         readonly CheckBox pictureBox, excerptBox;
         readonly Label problem, keyStatus, uiaStatus;
@@ -26,7 +29,7 @@ namespace Telic
             ctl = c; scale = Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea);
             Text = "Telic settings"; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; MinimizeBox = false; BackColor = Ui.Paper;
-            ClientSize = new Size(S(460), S(346));
+            ClientSize = new Size(S(460), S(484));
 
             Add(Glyph("\uE713", 18), 16, 14, 28, 28);
             Add(Ui.Lbl("Settings", 17 * scale, true, Ui.Ink), 46, 14, 300, 28);
@@ -50,10 +53,18 @@ namespace Telic
             Row("\uE722", "Picture of the part", "A small picture of the part goes with the note. It stays on this computer.", 170, pictureBox, 330, 114, 30);
             Row("\uE8E9", "A little of its text", "A short piece of the part's own text goes with the note, so the worker can find it.", 216, excerptBox, 330, 114, 30);
 
-            Add(new Panel { BackColor = Color.FromArgb(200, 204, 210) }, 16, 262, 428, 1);
-            Add(Ui.Lbl("What Telic needs on this computer", 13 * scale, true, Ui.Ink), 16, 272, 428, 22);
+            sizeBox = Combo("System", "Larger", "Largest");
+            Row("\uE8D2", "Card text size", "The text on the cards that come back. System is the Windows text size. Larger adds 3 points, Largest adds 6. The text, the card and the picture grow together.", 262, sizeBox, 330, 114, 30);
+            engineBox = Combo("Off", "Superwhisper", "Wispr Flow");
+            Row("\uE720", "Dictation", "A mic button on each card presses your dictation app's key for you. Pick the app, then record the key it listens for (set in that app). Off hides the mic button.", 308, engineBox, 306, 138, 30);
+            dictBtn = Ui.Btn("", Ui.Paper, Ui.Blue, scale);
+            dictBtn.Click += (s, e) => { if (dictRec) StopRecording(); else StartDictRecording(); };
+            Row("\uE765", "Dictation key", "The key your dictation app listens for. Click the button, then press it (Ctrl or Alt with a letter or digit, or F1 to F12). Esc cancels.", 354, dictBtn, 306, 138, 34);
+
+            Add(new Panel { BackColor = Color.FromArgb(200, 204, 210) }, 16, 400, 428, 1);
+            Add(Ui.Lbl("What Telic needs on this computer", 13 * scale, true, Ui.Ink), 16, 410, 428, 22);
             keyStatus = Ui.Lbl("", 14 * scale, true, Ui.Blue); uiaStatus = Ui.Lbl("", 14 * scale, true, Ui.Blue);
-            Add(keyStatus, 16, 298, 428, 22); Add(uiaStatus, 16, 322, 428, 22);
+            Add(keyStatus, 16, 436, 428, 22); Add(uiaStatus, 16, 460, 428, 22);
             tips.SetToolTip(keyStatus, "Windows gives the Point key to one app. If another app has it, Telic keeps the old key and says so here.");
             tips.SetToolTip(uiaStatus, "UI Automation is how Telic reads the part under the pointer. Windows asks for no permission. It cannot read an app that runs as administrator, unless Telic runs as administrator too.");
 
@@ -84,6 +95,14 @@ namespace Telic
             tips.SetToolTip(icon, why); tips.SetToolTip(label, why); tips.SetToolTip(control, why);
         }
 
+        ComboBox Combo(params string[] items)
+        {
+            var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Font = Ui.F(14 * scale, false), FlatStyle = FlatStyle.Flat, BackColor = Ui.Paper };
+            c.Items.AddRange(items);
+            c.SelectedIndexChanged += (s, e) => Changed();
+            return c;
+        }
+
         CheckBox Toggle()
         {
             var b = new CheckBox { Font = Ui.F(14 * scale, true), ForeColor = Ui.Ink, BackColor = Color.Transparent, FlatStyle = FlatStyle.System };
@@ -96,7 +115,7 @@ namespace Telic
         void Changed()
         {
             if (loading) return;
-            Say(ctl.SaveSettings((int)waitBox.Value, pictureBox.Checked, excerptBox.Checked));
+            Say(ctl.SaveSettings((int)waitBox.Value, pictureBox.Checked, excerptBox.Checked, SizeKeys[Math.Max(0, sizeBox.SelectedIndex)], EngineKeys[Math.Max(0, engineBox.SelectedIndex)]));
         }
 
         // ---- the Point key: press the new key ----
@@ -105,9 +124,15 @@ namespace Telic
             Say(null); ctl.RecordStart(); Refresh();
         }
 
+        void StartDictRecording()
+        {
+            Say(null); dictRec = true; ctl.RecordStart(); Refresh();     // the Point key is let go while the dictation key is pressed
+        }
+
         void StopRecording()
         {
             if (!ctl.Recording) return;
+            dictRec = false;
             ctl.RecordStop();
             if (!IsDisposed) Refresh();
         }
@@ -128,7 +153,7 @@ namespace Telic
             string name = KeyName(code);
             var k = name == null ? null : PointKey.FromPress((keyData & Keys.Control) != 0, (keyData & Keys.Alt) != 0, (keyData & Keys.Shift) != 0, name);
             if (k == null) { Say("Use Ctrl or Alt with a letter or digit, or F1 to F12."); return true; }
-            string err = ctl.SaveKey(k);
+            string err = dictRec ? ctl.SaveDictationKey(k) : ctl.SaveKey(k);
             StopRecording();                 // registers the new key (or the old key if it was not saved)
             Say(err);
             return true;
@@ -140,12 +165,18 @@ namespace Telic
             loading = true;
             try
             {
-                bool rec = ctl.Recording;
+                bool rec = ctl.Recording && !dictRec;
                 keyBtn.Text = rec ? "Press a key\u2026" : ctl.KeyText;
                 keyBtn.BackColor = rec ? Ui.Orange : Ui.Paper; keyBtn.ForeColor = Ui.Ink; keyBtn.FlatAppearance.BorderColor = rec ? Ui.Orange : Ui.Blue;
                 if (!waitBox.Focused) waitBox.Value = Math.Min(Math.Max(ctl.WaitSeconds, 5), 600);
                 pictureBox.Checked = ctl.PictureOn; excerptBox.Checked = ctl.ExcerptOn;
                 pictureBox.Text = pictureBox.Checked ? "\u2714 On" : "\u25CB Off"; excerptBox.Text = excerptBox.Checked ? "\u2714 On" : "\u25CB Off";
+                int si = Array.IndexOf(SizeKeys, ctl.CardText), ei = Array.IndexOf(EngineKeys, ctl.DictationEngine);
+                sizeBox.SelectedIndex = Math.Max(0, si); engineBox.SelectedIndex = Math.Max(0, ei);
+                bool engineOn = ctl.DictationEngine.Length > 0;
+                dictBtn.Enabled = engineOn;
+                dictBtn.Text = dictRec ? "Press a key\u2026" : engineOn ? ctl.DictationKeyText : "\u25CB Off";
+                dictBtn.BackColor = dictRec ? Ui.Orange : Ui.Paper; dictBtn.ForeColor = engineOn ? Ui.Ink : Color.Gray; dictBtn.FlatAppearance.BorderColor = dictRec ? Ui.Orange : engineOn ? Ui.Blue : Color.Gray;
                 string t; bool ok = ctl.KeyStatus(out t);
                 keyStatus.Text = "Point key   " + t; keyStatus.ForeColor = ok ? Ui.Blue : Ui.OrangeDark;
                 if (ticks % 5 == 0 || uiaStatus.Text.Length == 0)       // the UI Automation probe is a call to another process: not every second

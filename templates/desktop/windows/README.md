@@ -15,22 +15,31 @@ This is the Windows build of the desktop surface. The design is shared with the 
 3. Press the Point key (default `Alt+C`, C for comment). Blue edges appear on every monitor.
 
 ## Use it
-- Click a part. It gets a dashed blue outline and a numbered pin.
-- Drag a frame of 5 points or more to pick a group of parts. Shift+click adds a part. A group holds 30 parts at most.
-- Write the note. Click Send, or press Ctrl+Enter. Esc leaves point mode.
+- Click a part. It gets a dashed blue outline and a numbered pin. A click that slips (under 8 points) still picks the part.
+- Where no app names a part, the click picks a picture-only "Spot in <app>" (260 x 170 points). A small part gets a picture of at least 220 x 140 points.
+- Drag a frame (24 points or more) to pick one whole "Area in <app>". Its text names the parts inside ("Holds: ..."). A frame around one thing picks that thing.
+- Shift+click adds a part. Shift+click on a picked part takes it out. With 2 or more picks, the comment box shows one numbered chip per pick: click a cross to take that pick out. The last one out closes the box. A note holds 30 parts at most.
+- Write the note. Click Send, or press Ctrl+Enter. Esc leaves point mode and closes the comment box.
+- Drag any Telic panel (a card, the review list, the comment box) by any spot but a text field. A moved card stays where it was put.
 - A chip at the bottom right shows the state with a glyph and a word: `◐ WAIT` (with the seconds left), `◐ SENT`, `◐ WORKING`, `✔ DONE`, or `✖` with the reason. Click the chip to edit, delete, or send the notes now.
 - The notes wait `debounce_seconds` after the last note. Point mode, the comment box and the notes list stop the wait.
 - When the wait ends, the notes move to the worker's folder and the app runs `python <kit>/mcp/server.py --wake <surface> --count <n>`. The message holds a count only, never note text.
-- An answer shows as a card next to the part: a message from the agent (✳), a question (?), or a DONE row (✔).
+- An answer shows as a dark card next to the part, with the picture of the spot, the part name and app, a state badge (`◐ working`, `? asks`, `✔ done`) and your own note. Only a question and a finished change float a card. A progress reply waits in the review list: the tray tip shows the count, and the tray menu has "Review N changes". The list shows one card at a time with ‹ and ›.
+- Hover the picture on a card: the large picture shows in its own panel, left of the card (right of it only at the left screen edge).
+- Esc on a card (click it first, so it has the keyboard) moves it to the review list. Esc on the review list or the notes list closes it.
+- The mic button on a card (shown only when Settings has a Dictation app and key) focuses the reply box and presses the dictation key.
 
 Blue is you. Orange is the agent and the wait. The app never pairs red with green. Every state has a glyph and a word, so color is never the only signal.
 
 ## Settings
-Right-click the tray icon and choose **Settings...** (or start `TelicDesktop.exe --settings`). There are 4 rows, with the details in the tooltip of each row:
+Right-click the tray icon and choose **Settings...** (or start `TelicDesktop.exe --settings`). There are 7 rows, with the details in the tooltip of each row:
 - **Point key**: click the button, then press the new key (Ctrl or Alt with a letter or digit, or F1 to F12). Esc cancels. **Reset** goes back to `Alt+C`. The key goes to `kit.pointKey` in `%USERPROFILE%\.telic\settings.json`, so every Telic page takes it too.
 - **Wait before sending**: 5 to 600 seconds.
 - **Picture of the part**: on or off.
 - **A little of its text**: on or off.
+- **Card text size**: System (the Windows text size), Larger (+3 points), Largest (+6 points). The text, the card and the picture grow together. It goes to `card_text`.
+- **Dictation**: Off, Superwhisper or Wispr Flow. It goes to `dictation_engine`. Off hides the mic button.
+- **Dictation key**: click the button, then press the key the dictation app listens for (Ctrl or Alt with a letter or digit, or F1 to F12). It goes to `dictation_key`. Set the same key in the dictation app.
 
 A change works at once, with no restart. The window also shows what Telic needs on this computer, live: `✔ Ready` (blue) or `✖` with the reason (orange). On Windows that is the Point key (is it registered, or taken by another app) and UI Automation (it needs no permission).
 
@@ -39,9 +48,9 @@ All files sit in `%USERPROFILE%\.config\telic\desktop`. Set `TELIC_DESKTOP_DIR` 
 
 | File | Writer | Use |
 |---|---|---|
-| `settings.json` | you, or the Settings window | `point_key`, `debounce_seconds`, `picture`, `text_excerpt`, `kit_dir` |
+| `settings.json` | you, or the Settings window | `point_key`, `debounce_seconds`, `picture`, `text_excerpt`, `kit_dir`, `card_text`, `dictation_engine`, `dictation_key` |
 | `%USERPROFILE%\.telic\settings.json` | the Telic pages, and the Settings window (new Point key) | the shared Point key, `kit.pointKey`. It wins over `point_key`. The app reads it again every second and switches keys at once. If the new key is taken, the old key stays and the chip says why. Set `TELIC_SHARED_SETTINGS` to use another path (tests). |
-| `routes.json` | you | which app goes to which surface (see `../routes.example.json`) |
+| `routes.json` | you (read again within a second of a change) | which app goes to which surface (see `../routes.example.json`) |
 | `app-state.json` | the app | cards you have closed |
 | `surfaces\<id>\queue.json` | the app | notes in the wait |
 | `surfaces\<id>\.kit\notes.json` | the app | sent notes |
@@ -63,12 +72,15 @@ The unit cases port the Mac tests: selector and id, routes, the Point key, the w
 Other switches of `TelicDesktop.exe`:
 - `--write-sample <dir>`: write one note into `<dir>`, then exit.
 - `--pick X,Y`: print the part at a screen pixel as JSON, then exit. It only reads.
+- `--shot-test <dir>`: run the real windows against a test store (set `TELIC_DESKTOP_DIR`, `TELIC_NO_WAKE=1` and `TELIC_SHARED_SETTINGS` first). It hovers a card picture, drags a card with real mouse events, opens the review list, picks with Shift-click and a frame, presses Esc, opens Settings, and writes a picture of each to `<dir>`. It prints PASS or FAIL for each check. It needs an unlocked screen.
+- `--version`: print the version (the same number as the Mac build).
 - Test variables: `TELIC_DESKTOP_DIR`, `TELIC_NO_WAKE=1` (no worker ring, no dialog), `TELIC_KIT`.
 
 ## Known gaps
-- Not seen and not clicked: the overlay, the comment box, the chip and the cards compile and start, but nobody has looked at them on a screen. No run shows yet that the hit test skips the app's own layered window (if it fails, every click says "nothing to pick here"). A frame drag does up to 100 hit tests on the UI thread and is untested.
+- The overlay, the cards, the hover zoom, a mouse drag, the review list, Shift-click, a frame and Esc were run on a real screen with `--shot-test` (1024 x 768 at 100 percent). Other monitors, other DPI scales and several monitors at once are not checked.
 - The administrator card is unverified. It needs a UAC prompt to test. The app treats "access denied" on the target process as "runs as administrator".
 - The wake (`python <kit>/mcp/server.py --wake`) is not proven on Windows. The selftest rows for it fail here because the fake `claude` is a file with no extension, and `shutil.which` does not find it on Windows.
 - `state.url` is empty. The app does not read the address of a browser window yet. Routes by `port` use the window title only.
-- The overlay, the comment box and the cards compile and run, but a person must check them on screen. The tests do not click.
+- The mic key press (the dictation app) is not tested. The card has no speech-bubble pointer toward the part. Esc needs the keyboard on the panel: there is no global Esc key.
+- A frame drag does up to 64 hit tests on the UI thread (the Mac build does up to 196).
 - The picture is taken at the moment of the click. An outline of a part picked earlier can show in it.

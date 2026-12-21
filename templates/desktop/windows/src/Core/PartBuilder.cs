@@ -28,6 +28,7 @@ namespace Telic
                 case "Image": return "image";
                 case "List": case "DataGrid": case "Table": case "Tree": case "Tab": case "Menu": case "ToolBar": return "list";
                 case "ListItem": case "DataItem": case "TreeItem": return "tile";
+                case "Area": return "region";
                 case "Window": return "page";
                 case "Group": case "Pane": case "Custom": case "ScrollBar": case "StatusBar": case "TitleBar": return "region";
                 default: return "other";
@@ -78,10 +79,12 @@ namespace Telic
             if (d == null) throw new InvalidOperationException("No display was found.");
             var box = Place.LocalBox(f.Px, d);
             string word = WordOf(f.Role);
-            string name = f.Secure ? "Password field"
-                : Limits.Trim(Blank(f.Name) ? char.ToUpperInvariant(word[0]) + word.Substring(1) : f.Name.Trim() + " " + word, Limits.NameChars);
             string window = Limits.Trim(f.Window ?? "", 120);
             string app = string.IsNullOrEmpty(f.App) ? f.Exe : f.App;
+            string name = f.Secure ? "Password field"
+                : f.Role == "Spot" ? Limits.Trim("Spot in " + app, Limits.NameChars)
+                : f.Role == "Area" ? Limits.Trim("Area in " + app, Limits.NameChars)
+                : Limits.Trim(Blank(f.Name) ? char.ToUpperInvariant(word[0]) + word.Substring(1) : f.Name.Trim() + " " + word, Limits.NameChars);
             var state = Json.Dict(
                 "app", app, "bundle_id", f.Exe, "window", window, "role", f.Role,
                 "display", Json.Dict("index", d.Index, "origin", Json.Dict("x", Math.Round(d.OriginX, 2), "y", Math.Round(d.OriginY, 2)), "scale", d.Scale));
@@ -96,7 +99,9 @@ namespace Telic
                 "box", box.ToObj(),
                 "selector", UiaPath.Selector(f.Exe, f.Steps),
                 "state", state);
-            if (!f.Secure && st.TextExcerpt && !Blank(f.Text)) part["text"] = Limits.Trim(f.Text, Limits.ExcerptChars);
+            if (f.Role == "Spot") part["text"] = "Picture only: no app names a part at this spot. If the picture is not clear, ask the person what it shows.";
+            else if (f.Role == "Area") part["text"] = !Blank(f.Text) ? Limits.Trim(f.Text, Limits.ExcerptChars) : "A whole area, picture only: no app names a part inside it.";
+            else if (!f.Secure && st.TextExcerpt && !Blank(f.Text)) part["text"] = Limits.Trim(f.Text, Limits.ExcerptChars);
             return part;
         }
     }

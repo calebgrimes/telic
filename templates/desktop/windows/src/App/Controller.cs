@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -33,7 +34,7 @@ namespace Telic
     }
 
     /// <summary>The app: point mode, the comment box, the wait, the send, the wake and the cards.</summary>
-    class Controller
+    partial class Controller
     {
         readonly Store store;
         Settings settings;
@@ -60,6 +61,13 @@ namespace Telic
         readonly HashSet<string> adminShown = new HashSet<string>();   // the administrator card shows once for each app
         string keyProblem;
         readonly Dictionary<string, CardForm> cards = new Dictionary<string, CardForm>();
+        readonly HashSet<string> parked = new HashSet<string>();      // cards the person pushed away with Esc: they wait in the review list
+        readonly HashSet<string> evaluated = new HashSet<string>();   // cards whose place on the screen was looked up once
+        readonly HashSet<string> notified = new HashSet<string>();
+        List<CardItem> reviewItems = new List<CardItem>();
+        ReviewForm review;
+        ToolStripMenuItem reviewMenu;
+        DateTime routesStamp = DateTime.MinValue;
 
         public Controller(Store s) { store = s; }
 
@@ -75,6 +83,8 @@ namespace Telic
             seen = store.AppState();
             sync.CreateControl(); var h = sync.Handle;
             hot.Pressed += TogglePoint;
+            Ui.OnEscape = EscapeFrom;
+            routesStamp = File.GetLastWriteTimeUtc(store.RoutesPath);
             int err = ApplyKey(true);
             if (err != 0)
             {
@@ -86,19 +96,31 @@ namespace Telic
             chip = new ChipForm(); chip.Clicked += ShowList;
             if (keyProblem != null) Say(keyProblem, true, 20);
             tray = new NotifyIcon();
-            tray.Icon = SystemIcons.Application; tray.Text = "Telic Desktop (" + key.Text + ")"; tray.Visible = true;
+            tray.Icon = SystemIcons.Application; tray.Text = TrayText(); tray.Visible = true;
             var menu = new ContextMenuStrip();
             menu.Items.Add("Point (" + key.Text + ")", null, (s, e) => TogglePoint());
+            reviewMenu = new ToolStripMenuItem("\u2733 Review changes", null, (s, e) => ShowReview()) { Visible = false };
+            menu.Items.Add(reviewMenu);
             menu.Items.Add("Notes", null, (s, e) => ShowList());
             menu.Items.Add("Settings\u2026", null, (s, e) => ShowSettings());
             menu.Items.Add("Quit", null, (s, e) => Quit());
             tray.ContextMenuStrip = menu;
             timer.Interval = 1000; timer.Tick += (s, e) => Tick(); timer.Start();
             if (OpenSettingsAtStart) ShowSettings();
+            if (ShotTestDir != null) ShotStart();
             return 0;
         }
 
         public bool OpenSettingsAtStart;
+        public string ShotTestDir;      // --shot-test: run the scripted look at the cards and the Settings window (see ShotTest.cs)
+
+        /// <summary>The tray tip is 63 characters at most: the key, and the count of changes that wait in the review list.</summary>
+        string TrayText()
+        {
+            string t = "Telic Desktop (" + (key == null ? "no key" : key.Text) + ")";
+            if (reviewItems.Count > 0) t += " \u00B7 " + reviewItems.Count + " to review";
+            return t;
+        }
 
         // ---- the Settings window (the form only draws; these methods keep the rules) ----
         SettingsForm setForm;
@@ -108,6 +130,9 @@ namespace Telic
         public int WaitSeconds { get { return settings.Wait; } }
         public bool PictureOn { get { return settings.Picture; } }
         public bool ExcerptOn { get { return settings.TextExcerpt; } }
+        public string CardText { get { return CardTextSize.Normalize(settings.CardText); } }
+        public string DictationEngine { get { return settings.DictationEngine ?? ""; } }
+        public string DictationKeyText { get { var k = settings.DictationKey == null ? null : PointKey.Parse(settings.DictationKey); return k == null ? "none" : k.Text; } }
         public string KeyText { get { return (keyWanted ?? PointKey.Default()).Text; } }
 
         public void ShowSettings()
@@ -162,13 +187,34 @@ namespace Telic
             return null;
         }
 
-        public string SaveSettings(int waitSeconds, bool picture, bool excerpt)
+        public string SaveSettings(int waitSeconds, bool picture, bool excerpt, string cardText, string engine)
         {
             settings.DebounceSeconds = Settings.ClampWait(waitSeconds); settings.Picture = picture; settings.TextExcerpt = excerpt;
+            bool redraw = CardTextSize.Normalize(cardText) != CardText || (engine.Length == 0 ? null : engine) != settings.DictationEngine;
+            settings.CardText = CardTextSize.Normalize(cardText); settings.DictationEngine = engine.Length == 0 ? null : engine;
             try { settings.Save(store.SettingsPath); }
             catch (Exception ex) { return "Not saved: " + ex.Message; }
             finally { wait = new Wait(settings.Wait); }
+            if (redraw) RedrawCards();
             return null;
+        }
+
+        /// <summary>The key the dictation app listens for. The mic button presses it.</summary>
+        public string SaveDictationKey(PointKey k)
+        {
+            settings.DictationKey = k.Text;
+            try { settings.Save(store.SettingsPath); }
+            catch (Exception ex) { return "Not saved: " + ex.Message; }
+            RedrawCards();
+            return null;
+        }
+
+        /// <summary>Open cards are drawn again at the new text size, or with the mic button.</summary>
+        void RedrawCards()
+        {
+            foreach (var c in new List<CardForm>(cards.Values)) { c.Close(); c.Dispose(); }
+            cards.Clear(); evaluated.Clear();
+            if (review != null) { review.Close(); review.Dispose(); review = null; }
         }
 
         PointKey keyWanted;
@@ -202,7 +248,7 @@ namespace Telic
             }
             key = k; keyProblem = problem;
             Log.Write("hotkey registered " + key.Text + (problem != null ? " (" + problem.Substring(2) + ")" : ""));
-            if (tray != null) tray.Text = "Telic Desktop (" + key.Text + ")";
+            if (tray != null) tray.Text = TrayText();
             if (problem != null && !first) Say(problem, true, 20);
             return 0;
         }
@@ -218,6 +264,7 @@ namespace Telic
             if (setForm != null) setForm.Close();     // before the key is let go: closing ends a key recording
             hot.Unregister();
             foreach (var c in new List<CardForm>(cards.Values)) c.Close();
+            if (review != null) review.Close();
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
             Application.Exit();
         }
@@ -277,42 +324,92 @@ namespace Telic
             finally { ClickThrough(false); }
         }
 
+        /// <summary>A click picks the part under the pointer. Where no app names a part, it picks a picture-only "Spot in the app".</summary>
         public void PickAt(Point px, bool shift)
         {
             string admin;
-            var f = FactsAt(px.X, px.Y, out admin);
-            if (f == null) { Say("\u25D0 nothing to pick here", false, 3); Redraw(); return; }
-            if (admin != null && adminShown.Add(admin)) ShowCard("notice", admin, "Telic cannot read this window: " + admin + " runs as administrator and Telic does not. The part is the whole window. To read its parts, start Telic as administrator too.", null, null);
+            var f = FactsAt(px.X, px.Y, out admin) ?? SpotAt(px.X, px.Y);
+            if (admin != null && adminShown.Add(admin)) ShowNotice(admin, "Telic cannot read this window: " + admin + " runs as administrator and Telic does not. The part is the whole window. To read its parts, start Telic as administrator too.");
             AddPicked(new List<Facts> { f }, shift);
         }
 
+        /// <summary>The app that owns the window at a pixel. Its own windows count as "Screen".</summary>
+        void OwnerAt(int x, int y, out string exe, out string app, out string window)
+        {
+            exe = "screen"; app = "Screen"; window = "";
+            ClickThrough(true);
+            try
+            {
+                IntPtr h = Native.WindowFromPoint(new Native.POINT(x, y));
+                IntPtr root = h == IntPtr.Zero ? IntPtr.Zero : Native.GetAncestor(h, 2);
+                if (root == IntPtr.Zero) return;
+                uint pid; Native.GetWindowThreadProcessId(root, out pid);
+                if (pid == (uint)Process.GetCurrentProcess().Id) return;
+                string e = Hit.ExeOf((int)pid);
+                if (e.Length == 0) return;
+                exe = e; app = Hit.AppNameOf((int)pid);
+                var sb = new System.Text.StringBuilder(256); Native.GetWindowText(root, sb, 256); window = Limits.Trim(sb.ToString(), 120);
+            }
+            finally { ClickThrough(false); }
+        }
+
+        Facts SpotAt(int x, int y)
+        {
+            var d = Place.DisplayFor(new Rect(x, y, 1, 1), displays);
+            var f = new Facts { Role = "Spot" };
+            OwnerAt(x, y, out f.Exe, out f.App, out f.Window);
+            f.Px = PointRules.SpotBox(x, y, d == null ? new Rect(x - 400, y - 300, 800, 600) : d.Frame, d == null ? 1 : d.Scale);
+            f.Steps = new List<Step> { new Step("Spot", (int)(Math.Abs(x) % 20000 * 100000L + Math.Abs(y) % 100000), null) };
+            return f;
+        }
+
+        /// <summary>
+        /// A drag picks one whole area, with its picture. The text of the part names the parts inside it ("Holds: ...").
+        /// A frame around exactly one thing picks that thing, as a click does.
+        /// </summary>
         public void PickFrame(Rectangle r, bool shift)
         {
-            var found = new List<Facts>(); var ids = new HashSet<string>();
-            int step = Math.Max(24, (int)Math.Ceiling(Math.Max(r.Width, r.Height) / 10.0));
+            double scale = Native.ScaleAt(r.X + r.Width / 2, r.Y + r.Height / 2);
+            int cols = Math.Max(2, Math.Min(8, (int)(r.Width / (20 * scale)))), rows = Math.Max(2, Math.Min(8, (int)(r.Height / (20 * scale))));   // 64 hit tests at most
+            var inside = new List<Facts>(); var ids = new HashSet<string>(); var names = new List<string>(); var owners = new Dictionary<string, int>();
             string admin;
-            for (int y = r.Top + step / 2; y < r.Bottom && found.Count < Limits.MaxParts; y += step)
-                for (int x = r.Left + step / 2; x < r.Right && found.Count < Limits.MaxParts; x += step)
+            for (int j = 0; j < rows; j++)
+                for (int i = 0; i < cols; i++)
                 {
-                    var f = FactsAt(x, y, out admin);
+                    var f = FactsAt(r.Left + (int)(r.Width * (i + 0.5) / cols), r.Top + (int)(r.Height * (j + 0.5) / rows), out admin);
                     if (f == null) continue;
                     var fr = new Rectangle((int)f.Px.X, (int)f.Px.Y, (int)f.Px.W, (int)f.Px.H);
                     var inter = Rectangle.Intersect(fr, r);
-                    bool small = fr.Width * (long)fr.Height <= 1.5 * r.Width * (long)r.Height;
-                    if (inter.IsEmpty || !small) continue;
-                    if (ids.Add(UiaPath.PartId(f.Exe, f.Steps))) found.Add(f);
+                    if (inter.IsEmpty || inter.Width * (long)inter.Height < 0.5 * fr.Width * (long)fr.Height) continue;    // a part that mostly lies outside is not in the area
+                    if (!ids.Add(UiaPath.PartId(f.Exe, f.Steps))) continue;
+                    inside.Add(f);
+                    int n; owners.TryGetValue(f.Exe, out n); owners[f.Exe] = n + 1;
+                    string label = !string.IsNullOrWhiteSpace(f.Name) ? f.Name.Trim() : f.Text;
+                    if (!f.Secure && !string.IsNullOrWhiteSpace(label) && !names.Contains(label)) names.Add(label);
                 }
-            if (found.Count == 0)
+            if (PointRules.FrameIsOnePart(inside.Count, names.Count))
             {
-                string a2; var one = FactsAt(r.Left + r.Width / 2, r.Top + r.Height / 2, out a2);
-                if (one != null) found.Add(one);
+                var big = inside[0];
+                foreach (var f in inside) if (f.Px.W * f.Px.H > big.Px.W * big.Px.H) big = f;
+                AddPicked(new List<Facts> { big }, shift); return;
             }
-            if (found.Count == 0) { Say("\u25D0 nothing to pick here", false, 3); Redraw(); return; }
-            AddPicked(found, shift);
+            var area = new Facts { Role = "Area", Px = new Rect(r.X, r.Y, r.Width, r.Height), Text = settings.TextExcerpt ? PointRules.Holds(names) : "" };
+            string owner = null; int most = 0;
+            foreach (var kv in owners) if (kv.Value > most) { owner = kv.Key; most = kv.Value; }
+            if (owner != null) { area.Exe = owner; foreach (var f in inside) if (f.Exe == owner) { area.App = f.App; break; } }
+            else OwnerAt(r.Left + r.Width / 2, r.Top + r.Height / 2, out area.Exe, out area.App, out area.Window);
+            area.Steps = new List<Step> { new Step("Area", (int)(Math.Abs(r.X) % 20000 * 100000L + Math.Abs(r.Y) % 100000), r.Width + "x" + r.Height) };
+            AddPicked(new List<Facts> { area }, shift);
         }
 
         void AddPicked(List<Facts> facts, bool shift)
         {
+            // Shift on a part that is picked already takes it out again.
+            if (facts.Count == 1)
+            {
+                int at = PointRules.ShiftTarget(PickedParts.Select(q => (string)q.Part["id"]).ToList(), UiaPath.PartId(facts[0].Exe, facts[0].Steps), shift);
+                if (at >= 0) { RemovePick(at); return; }
+            }
             if (!shift) ClearPicked();
             foreach (var f in facts)
             {
@@ -321,8 +418,10 @@ namespace Telic
                 {
                     var p = new Picked();
                     p.Part = PartBuilder.Make(f, displays, routes, settings);
+                    if (PickedParts.Any(q => (string)q.Part["id"] == (string)p.Part["id"])) continue;
                     p.Px = f.Px;
-                    p.Picture = settings.Picture ? Capture(f.Px) : null;
+                    // A small part gets room around it in the picture, so the worker sees where it sits.
+                    p.Picture = settings.Picture ? Capture(PointRules.PictureBox(f.Px, Native.ScaleAt((int)f.Px.MidX, (int)f.Px.MidY))) : null;
                     PickedParts.Add(p);
                 }
                 catch (Exception ex) { Say("\u2716 could not read the part: " + ex.Message, true, 6); }
@@ -336,20 +435,39 @@ namespace Telic
                 comment = new CommentForm(Ui.ScaleAtRect(new Rectangle((int)PickedParts[0].Px.X, (int)PickedParts[0].Px.Y, 10, 10)));
                 comment.SendRequested += SendNote;
                 comment.Cancelled += () => EndPoint("cancel");
+                comment.PickRemoved += RemovePick;
                 comment.Show();
             }
-            var last = PickedParts[PickedParts.Count - 1];
-            comment.PlaceNear(new Rectangle((int)last.Px.X, (int)last.Px.Y, (int)last.Px.W, (int)last.Px.H));
-            comment.SetHead("\u25D0 POINT   " + (PickedParts.Count == 1 ? "1 part: " + PickedParts[0].Name : PickedParts.Count + " parts"));
+            ShowPicks();
             comment.ClearError();
             Native.SetWindowPos(comment.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002);
             comment.Activate(); comment.FocusWords();
         }
 
+        /// <summary>The head, the chips and the place of the comment box follow the picks.</summary>
+        void ShowPicks()
+        {
+            comment.SetPicks(PickedParts.Select(q => q.Name).ToList());
+            var last = PickedParts[PickedParts.Count - 1];
+            comment.PlaceNear(new Rectangle((int)last.Px.X, (int)last.Px.Y, (int)last.Px.W, (int)last.Px.H));
+            comment.SetHead("\u25D0 POINT   " + (PickedParts.Count == 1 ? "1 part: " + PickedParts[0].Name : PickedParts.Count + " parts"));
+        }
+
+        /// <summary>Take one pick out (its chip, or Shift-click on it). The last one out closes the comment box.</summary>
+        public void RemovePick(int i)
+        {
+            if (i < 0 || i >= PickedParts.Count) return;
+            if (PickedParts[i].Picture != null) PickedParts[i].Picture.Dispose();
+            PickedParts.RemoveAt(i);
+            Redraw();
+            if (PickedParts.Count == 0) { if (comment != null) { comment.Close(); comment.Dispose(); comment = null; } return; }
+            if (comment != null) ShowPicks();
+        }
+
         void Redraw() { foreach (var o in overlays) o.Render(); }
 
         /// <summary>A picture of the part by BitBlt, at most 1,600 pixels wide. Null when the capture fails: the note then says "no picture".</summary>
-        static Bitmap Capture(Rect px)
+        public static Bitmap Capture(Rect px)
         {
             try
             {
@@ -418,6 +536,8 @@ namespace Telic
             try
             {
                 ApplyKey(false);
+                var rs = File.GetLastWriteTimeUtc(store.RoutesPath);
+                if (rs != routesStamp) { routesStamp = rs; routes = Routes.FromJson(ReadOrNull(store.RoutesPath)); Log.Write("routes.json read again"); }   // a new route line works within a second
                 int queued = 0;
                 var surfaces = store.Surfaces();
                 foreach (var s in surfaces) queued += store.Queue(s).Count;
@@ -568,94 +688,224 @@ namespace Telic
         }
 
         // ---- the answer: cards ----
-        Dictionary<string, Dictionary<string, object>> NoteParts(string surface, out Dictionary<string, Dictionary<string, object>> byPartId)
+        /// <summary>The first part of each sent note, by note id and by part id.</summary>
+        Dictionary<string, Dictionary<string, object>> NoteParts(string surface, out Dictionary<string, Dictionary<string, object>> byPartId, out Dictionary<string, Dictionary<string, object>> notes)
         {
             var byNote = new Dictionary<string, Dictionary<string, object>>();
             byPartId = new Dictionary<string, Dictionary<string, object>>();
+            notes = new Dictionary<string, Dictionary<string, object>>();
             foreach (var n in store.Sent(surface))
             {
                 var parts = n.ContainsKey("parts") ? Json.Arr(n["parts"]) : null;
                 if (parts == null || parts.Count == 0) continue;
                 byNote[Json.Str(n, "id")] = Json.Obj(parts[0]);
+                notes[Json.Str(n, "id")] = n;
                 foreach (var p in parts) { var d = Json.Obj(p); if (d != null) byPartId[Json.Str(d, "id")] = d; }
             }
             return byNote;
         }
 
-        void PollCards(List<string> surfaces)
+        /// <summary>The card for a note part: its picture, name, app, your words, and where to find the part again.</summary>
+        CardItem MakeItem(string key, string kind, string surface, string id, Dictionary<string, object> part, Dictionary<string, object> note, string text, IList<string> choices, string word)
         {
-            bool first = firstRead; firstRead = false;
-            var live = new HashSet<string>();
+            var c = new CardItem { Key = key, Kind = kind, Surface = surface, NoteId = id, Text = text, Word = word, Choices = choices ?? new List<string>() };
+            c.SeenKeys.Add(key);
+            if (note != null) c.You = Json.Str(note, "text") ?? "";
+            if (part != null)
+            {
+                c.Part = Json.Str(part, "name") ?? ""; c.Selector = Json.Str(part, "selector"); c.StoredPx = StoredPx(part);
+                var st = part.ContainsKey("state") ? Json.Obj(part["state"]) : null;
+                if (st != null)
+                {
+                    c.App = Json.Str(st, "app") ?? ""; c.Exe = Json.Str(st, "bundle_id");
+                    string role = Json.Str(st, "role"); c.PicOnly = role == "Spot" || role == "Area";
+                    string pic = Json.Str(st, "picture");
+                    if (!string.IsNullOrEmpty(pic)) c.Shot = Path.Combine(store.Dir(surface), pic.Replace('/', Path.DirectorySeparatorChar));
+                }
+            }
+            return c;
+        }
+
+        /// <summary>Every card that is due now: an agent message the person has not seen, a done change, an open question.</summary>
+        List<CardItem> DueItems(List<string> surfaces)
+        {
+            var all = new List<CardItem>();
             foreach (var s in surfaces)
             {
-                Dictionary<string, Dictionary<string, object>> byPart;
-                var byNote = NoteParts(s, out byPart);
+                Dictionary<string, Dictionary<string, object>> byPart, notes;
+                var byNote = NoteParts(s, out byPart, out notes);
                 var rows = store.Ledger(s);
                 foreach (var kv in byNote)
                 {
                     string noteId = kv.Key;
-                    foreach (var m in store.Thread(s, noteId))
+                    LedgerRow row; rows.TryGetValue(noteId, out row);
+                    string word = Store.StateWord(false, row);
+                    var agent = store.Thread(s, noteId).Where(m => m.From == "agent").ToList();
+                    var last = agent.Count > 0 ? agent[agent.Count - 1] : null;
+                    string doneKey = "done:" + noteId;
+                    bool doneCard = word == "DONE" && !seen.Contains(doneKey);
+                    // A finished change shows one card, not two (its done card and its last message).
+                    if (last != null && !doneCard && !seen.Contains("msg:" + last.Id))
+                        all.Add(MakeItem("msg:" + last.Id, "agent", s, noteId, kv.Value, notes[noteId], last.Text, null, word));
+                    if (doneCard)
                     {
-                        if (m.From != "agent") continue;
-                        string k = "msg:" + m.Id; live.Add(k);
-                        if (!seen.Contains(k) && !cards.ContainsKey(k)) NewCard(k, "agent", s, noteId, kv.Value, m.Text, null, first);
-                    }
-                    LedgerRow row;
-                    if (rows.TryGetValue(noteId, out row) && Store.StateWord(false, row) == "DONE")
-                    {
-                        string k = "done:" + noteId; live.Add(k);
-                        if (!seen.Contains(k) && !cards.ContainsKey(k)) NewCard(k, "done", s, noteId, kv.Value, row.Summary.Length > 0 ? row.Summary : "The change is made.", null, first);
+                        var c = MakeItem(doneKey, "done", s, noteId, kv.Value, notes[noteId], row.Summary.Length > 0 ? row.Summary : (last != null ? last.Text : "The change is made."), null, word);
+                        if (last != null) c.SeenKeys.Add("msg:" + last.Id);
+                        all.Add(c);
                     }
                 }
                 foreach (var q in store.OpenQuestions(s))
                 {
-                    string k = "q:" + s + ":" + q.Id; live.Add(k);
-                    if (cards.ContainsKey(k)) continue;
                     Dictionary<string, object> part = null;
                     if (q.Point != null && !byNote.TryGetValue(q.Point, out part)) byPart.TryGetValue(q.Point, out part);
-                    NewCard(k, "question", s, q.Id, part, q.Text, q.Choices, first);
+                    string noteId = null;
+                    if (q.Point != null && notes.ContainsKey(q.Point)) noteId = q.Point;
+                    all.Add(MakeItem("q:" + s + ":" + q.Id, "question", s, q.Id, part, noteId == null ? null : notes[noteId], q.Text, q.Choices, ""));
+                }
+            }
+            return all;
+        }
+
+        /// <summary>A card shows at its part only when the part can be found on the screen now (an area or a spot: when its app runs). Else it waits in the review list.</summary>
+        static bool OnScreen(CardItem c)
+        {
+            if (c.Selector == null) return false;
+            if (Hit.Resolve(c.Selector) != null) return true;
+            if (!c.PicOnly || string.IsNullOrEmpty(c.Exe)) return false;
+            try { return Process.GetProcessesByName(Path.GetFileNameWithoutExtension(c.Exe)).Length > 0; } catch (Exception) { return false; }
+        }
+
+        void PollCards(List<string> surfaces)
+        {
+            bool first = firstRead; firstRead = false;
+            var all = DueItems(surfaces);
+            if (first && !File.Exists(store.AppStatePath))    // no memory file yet: old answers are history, not news. Questions stay.
+            {
+                foreach (var c in all) if (c.Kind != "question") foreach (var k in c.SeenKeys) if (!seen.Contains(k)) seen.Add(k);
+                try { store.SaveAppState(seen); } catch (Exception ex) { Say("\u2716 could not save app-state.json: " + ex.Message, true, 8); }
+                all.RemoveAll(c => c.Kind != "question");
+            }
+            var live = new HashSet<string>(all.Select(c => c.Key));
+            var waiting = new List<CardItem>();
+            foreach (var c in all)
+            {
+                if (cards.ContainsKey(c.Key)) continue;
+                // only a question and a finished change float; a progress reply goes quietly to the review list
+                bool floats = c.Floats && !parked.Contains(c.Key) && (evaluated.Contains(c.Key) && tickCount % 5 != 0 ? false : OnScreen(c));
+                evaluated.Add(c.Key);
+                if (floats) NewCard(c, first);
+                else
+                {
+                    waiting.Add(c);
+                    if (c.Floats && !first && tray != null && notified.Add(c.Key)) Notify(c);
                 }
             }
             foreach (var k in new List<string>(cards.Keys))
                 if (!live.Contains(k)) { var c = cards[k]; cards.Remove(k); c.Close(); c.Dispose(); }   // answered or gone
             if (tickCount % 5 == 0) foreach (var c in cards.Values) PlaceCard(c);
+            if (!reviewItems.Select(c => c.Key).SequenceEqual(waiting.Select(c => c.Key)))
+            {
+                reviewItems = waiting;
+                if (review != null) review.SetItems(reviewItems, MicKey());
+                if (tray != null) tray.Text = TrayText();
+                if (reviewMenu != null) { reviewMenu.Visible = waiting.Count > 0; reviewMenu.Text = "\u2733 Review " + waiting.Count + (waiting.Count == 1 ? " change" : " changes"); }
+            }
         }
 
-        void NewCard(string key, string kind, string surface, string id, Dictionary<string, object> part, string text, IList<string> choices, bool quiet)
+        PointKey MicKey() { return settings.MicReady ? PointKey.Parse(settings.DictationKey) : null; }
+
+        double CardK() { return CardTextSize.Scale(settings.CardText, SystemFonts.MessageBoxFont.SizeInPoints); }
+
+        void Notify(CardItem c)
         {
-            string name = part == null ? "" : (Json.Str(part, "name") ?? "");
-            var c = ShowCard(kind, name, text, choices, part);
-            c.Key = key; c.Surface = surface; c.NoteId = id;
-            cards[key] = c;
-            if (!quiet && tray != null)    // the first read after the app starts posts no notice
-                tray.ShowBalloonTip(5000, "Telic " + (kind == "question" ? "? question" : kind == "done" ? "\u2714 DONE" : "\u2733 Claude"), Limits.Trim(text, 120), ToolTipIcon.Info);
-            c.Dismissed += x => { MarkSeen(x.Key); cards.Remove(x.Key); x.Close(); x.Dispose(); };
-            c.Replied += (x, words) =>
-            {
-                try { store.AddPersonMessage(x.Surface, x.NoteId, words); MarkSeen(x.Key); cards.Remove(x.Key); x.Close(); x.Dispose(); Wake(x.Surface, 1); }
-                catch (Exception ex) { Say("\u2716 reply not saved: " + ex.Message, true, 10); }
-            };
-            c.Answered += (x, words) =>
-            {
-                try { store.Answer(x.Surface, x.NoteId, words); cards.Remove(x.Key); x.Close(); x.Dispose(); }
-                catch (Exception ex) { Say("\u2716 answer not saved: " + ex.Message, true, 10); }
-            };
+            tray.ShowBalloonTip(5000, "Telic " + (c.Kind == "question" ? "? question" : "\u2714 DONE"), Limits.Trim(c.Text, 120), ToolTipIcon.Info);
         }
 
-        CardForm ShowCard(string kind, string partName, string text, IList<string> choices, Dictionary<string, object> part)
+        void NewCard(CardItem item, bool quiet)
         {
-            var c = new CardForm(kind, partName.Length > 0 ? partName : "Telic", text, choices, Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea));
-            if (part != null) { c.PartSelector = Json.Str(part, "selector"); c.StoredPx = StoredPx(part); }
+            var c = MakeForm(item);
+            c.Dismissed += x => Dismiss(x.Item);
+            c.Replied += (x, words) => Reply(x.Item, words);
+            c.Answered += (x, words) => Answer(x.Item, words);
+            cards[item.Key] = c;
             PlaceCard(c);
-            if (kind == "notice") c.Dismissed += x => { x.Close(); x.Dispose(); };
             c.Show();
+            if (!quiet && tray != null && notified.Add(item.Key)) Notify(item);
+        }
+
+        CardForm MakeForm(CardItem item)
+        {
+            var c = new CardForm(item, Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea), CardK(), MicKey());
+            c.StoredPx = item.StoredPx;
             return c;
+        }
+
+        /// <summary>The administrator card: it shows once for each app, and a click closes it.</summary>
+        void ShowNotice(string app, string text)
+        {
+            var c = MakeForm(new CardItem { Key = "notice:" + app, Kind = "notice", Part = app, Text = text });
+            c.Dismissed += x => { x.Close(); x.Dispose(); };
+            PlaceCard(c); c.Show();
+        }
+
+        void Dismiss(CardItem i)
+        {
+            foreach (var k in i.SeenKeys) MarkSeen(k);
+            Settled(i);
+        }
+
+        void Reply(CardItem i, string words)
+        {
+            try { store.AddPersonMessage(i.Surface, i.NoteId, words); foreach (var k in i.SeenKeys) MarkSeen(k); Settled(i); Wake(i.Surface, 1); }
+            catch (Exception ex) { Say("\u2716 reply not saved: " + ex.Message, true, 10); }
+        }
+
+        void Answer(CardItem i, string words)
+        {
+            try { store.Answer(i.Surface, i.NoteId, words); Settled(i); }
+            catch (Exception ex) { Say("\u2716 answer not saved: " + ex.Message, true, 10); }
+        }
+
+        /// <summary>A card was seen or answered: its window goes, and the lists are read again at once.</summary>
+        void Settled(CardItem i)
+        {
+            CardForm c;
+            if (cards.TryGetValue(i.Key, out c)) { cards.Remove(i.Key); c.Close(); c.Dispose(); }
+            try { PollCards(store.Surfaces()); } catch (Exception ex) { Say("\u2716 " + ex.Message, true, 8); }
+        }
+
+        void ShowReview()
+        {
+            if (reviewItems.Count == 0) return;
+            if (review == null || review.IsDisposed)
+            {
+                review = new ReviewForm(Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea), CardK());
+                review.Dismissed += Dismiss; review.Replied += Reply; review.Answered += Answer;
+                review.ListClosed += () => review.Hide();
+            }
+            review.SetItems(reviewItems, MicKey());
+            review.Show(); review.Activate();
+        }
+
+        /// <summary>Esc: it leaves point mode and closes the panel that has the keyboard. A card goes to the review list: nothing is lost.</summary>
+        void EscapeFrom(Form f)
+        {
+            if (pointing || comment != null) EndPoint("Esc");
+            var c = f as CardForm;
+            if (c != null)
+            {
+                if (c.Item.Kind == "notice") { c.Close(); c.Dispose(); return; }
+                parked.Add(c.Item.Key); cards.Remove(c.Item.Key); c.Close(); c.Dispose();
+                try { PollCards(store.Surfaces()); } catch (Exception ex) { Say("\u2716 " + ex.Message, true, 8); }
+            }
+            else if (f is ReviewForm || f is ListForm) f.Hide();
         }
 
         /// <summary>Find the part again by its selector. If that fails, draw from the stored box on the stored display.</summary>
         void PlaceCard(CardForm c)
         {
-            Rect? r = c.PartSelector == null ? null : Hit.Resolve(c.PartSelector);
+            if (Drag.Moved(c)) return;     // the person put it there: it stays
+            Rect? r = c.Item.Selector == null ? null : Hit.Resolve(c.Item.Selector);
             if (r == null) r = c.StoredPx;
             Rectangle px = r == null ? new Rectangle(Screen.PrimaryScreen.WorkingArea.Right - 20, Screen.PrimaryScreen.WorkingArea.Top + 40, 10, 10)
                 : new Rectangle((int)r.Value.X, (int)r.Value.Y, (int)r.Value.W, (int)r.Value.H);

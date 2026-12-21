@@ -33,6 +33,9 @@ namespace Telic
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr")] static extern IntPtr GetWindowLongPtr64(IntPtr h, int i);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")] static extern IntPtr SetWindowLongPtr64(IntPtr h, int i, IntPtr v);
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+        [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
         [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
         [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -50,6 +53,20 @@ namespace Telic
         [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int cx, cy; }
         [StructLayout(LayoutKind.Sequential)] public struct RECT { public int left, top, right, bottom; }
         [StructLayout(LayoutKind.Sequential)] public struct BLENDFUNCTION { public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat; }
+
+        /// <summary>A grey hint in an empty text box.</summary>
+        public static void SetHint(TextBox tb, string hint) { if (tb.IsHandleCreated) SendMessage(tb.Handle, 0x1501, new IntPtr(1), hint); }
+
+        /// <summary>Press and release a key with its modifiers, as a person would. Used by the mic button.</summary>
+        public static void PressKey(PointKey k)
+        {
+            var mods = new List<byte>();
+            if (k.Ctrl) mods.Add(0x11); if (k.Alt) mods.Add(0x12); if (k.Shift) mods.Add(0x10); if (k.Meta) mods.Add(0x5B);
+            foreach (var m in mods) keybd_event(m, 0, 0, UIntPtr.Zero);
+            keybd_event((byte)k.VirtualKey, 0, 0, UIntPtr.Zero); keybd_event((byte)k.VirtualKey, 0, 2, UIntPtr.Zero);
+            mods.Reverse();
+            foreach (var m in mods) keybd_event(m, 0, 2, UIntPtr.Zero);
+        }
 
         public static int GetExStyle(IntPtr h)
         {

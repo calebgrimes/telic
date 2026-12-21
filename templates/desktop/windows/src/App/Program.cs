@@ -15,17 +15,24 @@ namespace Telic
             "  TelicDesktop.exe --settings            run the overlay and open the Settings window at once\n" +
             "  TelicDesktop.exe --write-sample <dir>  write one note through the store code into <dir>, then exit\n" +
             "  TelicDesktop.exe --pick X,Y            print the part at a screen pixel as JSON (read only), then exit\n" +
+            "  TelicDesktop.exe --shot-test <dir>     run the scripted look: cards, hover zoom, drag, review list, Settings; pictures go to <dir>\n" +
+            "  TelicDesktop.exe --version             print the version\n" +
             "Test variables: TELIC_DESKTOP_DIR (the store folder), TELIC_NO_WAKE=1 (no worker ring, no dialog), TELIC_KIT.";
+
+        /// <summary>The same number as the Mac build and the plugin. Change it with them.</summary>
+        public const string Version = "0.30.17";
 
         [STAThread]
         static int Main(string[] args)
         {
             try { Console.OutputEncoding = new UTF8Encoding(false); } catch (Exception) { }
             if (args.Length > 0 && (args[0] == "--help" || args[0] == "-h")) { Console.WriteLine(Usage); return 0; }
+            if (args.Length == 1 && args[0] == "--version") { Console.WriteLine("Telic Desktop (Windows) " + Version); return 0; }
             if (args.Length >= 2 && args[0] == "--write-sample") return WriteSample(args[1]);
             if (args.Length >= 2 && args[0] == "--pick") return Pick(args[1]);
             bool openSettings = args.Length == 1 && args[0] == "--settings";
-            if (args.Length > 0 && !openSettings) { Console.Error.WriteLine("\u2716 unknown switch " + args[0] + "\n" + Usage); return 2; }
+            string shotDir = args.Length == 2 && args[0] == "--shot-test" ? args[1] : null;
+            if (args.Length > 0 && !openSettings && shotDir == null) { Console.Error.WriteLine("\u2716 unknown switch " + args[0] + "\n" + Usage); return 2; }
 
             bool created;
             using (var mutex = new Mutex(true, "Local\\TelicDesktopOverlay", out created))
@@ -39,7 +46,7 @@ namespace Telic
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 var c = new Controller(new Store(Store.DefaultRoot()));
-                c.OpenSettingsAtStart = openSettings;
+                c.OpenSettingsAtStart = openSettings; c.ShotTestDir = shotDir;
                 int rc = c.Start();
                 if (rc != 0) return rc;
                 Application.Run();

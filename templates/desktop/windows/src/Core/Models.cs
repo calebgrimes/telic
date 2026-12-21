@@ -63,6 +63,11 @@ namespace Telic
         public bool Picture = true;
         public bool TextExcerpt = true;
         public string KitDir;
+        public string DictationEngine;   // "superwhisper" or "wisprflow": the app that hears the person. null: no mic button
+        public string DictationKey;      // the key that app listens for (same written form as point_key), pressed by the mic button
+        public string CardText;          // "system" (default), "larger" or "largest"
+        /// <summary>The mic button shows only when an app and a valid key are both set.</summary>
+        public bool MicReady { get { return DictationEngine != null && DictationKey != null && Telic.PointKey.Parse(DictationKey) != null; } }
         public int Wait { get { return Math.Min(Math.Max(DebounceSeconds ?? 20, 1), 600); } }
 
         /// <summary>The range of the Settings window. The file itself may hold 1 to 600.</summary>
@@ -75,6 +80,9 @@ namespace Telic
             if (PointKey != null) d["point_key"] = PointKey; else d.Remove("point_key");
             if (DebounceSeconds != null) d["debounce_seconds"] = DebounceSeconds.Value;
             d["picture"] = Picture; d["text_excerpt"] = TextExcerpt;
+            if (DictationEngine != null) d["dictation_engine"] = DictationEngine; else d.Remove("dictation_engine");
+            if (DictationKey != null) d["dictation_key"] = DictationKey; else d.Remove("dictation_key");
+            if (CardTextSize.Normalize(CardText) != "system") d["card_text"] = CardTextSize.Normalize(CardText); else d.Remove("card_text");
             Store.WriteAtomic(path, Json.Write(d));
         }
 
@@ -89,6 +97,9 @@ namespace Telic
             if (d.TryGetValue("picture", out v) && v is bool) s.Picture = (bool)v;
             if (d.TryGetValue("text_excerpt", out v) && v is bool) s.TextExcerpt = (bool)v;
             if (d.TryGetValue("kit_dir", out v)) s.KitDir = v as string;
+            if (d.TryGetValue("dictation_engine", out v) && (v as string == "superwhisper" || v as string == "wisprflow")) s.DictationEngine = (string)v;
+            if (d.TryGetValue("dictation_key", out v)) s.DictationKey = v as string;
+            if (d.TryGetValue("card_text", out v)) s.CardText = CardTextSize.Normalize(v as string);
             return s;
         }
     }

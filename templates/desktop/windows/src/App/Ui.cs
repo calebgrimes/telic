@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace Telic
@@ -18,6 +19,12 @@ namespace Telic
         public static readonly Color Paper = Color.FromArgb(250, 250, 248);
         public static readonly Color PaperOrange = Color.FromArgb(255, 243, 214);
         public static readonly Color PaperBlue = Color.FromArgb(224, 240, 250);
+        // The dark card: Okabe-Ito sky blue reads on dark, orange stays orange.
+        public static readonly Color Sky = Color.FromArgb(86, 180, 233);
+        public static readonly Color CardBack = Color.FromArgb(30, 30, 32);
+        public static readonly Color CardField = Color.FromArgb(52, 52, 56);
+        public static readonly Color CardInk = Color.FromArgb(242, 242, 242);
+        public static readonly Color CardMute = Color.FromArgb(163, 163, 168);
 
         public static Font F(double px, bool bold)
         {
@@ -37,9 +44,23 @@ namespace Telic
             return new Rectangle(x, y, r.Width, r.Height);
         }
 
+        /// <summary>Round the corners of a borderless window.</summary>
+        public static void Round(Form f, int radius)
+        {
+            using (var gp = new GraphicsPath())
+            {
+                int d = radius * 2, w = f.Width, h = f.Height;
+                gp.AddArc(0, 0, d, d, 180, 90); gp.AddArc(w - d, 0, d, d, 270, 90); gp.AddArc(w - d, h - d, d, d, 0, 90); gp.AddArc(0, h - d, d, d, 90, 90); gp.CloseFigure();
+                f.Region = new Region(gp);
+            }
+        }
+
+        /// <summary>The Escape key on a Telic panel. The controller sets it: it leaves point mode or closes the panel.</summary>
+        public static Action<Form> OnEscape;
+
         public static Button Btn(string text, Color back, Color fore, double scale)
         {
-            var b = new Button();
+            var b = new TelicButton();
             b.Text = text; b.BackColor = back; b.ForeColor = fore; b.FlatStyle = FlatStyle.Flat;
             b.FlatAppearance.BorderColor = Blue; b.Font = F(13 * scale, true); b.UseVisualStyleBackColor = false; b.TabStop = true;
             return b;
@@ -65,6 +86,11 @@ namespace Telic
         protected override CreateParams CreateParams
         {
             get { var cp = base.CreateParams; cp.ExStyle |= Native.WS_EX_TOOLWINDOW; return cp; }   // out of the Alt+Tab list
+        }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape && Ui.OnEscape != null) { e.SuppressKeyPress = true; e.Handled = true; Ui.OnEscape(this); return; }
+            base.OnKeyDown(e);
         }
         public void Raise() { Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); }   // NOSIZE | NOMOVE | NOACTIVATE
     }
@@ -126,8 +152,9 @@ namespace Telic
             var r = Rectangle.FromLTRB(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
             dragRect = Rectangle.Empty;
             bool shift = (Control.ModifierKeys & Keys.Shift) == Keys.Shift;
-            double move = Math.Max(Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y)) / scale;   // points
-            if (move >= 5) ctl.PickFrame(r, shift); else ctl.PickAt(b, shift);
+            double move = Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Y - a.Y, 2)) / scale;   // points
+            if (!PointRules.IsClick(move, r.Width / scale, r.Height / scale)) ctl.PickFrame(r, shift);
+            else ctl.PickAt(move < PointRules.SlipPoints ? b : new Point(r.X + r.Width / 2, r.Y + r.Height / 2), shift);   // a click that slips is still a click
         }
 
         public void Render()
@@ -174,7 +201,7 @@ namespace Telic
 
         void DrawHint(Graphics g)
         {
-            string text = "\u25D0 POINT    Click: one part   Drag: a frame   Shift: add   Esc: leave";
+            string text = "\u25D0 POINT    Click: one part   Drag: an area   Shift: add or take out   Esc: leave";
             using (var f = Ui.F(14 * scale, true))
             {
                 var size = g.MeasureString(text, f);
@@ -185,36 +212,53 @@ namespace Telic
         }
     }
 
-    /// <summary>The comment box: the words, Send, Cancel. Ctrl+Enter sends.</summary>
+    /// <summary>The comment box: one numbered chip per pick (with 2 or more), the words, Send, Cancel. Ctrl+Enter sends.</summary>
     class CommentForm : Form
     {
         public event Action<string> SendRequested;
         public event Action Cancelled;
-        readonly TextBox tb; readonly Label head, err;
+        public event Action<int> PickRemoved;    // the person took one pick out with its chip
+        readonly TextBox tb; readonly Label head, err; readonly Panel body; readonly FlowLayoutPanel chips;
+        readonly Button send, cancel; readonly double scale;
+        const int ChipRowH = 62;
 
         public CommentForm(double scale)
         {
+            this.scale = scale;
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None; KeyPreview = true; BackColor = Ui.Blue;
             int w = Ui.S(380, scale), pad = Ui.S(3, scale);
-            Size = new Size(w, Ui.S(220, scale));
-            var body = new Panel { BackColor = Ui.Paper, Location = new Point(pad, pad), Size = new Size(w - 2 * pad, Height - 2 * pad) };
+            body = new Panel { BackColor = Ui.Paper, Location = new Point(pad, pad) };
             Controls.Add(body);
-            int m = Ui.S(10, scale), iw = body.Width - 2 * m;
+            int m = Ui.S(10, scale), iw = w - 2 * pad - 2 * m;
             head = Ui.Lbl("\u25D0 POINT", 13 * scale, true, Ui.Blue); head.SetBounds(m, m, iw, Ui.S(36, scale));
+            chips = new FlowLayoutPanel { AutoScroll = true, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Visible = false };
+            chips.SetBounds(m, m + Ui.S(38, scale), iw, Ui.S(ChipRowH, scale));
             tb = new TextBox { Multiline = true, Font = Ui.F(14 * scale, false), BorderStyle = BorderStyle.FixedSingle, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true };
-            tb.SetBounds(m, m + Ui.S(40, scale), iw, Ui.S(80, scale));
-            err = Ui.Lbl("", 12 * scale, true, Ui.OrangeDark); err.SetBounds(m, m + Ui.S(124, scale), iw, Ui.S(34, scale));
-            var send = Ui.Btn("\u2714 Send  (Ctrl+Enter)", Ui.Blue, Color.White, scale); send.SetBounds(m, body.Height - Ui.S(44, scale), Ui.S(210, scale), Ui.S(34, scale));
-            var cancel = Ui.Btn("Cancel", Ui.Paper, Ui.Blue, scale); cancel.SetBounds(m + Ui.S(220, scale), body.Height - Ui.S(44, scale), Ui.S(110, scale), Ui.S(34, scale));
-            body.Controls.AddRange(new Control[] { head, tb, err, send, cancel });
+            err = Ui.Lbl("", 12 * scale, true, Ui.OrangeDark);
+            send = Ui.Btn("\u2714 Send  (Ctrl+Enter)", Ui.Blue, Color.White, scale);
+            cancel = Ui.Btn("Cancel", Ui.Paper, Ui.Blue, scale);
+            body.Controls.AddRange(new Control[] { head, chips, tb, err, send, cancel });
+            Size = new Size(w, 0); Relayout(false);
             send.Click += (s, e) => DoSend();
             cancel.Click += (s, e) => { if (Cancelled != null) Cancelled(); };
-            tb.KeyDown += (s, e) =>
-            {
-                if (e.KeyCode == Keys.Enter && e.Control) { e.SuppressKeyPress = true; DoSend(); }
-                else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; if (Cancelled != null) Cancelled(); }
-            };
+            tb.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter && e.Control) { e.SuppressKeyPress = true; DoSend(); } };
+            Drag.Attach(this);
+        }
+
+        /// <summary>Lay the rows out again: the chip row takes room only when there are chips.</summary>
+        void Relayout(bool showChips)
+        {
+            int pad = Ui.S(3, scale), m = Ui.S(10, scale), iw = Width - 2 * pad - 2 * m;
+            int y = m + Ui.S(38, scale);
+            chips.Visible = showChips;
+            if (showChips) y += chips.Height + Ui.S(6, scale);
+            tb.SetBounds(m, y, iw, Ui.S(80, scale)); y += Ui.S(84, scale);
+            err.SetBounds(m, y, iw, Ui.S(34, scale)); y += Ui.S(38, scale);
+            send.SetBounds(m, y, Ui.S(210, scale), Ui.S(34, scale)); cancel.SetBounds(m + Ui.S(220, scale), y, Ui.S(110, scale), Ui.S(34, scale));
+            y += Ui.S(34, scale) + m;
+            body.Size = new Size(Width - 2 * pad, y);
+            Height = y + 2 * pad;
         }
 
         void DoSend() { if (SendRequested != null) SendRequested(tb.Text); }
@@ -224,13 +268,36 @@ namespace Telic
         public void ClearError() { err.Text = ""; }
         public void FocusWords() { tb.Focus(); }
 
+        /// <summary>One numbered chip per pick, each with a cross, when two or more are picked.</summary>
+        public void SetPicks(IList<string> names)
+        {
+            foreach (Control c in new List<Control>(chips.Controls.Cast<Control>())) { chips.Controls.Remove(c); c.Dispose(); }
+            bool show = names.Count >= 2;
+            for (int i = 0; show && i < names.Count; i++)
+            {
+                int at = i;
+                var chip = Ui.Btn((i + 1) + "  " + Limits.Trim(names[i], 18) + "  \u2716", Ui.PaperBlue, Ui.Ink, scale);
+                chip.Font = Ui.F(12 * scale, true); chip.AutoSize = true; chip.Margin = new Padding(0, 0, Ui.S(4, scale), Ui.S(4, scale));
+                new ToolTip().SetToolTip(chip, "Take " + names[i] + " out of this note");
+                chip.Click += (s, e) => { if (PickRemoved != null) PickRemoved(at); };
+                chips.Controls.Add(chip);
+            }
+            int before = Height; Relayout(show);
+            if (before != Height && Visible) Top = Math.Max(0, Top);
+        }
+
         public void PlaceNear(Rectangle partPx)
         {
+            if (Drag.Moved(this)) return;     // the person put it there: it stays
             var area = Ui.WorkAreaAt(new Point(partPx.X + partPx.Width / 2, partPx.Y + partPx.Height / 2));
-            var r = new Rectangle(partPx.Right + 12, partPx.Y, Width, Height);
-            if (r.Right > area.Right) r.X = partPx.X - Width - 12;
-            if (r.X < area.Left) { r.X = partPx.X; r.Y = partPx.Bottom + 12; }
-            Bounds = Ui.Clamp(r, area);
+            var b = PanelLayout.Beside(new Rect(partPx.X, partPx.Y, partPx.Width, partPx.Height), Width, Height, new Rect(area.X, area.Y, area.Width, area.Height), 12);
+            Bounds = new Rectangle((int)b.X, (int)b.Y, Width, Height);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; e.Handled = true; if (Ui.OnEscape != null) Ui.OnEscape(this); else if (Cancelled != null) Cancelled(); return; }
+            base.OnKeyDown(e);
         }
     }
 
@@ -266,85 +333,6 @@ namespace Telic
         }
     }
 
-    /// <summary>A card next to a part: an agent message, a question, or a DONE row.</summary>
-    class CardForm : ToolForm
-    {
-        public string Key;                 // the id kept in app-state.json
-        public string Surface, NoteId;
-        public string PartSelector; public Rect? StoredPx;
-        public event Action<CardForm> Dismissed;
-        public event Action<CardForm, string> Replied;     // a reply to an agent message
-        public event Action<CardForm, string> Answered;    // an answer to a question
-        readonly double scale;
-
-        /// <param name="kind">agent, question or done</param>
-        public CardForm(string kind, string partName, string text, IList<string> choices, double scale)
-        {
-            this.scale = scale;
-            bool blue = kind == "done";
-            BackColor = blue ? Ui.Blue : Ui.Orange;
-            int w = Ui.S(340, scale), pad = Ui.S(3, scale), m = Ui.S(10, scale);
-            var body = new Panel { BackColor = blue ? Ui.PaperBlue : Ui.PaperOrange, Location = new Point(pad, pad) };
-            Controls.Add(body);
-            string glyph = kind == "agent" ? "\u2733 CLAUDE" : kind == "question" ? "? QUESTION" : kind == "notice" ? "\u2716 NOTICE" : "\u2714 DONE";
-            var head = Ui.Lbl(glyph + "   " + partName, 13 * scale, true, blue ? Ui.Blue : Ui.OrangeDark);
-            int iw = w - 2 * pad - 2 * m, y = m;
-            head.SetBounds(m, y, iw, Ui.S(24, scale)); body.Controls.Add(head); y += Ui.S(28, scale);
-            var msg = Ui.Lbl(text, 14 * scale, false, Ui.Ink);
-            int lines = Math.Min(8, Math.Max(2, text.Length / 36 + 1 + text.Split('\n').Length - 1));
-            msg.SetBounds(m, y, iw, Ui.S(19, scale) * lines); body.Controls.Add(msg); y += msg.Height + m;
-            if (kind == "question")
-            {
-                int bx = m;
-                foreach (var c in choices)
-                {
-                    var b = Ui.Btn(c, Ui.PaperOrange, Ui.Ink, scale); b.FlatAppearance.BorderColor = Ui.Orange;
-                    string choice = c;
-                    b.SetBounds(m, y, iw, Ui.S(32, scale)); y += Ui.S(36, scale); body.Controls.Add(b);
-                    b.Click += (s, e) => { if (Answered != null) Answered(this, choice); };
-                }
-                var tb = new TextBox { Font = Ui.F(14 * scale, false) }; tb.SetBounds(m, y, iw - Ui.S(80, scale), Ui.S(28, scale));
-                var ok = Ui.Btn("Answer", Ui.Orange, Ui.Ink, scale); ok.FlatAppearance.BorderColor = Ui.Orange; ok.SetBounds(m + iw - Ui.S(74, scale), y, Ui.S(74, scale), Ui.S(28, scale));
-                body.Controls.Add(tb); body.Controls.Add(ok); y += Ui.S(36, scale);
-                ok.Click += (s, e) => { if (tb.Text.Trim().Length > 0 && Answered != null) Answered(this, tb.Text); };
-                tb.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (tb.Text.Trim().Length > 0 && Answered != null) Answered(this, tb.Text); } };
-            }
-            else if (kind == "agent")
-            {
-                var tb = new TextBox { Font = Ui.F(14 * scale, false) }; tb.SetBounds(m, y, iw - Ui.S(80, scale), Ui.S(28, scale));
-                var ok = Ui.Btn("Reply", Ui.Blue, Color.White, scale); ok.SetBounds(m + iw - Ui.S(74, scale), y, Ui.S(74, scale), Ui.S(28, scale));
-                body.Controls.Add(tb); body.Controls.Add(ok); y += Ui.S(36, scale);
-                ok.Click += (s, e) => { if (tb.Text.Trim().Length > 0 && Replied != null) Replied(this, tb.Text); };
-                tb.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (tb.Text.Trim().Length > 0 && Replied != null) Replied(this, tb.Text); } };
-            }
-            if (kind != "question")
-            {
-                var close = Ui.Btn(kind == "done" ? "\u2714 Got it" : "Close", Ui.Paper, Ui.Blue, scale);
-                close.SetBounds(m, y, Ui.S(110, scale), Ui.S(30, scale)); body.Controls.Add(close); y += Ui.S(36, scale);
-                close.Click += (s, e) => { if (Dismissed != null) Dismissed(this); };
-            }
-            body.Size = new Size(w - 2 * pad, y + m);
-            Size = new Size(w, body.Height + 2 * pad);
-        }
-
-        public void PlaceNear(Rectangle partPx, IList<CardForm> others)
-        {
-            var area = Ui.WorkAreaAt(new Point(partPx.X + partPx.Width / 2, partPx.Y + partPx.Height / 2));
-            var r = new Rectangle(partPx.Right + 12, partPx.Y, Width, Height);
-            if (r.Right > area.Right) r.X = partPx.X - Width - 12;
-            if (r.X < area.Left) { r.X = partPx.X; r.Y = partPx.Bottom + 12; }
-            r = Ui.Clamp(r, area);
-            bool moved = true; int guard = 0;
-            while (moved && guard++ < 20)     // cards for one note do not cover each other
-            {
-                moved = false;
-                foreach (var o in others)
-                    if (!ReferenceEquals(o, this) && o.Visible && o.Bounds.IntersectsWith(r)) { r.Y = o.Bounds.Bottom + 6; r = Ui.Clamp(r, area); moved = true; }
-            }
-            Bounds = r;
-        }
-    }
-
     /// <summary>The notes list: edit the words, delete one, delete all, send now.</summary>
     class ListForm : Form
     {
@@ -357,7 +345,7 @@ namespace Telic
 
         public ListForm(double scale)
         {
-            Text = "Telic notes"; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.None;
+            Text = "Telic notes"; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.None; KeyPreview = true;
             FormBorderStyle = FormBorderStyle.FixedToolWindow; BackColor = Ui.Paper;
             ClientSize = new Size(Ui.S(520, scale), Ui.S(340, scale));
             int m = Ui.S(10, scale), iw = ClientSize.Width - 2 * m;
@@ -374,6 +362,12 @@ namespace Telic
             del.Click += (s, e) => { var r = Current(); if (r != null && DeletedOne != null) DeletedOne(r); };
             all.Click += (s, e) => { if (DeletedAll != null) DeletedAll(); };
             now.Click += (s, e) => { if (SendNow != null) SendNow(); };
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; e.Handled = true; if (Ui.OnEscape != null) Ui.OnEscape(this); return; }
+            base.OnKeyDown(e);
         }
 
         Row Current() { return box.SelectedIndex >= 0 && box.SelectedIndex < rows.Count ? rows[box.SelectedIndex] : null; }
