@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.30.19 (2026-12-21)
+The owner's words: "set tiered permissions- so people can connect telix to specific apps - permissions rights. What we just made is global but not every one will like that."
+- **A level for each app.** Telic Desktop now asks, per app, what it may take: ⊘ Off (Telic cannot point at the app), ◔ Name only (the part's name and your note), ◑ Name and text (adds a short piece of the part's text), ● Full (adds a picture). Each level adds to the one before it.
+- **Settings > Apps.** "Other apps" sets the level for every app with no rule (default Full, as before). "Add app" gives one open app its own rule; each rule has a level menu and a remove button.
+- **The menu bar menu** shows the app in front with its level, and a submenu to change it in one click.
+- **The global switches still win.** Picture of the part off, or A little of its text off, turns that off for every app, whatever its level.
+- **Where it is checked.** A click, a frame and a picture-only spot all go through the level. A frame across two apps leaves out every part of an app that is off. An unknown level word in settings.json reads as Off, so a typo never gives more access.
+- **README pictures.** The page now opens with an animated loop on a sample app; `TelicDesktop --hero-png DIR` draws its frames.
+- **Checks.** `swift test` passes (42, with 8 new tests for the levels). Settings drawn in light and dark. Not tested live: a click on an app that is Off.
+
 ## 0.30.18 (2026-12-21)
 The owner's words: "Make the ui sexier. Add tool tips to everything", then, on the Design canvas: look "B but also dark mode option", icons "4".
 - **One look, light or dark.** Every panel (comment box, chip, notes list, cards, review, Settings, permission card) uses "Native frost": the Mac's own blur under a light or dark tint, a bold title, grouped rows. Settings > Appearance picks System, Light or Dark.

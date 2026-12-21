@@ -554,6 +554,8 @@ final class SettingsModel: ObservableObject {
     @Published var dictKey = "none"
     @Published var recordingDict = false
     @Published var look = ""           // "", "light" or "dark": the Appearance choice ("" follows the Mac)
+    @Published var appDefault = AppAccess.full
+    @Published var apps: [AppRule] = []
 }
 
 /// Settings, as in look B: a header, then grouped rows of a short name and its control. Details are in the hover text.
@@ -565,6 +567,8 @@ struct SettingsView: View {
     var changed: () -> Void
     var permissions: () -> Void
     var recordDict: () -> Void = {}
+    var setApp: (String, String, AppAccess?) -> Void = { _, _, _ in }
+    var running: () -> [(bundle: String, name: String)] = { [] }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             PanelHead(title: "Settings", line: "Telic Desktop · hover a row to see what it does", ico: .settings, tip: "Telic settings. They save as you change them.") { EmptyView() }
@@ -627,6 +631,33 @@ struct SettingsView: View {
                     }
                 }
             }
+            group {
+                row("Other apps", "What Telic may take from an app with no rule below. Each level adds to the one before it.") {
+                    levelPicker($s.appDefault).onChange(of: s.appDefault) { changed() }
+                        .accessibilityLabel("Other apps, \(s.appDefault.label)")
+                }
+                ForEach(s.apps, id: \.bundle_id) { r in
+                    line
+                    row(r.name, "\(r.name) (\(r.bundle_id)): \(AppAccess(r.level).tip)") {
+                        levelPicker(Binding(get: { AppAccess(r.level) }, set: { setApp(r.bundle_id, r.name, $0) }))
+                            .accessibilityLabel("\(r.name), \(AppAccess(r.level).label)")
+                        Button { setApp(r.bundle_id, r.name, nil) } label: { TIcon(.delete, 12) }.buttonStyle(GhostStyle(size: 24))
+                            .help("Remove the rule: \(r.name) follows Other apps again").accessibilityLabel("Remove the rule for \(r.name)")
+                    }
+                }
+                line
+                HStack {
+                    Menu {
+                        let have = Set(s.apps.map(\.bundle_id))
+                        ForEach(running().filter { !have.contains($0.bundle) }, id: \.bundle) { a in
+                            Button(a.name) { setApp(a.bundle, a.name, .name) }
+                        }
+                    } label: { Label("Add app", systemImage: "plus") }
+                    .menuStyle(.borderlessButton).fixedSize()
+                    .help("Give one open app its own level. It starts at Name only; change it after.")
+                    Spacer()
+                }.padding(.horizontal, 12).padding(.vertical, 8)
+            }
             HStack(spacing: 8) {
                 Button("Permissions", action: permissions).buttonStyle(SoftStyle())
                     .help("Open the permission card: Accessibility and Screen Recording")
@@ -637,6 +668,10 @@ struct SettingsView: View {
                       tip: p.scr ? "Screen Recording is on: notes can take a picture" : "Screen Recording is off: notes go with no picture", size: 10)
             }
         }.padding(16).frame(width: 420)
+    }
+    func levelPicker(_ b: Binding<AppAccess>) -> some View {
+        Picker("", selection: b) { ForEach(AppAccess.allCases, id: \.self) { Text("\($0.symbol) \($0.label)").tag($0).help($0.tip) } }
+            .labelsHidden().pickerStyle(.menu).frame(width: 150)
     }
     var line: some View { Rectangle().fill(Theme.edge).frame(height: 1).padding(.horizontal, 12) }
     func group<C: View>(@ViewBuilder _ c: () -> C) -> some View {

@@ -65,6 +65,7 @@ final class Controller: NSObject, OverlayDelegate {
     private var pictures: [String: Data] = [:]        // part id -> PNG bytes, until the note is sent
     private var editing: (surface: String, id: String)?
     private var flash: String?
+    private var blocked: String?      // the app a pick was refused for (its level is off), for the message
 
     // panels
     private var commentPanel: CommentPanel?
@@ -152,6 +153,7 @@ final class Controller: NSObject, OverlayDelegate {
         setModel.key = (PointKey.parse(model.point) ?? .default).symbols
         setModel.wait = settings.wait; setModel.picture = settings.picture != false; setModel.excerpt = settings.text_excerpt != false
         setModel.cardText = cardSize; setModel.look = settings.appearance ?? ""
+        setModel.appDefault = settings.access(nil); setModel.apps = settings.app_rules ?? []
         setModel.engine = settings.dictation_engine ?? ""
         setModel.dictKey = settings.dictation_key.flatMap { PointKey.parse($0)?.symbols } ?? "none"
         setModel.problem = keyProblem
@@ -162,7 +164,9 @@ final class Controller: NSObject, OverlayDelegate {
             perm.ax = AXHit.trusted(); perm.scr = Shot.allowed()
             let host = NSHostingView(rootView: SettingsView(s: setModel, p: perm, record: { [weak self] in self?.recordKey() }, reset: { [weak self] in self?.resetKey() },
                                                             changed: { [weak self] in self?.settingsChanged() }, permissions: { [weak self] in self?.showPermissions() },
-                                                            recordDict: { [weak self] in self?.recordDictKey() }))
+                                                            recordDict: { [weak self] in self?.recordDictKey() },
+                                                            setApp: { [weak self] b, n, l in self?.setAccess(l, bundle: b, name: n) },
+                                                            running: { Controller.runningApps() }))
             w.contentView = host
             w.setContentSize(host.fittingSize)
             w.center(); w.level = .floating
@@ -228,8 +232,29 @@ final class Controller: NSObject, OverlayDelegate {
             snap("review", ReviewView(m: rm, box: TextBox(), reply: { _, _ in }, dismiss: { _ in }, close: {}, moved: {}))
             let pm = PermissionModel(); pm.ax = true; pm.scr = false
             let sm = SettingsModel(); sm.key = "⌥C"; sm.engine = "superwhisper"; sm.dictKey = "⌥Space"; sm.look = look
+            sm.apps = [AppRule(bundle_id: "com.apple.mail", name: "Mail", level: "off"), AppRule(bundle_id: "com.apple.Notes", name: "Notes", level: "name")]
             snap("settings", window: true, SettingsView(s: sm, p: pm, record: {}, reset: {}, changed: {}, permissions: {}))
             snap("permissions", window: true, PermissionView(p: pm, open: { _ in }, restart: {}, done: {}))
+        }
+    }
+
+    /// `--hero-png DIR`: the README scene, steps 1 to 5, as DIR/hero-<step>-light.png and -dark.png. Sample data only.
+    @MainActor func renderHero(to dir: String) {
+        for look in ["light", "dark"] {
+            for step in 1...5 {
+                let part = URL(fileURLWithPath: "\(dir)/hero-part-\(look).png")
+                let v = NSHostingView(rootView: HeroScene(step: step, shot: FileManager.default.fileExists(atPath: part.path) ? part : nil))
+                let w = NSWindow(contentRect: NSRect(origin: CGPoint(x: -10000, y: -10000), size: HeroScene.size), styleMask: [.borderless], backing: .buffered, defer: false)
+                w.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua); w.contentView = v; w.orderFrontRegardless()
+                v.layoutSubtreeIfNeeded(); v.display()
+                if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/hero-\(step)-\(look).png"))
+                    // Step 1 gives the cards their picture: the Book button with some room around it.
+                    if step == 1, let cg = rep.cgImage, case let kx = CGFloat(rep.pixelsWide) / HeroScene.size.width, case let ky = CGFloat(rep.pixelsHigh) / HeroScene.size.height,
+                       let crop = cg.cropping(to: CGRect(x: 214 * kx, y: 490 * ky, width: 180 * kx, height: 96 * ky)) {
+                        try? NSBitmapImageRep(cgImage: crop).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/hero-part-\(look).png"))
+                    } }
+                w.orderOut(nil)
+            }
         }
     }
 
@@ -377,6 +402,7 @@ final class Controller: NSObject, OverlayDelegate {
         settings.dictation_engine = setModel.engine.isEmpty ? nil : setModel.engine
         let sizeChanged = cardSize != setModel.cardText || engineChanged
         settings.card_text = setModel.cardText == .system ? nil : setModel.cardText.rawValue
+        settings.app_default = setModel.appDefault == .full ? nil : setModel.appDefault.rawValue
         if (settings.appearance ?? "") != setModel.look { settings.appearance = setModel.look.isEmpty ? nil : setModel.look; applyLook() }
         do { try settings.save(store.settingsURL) } catch { setModel.problem = "Not saved: \(error.localizedDescription)" }
         wait = Wait(seconds: settings.wait)
@@ -427,11 +453,12 @@ final class Controller: NSObject, OverlayDelegate {
     }
 
     func overlayClick(cg: CGPoint, additive: Bool) {
+        blocked = nil
         // No app names a part here (a canvas, a game, a widget with no labels): pick the spot by its picture instead.
         let named = AXHit.element(at: cg).flatMap { AXHit.describe($0, allowValue: settings.text_excerpt != false) }.flatMap(makePart)
         let disp = currentDisplays().first { $0.frame.contains(Double(cg.x), Double(cg.y)) }
         guard let part = named ?? disp.flatMap({ makePart(AXHit.spot(at: cg, in: $0.frame)) }) else {
-            say("✖ Nothing there to pick. Try the part next to it."); return
+            say(blocked.map { "⊘ Telic is off for \($0). Change it in Settings > Apps." } ?? "✖ Nothing there to pick. Try the part next to it."); return
         }
         add([part], additive: additive)
     }
@@ -439,6 +466,7 @@ final class Controller: NSObject, OverlayDelegate {
     /// A drag picks the whole area as one part (a widget, a panel, a group of buttons), with its picture.
     /// The part's text names the parts inside it, so the worker can read what the area holds.
     func overlayFrame(cg frame: Rect, additive: Bool) {
+        blocked = nil
         if frame.w < 24, frame.h < 24 { overlayClick(cg: CGPoint(x: frame.x + frame.w / 2, y: frame.y + frame.h / 2), additive: additive); return }
         let cols = max(2, min(14, Int(frame.w / 20))), rows = max(2, min(14, Int(frame.h / 20)))
         var els: [AXUIElement] = []
@@ -449,7 +477,10 @@ final class Controller: NSObject, OverlayDelegate {
         var names: [String] = [], inside: [(AXUIElement, AXHit.Draft)] = [], owners: [pid_t: Int] = [:]
         for e in els.prefix(80) {
             guard let f = AXHit.frame(e), let inter = frame.intersection(f), inter.w * inter.h >= 0.5 * f.w * f.h,
-                  let d = AXHit.describe(e, allowValue: settings.text_excerpt != false) else { continue }
+                  var d = AXHit.describe(e, allowValue: settings.text_excerpt != false) else { continue }
+            let level = settings.access(d.bundle)
+            if level == .off { blocked = d.app; continue }   // an app that is off adds nothing, not even a name
+            if level < .text { d.value = nil }
             inside.append((e, d))
             owners[AXHit.pid(e), default: 0] += 1
             let label = [d.value, d.title, d.desc].compactMap { $0 }.first { !$0.isEmpty }
@@ -463,7 +494,7 @@ final class Controller: NSObject, OverlayDelegate {
         let holds = names.isEmpty ? "" : "Holds: " + names.joined(separator: "; ")
         let owner = owners.max { $0.value < $1.value }?.key
         guard let part = makePart(AXHit.area(frame, holds: Limits.trim(holds, Limits.excerptChars), owner: owner)) else {
-            say("✖ Nothing picked: drag inside one display."); return
+            say(blocked.map { "⊘ Telic is off for \($0). Change it in Settings > Apps." } ?? "✖ Nothing picked: drag inside one display."); return
         }
         add([part], additive: additive)
     }
@@ -474,13 +505,19 @@ final class Controller: NSObject, OverlayDelegate {
     }
 
     func makePart(_ d: AXHit.Draft) -> Part? {
+        var d = d
+        let level = settings.access(d.bundle)
+        if level == .off { blocked = d.app; return nil }
+        if level < .text, d.role != "AXArea" { d.value = nil }
         let displays = currentDisplays()
         guard let disp = Place.display(for: d.frame, in: displays) else { return nil }
         let surface = routes.surface(bundle: d.bundle, app: d.app, title: d.window, url: d.url)
         let (name, kind) = AXHit.plainName(d)
         let box = Place.localBox(d.frame, on: disp)
-        let excerpt = d.role == "AXScreenSpot" ? "Picture only: no app names a part at this spot. If the picture is not clear, ask the person what it shows."
+        let excerpt = d.role == "AXScreenSpot" ? (level == .full ? "Picture only: no app names a part at this spot. If the picture is not clear, ask the person what it shows."
+                                                                 : "No app names a part at this spot, and \(d.app) allows no picture. Ask the person what it shows.")
             : d.role == "AXArea" ? (d.value ?? "A whole area, picture only: no app names a part inside it.")
+            : level < .text ? nil
             : [d.value, d.title, d.desc].compactMap { $0 }.map { Limits.trim($0, Limits.excerptChars) }.first { !$0.isEmpty }
         return Part(id: AXPath.partID(bundle: d.bundle, steps: d.steps), name: name, kind: kind, surface: surface,
                     location: Limits.trim(d.window.isEmpty ? d.app : "\(d.app): \(d.window)", 120), box: box,
@@ -489,6 +526,22 @@ final class Controller: NSObject, OverlayDelegate {
                                      description: d.desc.map { Limits.trim($0, 120) }.flatMap { $0.isEmpty ? nil : $0 }, display: DisplayRef(index: disp.index, origin: Origin(x: disp.frame.x, y: disp.frame.y), scale: disp.scale),
                                      url: d.url.map { Limits.trim($0, 300) }),
                     text: excerpt)
+    }
+
+    /// Set one app's level (nil: the app follows the default again), save, and show it in Settings.
+    func setAccess(_ level: AppAccess?, bundle: String, name: String) {
+        settings.setAccess(level, bundle: bundle, name: name)
+        do { try settings.save(store.settingsURL) } catch { setModel.problem = "Not saved: \(error.localizedDescription)" }
+        setModel.apps = settings.app_rules ?? []
+    }
+
+    /// Apps a person can add a rule for: the running apps with a window, not Telic itself.
+    static func runningApps() -> [(bundle: String, name: String)] {
+        let me = Bundle.main.bundleIdentifier
+        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+            .compactMap { a in a.bundleIdentifier.flatMap { $0 == me ? nil : ($0, a.localizedName ?? $0) } }
+        return Dictionary(apps, uniquingKeysWith: { a, _ in a }).map { (bundle: $0.key, name: $0.value) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     func currentDisplays() -> [Display] {
@@ -512,7 +565,7 @@ final class Controller: NSObject, OverlayDelegate {
         if additive, parts.count == 1, let i = draft.firstIndex(where: { $0.id == parts[0].id }) { removePick(i); return }
         for p in parts where !draft.contains(where: { $0.id == p.id }) && draft.count < Limits.maxParts {
             draft.append(p); draftRects.append(cgRect(of: p))
-            if settings.picture != false, let st = p.state, let id = displayID(st.display.index) {
+            if settings.picture != false, settings.access(p.state?.bundle_id) == .full, let st = p.state, let id = displayID(st.display.index) {
                 let b = cgRect(of: p), disp = currentDisplays()[st.display.index]
                 // A small part gets some room around it in the picture, so the worker sees where it sits.
                 let pw = max(b.w, 220), ph = max(b.h, 140), r = Rect(x: b.x + b.w / 2 - pw / 2, y: b.y + b.h / 2 - ph / 2, w: pw, h: ph)

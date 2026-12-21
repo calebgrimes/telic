@@ -134,6 +134,19 @@ Every panel, in light and in dark:
 
 ![The same panels in dark mode](docs/images/desktop-dark.png)
 
+**Choose what Telic sees, app by app (0.30.19).** Each app gets one of four levels. Each level adds to the one before it.
+
+| Level | What goes with your note |
+|---|---|
+| ⊘ Off | Nothing: Telic cannot point at the app |
+| ◔ Name only | The part's name |
+| ◑ Name and text | The name and a short piece of the part's text |
+| ● Full | The name, the text and a picture of the part (the default) |
+
+Set them in Settings > Apps: "Other apps" is the level for every app with no rule, and "Add app" gives one open app its own level. The menu bar menu also shows the app in front with its level, one click to change. The Picture and Text switches still turn those off for every app.
+
+![Settings > Apps in light and dark: Other apps at Full, Mail at Off, Notes at Name only](docs/images/desktop-apps.png)
+
 **The look (0.30.18).** Every panel uses one look, a frosted surface with the Mac's own blur, in light or dark. Settings > Appearance picks System, Light or Dark. Telic draws its own icon set. Each state has its own shape and a word beside it, so color is never the only signal (blue for good, orange for needs you). Hover over any control, icon, row or menu item to see what it does.
 
 ![The Telic icon set: waiting, working, asks, done, no picture, point, send, cancel, delete, edit, reply, dictate, settings, notes, back, next, pause](docs/images/desktop-icons.svg)
@@ -142,16 +155,16 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 
 | Spec | Telic Desktop for the Mac |
 |---|---|
-| Version | 0.30.18 |
+| Version | 0.30.19 |
 | Runs on | macOS 14 (Sonoma) or newer. The app is built on the Mac that runs it |
 | Size | About 2.4 MB, one menu bar app, no Dock icon |
 | Built with | Swift, SwiftUI and AppKit. Command Line Tools are enough; no Xcode |
-| Permissions | Accessibility (required). Screen Recording (optional: a picture of the part). The app never asks by itself; it shows one card that names the pane |
+| Permissions | Accessibility (required). Screen Recording (optional: a picture of the part). The app never asks by itself; it shows one card that names the pane. Per app: Off, Name only, Name and text, or Full |
 | Point key | Option+C by default. Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. The same key as the Point key in every Telic page |
 | Wait before sending | 20 s by default, 5 to 600 s |
-| Settings | Point key, wait, picture, text excerpt, Appearance (System, Light, Dark), card text size, dictation app (Superwhisper or Wispr Flow) and its key |
+| Settings | Point key, wait, picture, text excerpt, Appearance (System, Light, Dark), card text size, dictation app (Superwhisper or Wispr Flow) and its key, a level for each app |
 | Network | None: no listener, no telemetry. The app rings the worker with `python3 mcp/server.py --wake` |
-| Tests | `swift test`: 34 tests (geometry, AX paths, routes, the Point key, the wait, the store, the icon path reader) |
+| Tests | `swift test`: 42 tests (geometry, AX paths, routes, the Point key, the wait, the store, the icon path reader, the app levels) |
 
 - **Build it:** `cd templates/desktop/mac && swift build`. `scripts/make-app.sh` makes `.build/Telic Desktop.app`. It installs nothing and adds no login item. Run `scripts/make-signing-key.sh` once per Mac, so a rebuild keeps the permission switches.
 - **Routes:** `~/.config/telic/desktop/routes.json` says which app goes to which surface (by bundle id, window title or localhost port). An app with no route goes to the surface `desktop`. Add a surface with adapter `desktop` to `~/.config/telic/surfaces.json` (see `mcp/surfaces.example.json`).

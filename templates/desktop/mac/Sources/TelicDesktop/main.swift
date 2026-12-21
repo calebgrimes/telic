@@ -10,6 +10,7 @@ import TelicCore
 //   TelicDesktop --settings  start with the Settings window open
 //   TelicDesktop --settings-png FILE [--dark]  draw the Settings window to a PNG and quit; for checks, no permission needed
 //   ... --cards-png FILE --text system|larger|largest   the same at a card text size
+//   TelicDesktop --hero-png DIR            draw the README scene (steps 1 to 5) in light and dark
 //   TelicDesktop --hover-test FILE.png [--review]  show a card (or the review list), move the pointer onto its picture, print HOVER-OK or HOVER-FAIL
 //   TelicDesktop --review   start with the review list open (changes whose app is closed)
 //   TelicDesktop --demo     start with a made-up part and the comment box open (shows the look; needs no permission)
@@ -51,6 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ctl.renderCards(to: args[i + 1], size: size); NSApp.terminate(nil)
         } else if let i = args.firstIndex(of: "--panels-png"), i + 1 < args.count {
             ctl.renderPanels(to: args[i + 1]); NSApp.terminate(nil)
+        } else if let i = args.firstIndex(of: "--hero-png"), i + 1 < args.count {
+            ctl.renderHero(to: args[i + 1]); NSApp.terminate(nil)
         } else if let i = args.firstIndex(of: "--settings-png"), i + 1 < args.count {
             ctl.renderSettings(to: args[i + 1], dark: args.contains("--dark")); NSApp.terminate(nil)
         } else if args.contains("--settings") { ctl.showSettings()
@@ -75,6 +78,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func permissions() { ctl.showPermissions() }
     @objc func reload() { ctl.loadConfig(); ctl.refresh() }
     @objc func settings() { ctl.showSettings() }
+    @objc func setFrontAccess(_ sender: NSMenuItem) {
+        guard let v = sender.representedObject as? [String], v.count == 3 else { return }
+        ctl.setAccess(v[2].isEmpty ? nil : AppAccess(v[2]), bundle: v[0], name: v[1])
+    }
     @objc func quit() { NSApp.terminate(nil) }
 }
 
@@ -90,6 +97,20 @@ extension AppDelegate: NSMenuDelegate {
         if r > 0 { add("✳ Review \(r) change\(r == 1 ? "" : "s")", #selector(reviewChanges), tip: "Claude's answers whose app is closed wait here"); menu.addItem(.separator()) }
         add("◎ Point on the screen (\(ctl.model.point))", #selector(point), tip: "Point at any part of any app, then write what should change. Esc ends.")
         add("Notes (\(ctl.model.rows.count))", #selector(notes), tip: "Your notes: the waiting ones and the ones Claude has")
+        // The app in front when the menu opens (a menu bar menu does not bring Telic forward).
+        if let front = NSWorkspace.shared.frontmostApplication, let b = front.bundleIdentifier, b != Bundle.main.bundleIdentifier {
+            let name = front.localizedName ?? b, now = ctl.settings.access(b), own = ctl.settings.app_rules?.contains { $0.bundle_id == b } == true
+            let sub = NSMenu()
+            for l in AppAccess.allCases {
+                let i = NSMenuItem(title: "\(l.symbol) \(l.label)", action: #selector(setFrontAccess(_:)), keyEquivalent: "")
+                i.target = self; i.representedObject = [b, name, l.rawValue]; i.state = own && now == l ? .on : .off; i.toolTip = l.tip; sub.addItem(i)
+            }
+            sub.addItem(.separator())
+            let d = NSMenuItem(title: "Use Other apps (\(ctl.settings.access(nil).label))", action: #selector(setFrontAccess(_:)), keyEquivalent: "")
+            d.target = self; d.representedObject = [b, name, ""]; d.state = own ? .off : .on; d.toolTip = "No rule: \(name) follows the Other apps level in Settings"; sub.addItem(d)
+            let item = NSMenuItem(title: "\(now.symbol) \(name): \(now.label)", action: nil, keyEquivalent: ""); item.submenu = sub
+            item.toolTip = "What Telic may take from \(name). Each level adds to the one before it."; menu.addItem(item)
+        }
         menu.addItem(.separator())
         add("Settings…", #selector(settings), ",", tip: "The Point key, the wait, light or dark, card text size, dictation")
         add("Permissions", #selector(permissions), tip: "Accessibility and Screen Recording: what is on, and how to switch them on")
