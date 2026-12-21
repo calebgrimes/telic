@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if xy.count == 2 { ctl.debugPick(CGPoint(x: xy[0], y: xy[1])) }
             if let j = args.firstIndex(of: "--send"), j + 1 < args.count {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [ctl = self.ctl] in ctl.debugSend(args[j + 1]); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) } }
-            }
+            } else { NSApp.terminate(nil) }   // a test click closes at once: it must not leave point mode open on the screen
         } else if let i = args.firstIndex(of: "--settings-png"), i + 1 < args.count {
             ctl.renderSettings(to: args[i + 1], dark: args.contains("--dark")); NSApp.terminate(nil)
         } else if args.contains("--settings") { ctl.showSettings()
