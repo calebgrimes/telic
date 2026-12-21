@@ -119,7 +119,7 @@ A page you publish as a Claude artifact (a report, a doc, a one-off page) can ca
 Telic Desktop is a small menu bar app that puts a see-through layer over your screens, so you can point at any app, not only a review page.
 
 1. **Point.** Press the Point key (Option+C). Click a part of any app: a button, a window, a file on the desktop. Drag a frame to pick one whole area (a widget, a panel), with its picture and the names of the parts inside it. Hold Shift to add more parts; each one gets a number. Shift-click a picked part, or its ✕ in the comment box, to take it out.
-2. **Write.** Type what should change and press ⌘↩. The note waits 20 seconds in the notes list, so you can make several notes in one pass, edit them, or send now.
+2. **Write.** Type what should change and press Command+Return. The note waits 20 seconds in the notes list, so you can make several notes in one pass, edit them, or send now.
 3. **The worker answers at the part.** The note goes to the AI worker for that app. Its answer comes back on a card next to the part: what it will do (working), a question with choices (asks), or what changed (done). Reply on the card, type an answer, or dictate one. If the app is closed when the answer comes, the card waits: the menu bar icon shows a count, and Review walks you through each change.
 
 ![Telic Desktop in light mode: the comment box with three numbered parts, the notes list, three answer cards, and Settings](docs/images/desktop-light.png)
