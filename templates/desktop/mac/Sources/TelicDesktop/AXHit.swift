@@ -45,6 +45,9 @@ enum AXHit {
             // Below the apps (a negative layer) is the desktop: Finder's icons, then the wallpaper. Those are parts too.
             let layer = w[kCGWindowLayer as String] as? Int ?? 0
             if layer > 0, ww * hh >= bigArea { continue }
+            // A desktop widget layer (Übersicht and the like) can cover the whole screen with see-through boxes.
+            // A file or folder icon on the desktop under the point wins over such a box.
+            if layer < 0, let icon = desktopIcon(at: p) { return icon }
             tried.insert(owner)
             let app = AXUIElementCreateApplication(owner)
             wake(app, owner)
@@ -62,6 +65,16 @@ enum AXHit {
         var el: AXUIElement?
         guard AXUIElementCopyElementAtPosition(systemWide, Float(p.x), Float(p.y), &el) == .success, let e = el else { return nil }
         return pid(e) == me ? nil : e
+    }
+
+    /// A Finder desktop item (its icon or its name) at the point, else nil.
+    static func desktopIcon(at p: CGPoint) -> AXUIElement? {
+        guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else { return nil }
+        var el: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(finder.processIdentifier), Float(p.x), Float(p.y), &el) == .success,
+              let e = el, let f = frame(e), f.contains(Double(p.x), Double(p.y)), f.w * f.h < 300 * 300 else { return nil }
+        let role = attr(e, kAXRoleAttribute) as? String ?? ""
+        return ["AXImage", "AXTextField", "AXStaticText"].contains(role) ? e : nil
     }
 
     /// Ask an app to build its full accessibility tree. Chromium, Electron, and some web views build it only when asked.

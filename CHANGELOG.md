@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.15 (2026-12-20)
+The owner's report: "telic isn't recognizing the desktop files rn. and also - i want a way to deselect items when i multiselect".
+- **A desktop file wins over a widget box.** A desktop widget app can lay a see-through box over the whole screen. When the point falls on a file or folder icon on the desktop (or its name), the overlay now picks that file, not the widget box above it.
+- **Take one pick out.** With two or more picks, the comment box shows one numbered chip per pick, each with ✕. Shift-click on a picked part also takes it out again. The last one out closes the box.
+- **Checks.** A test build of the hit test, with the front app left out, named the desktop files "My BS" and a PDF at their icons, and "Desktop group" on an empty spot. swift test passes.
+
 ## 0.30.14 (2026-12-20)
 The owner's concern: "I don't even know if it's finding the right information or right context, right skills"; and "the menu bar icon disappeared and i don't have a way to access settings".
 - **Hand-off to the project that owns a note.** Three new tools for a desktop surface: `read_note`, `forward`, and `route`. A worker in a parent folder can act as a dispatcher: it picks the project of each note and hands it on. The project's worker starts in the project's own folder, with its rules, memory, skills, and tools, reads the note, and answers on the same card. Later replies on that note go straight to it. A learned route (only after the person picks yes in the app) sends later notes from that app straight to the project, with no dispatcher. The ring holds note ids only, never note text. Read mcp/README.md, "Hand-off".
