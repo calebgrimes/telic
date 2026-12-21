@@ -367,7 +367,8 @@ def wake_other(s, start_brief):
 
 
 def record_file(s):
-    return pathlib.Path(s["project"]) / ".kit" / "worker-kit.json"
+    # A hand-off worker (mcp/server.py forward) keeps its record in the desktop store, not in the project's folder.
+    return pathlib.Path(s["record"]) if s.get("record") else pathlib.Path(s["project"]) / ".kit" / "worker-kit.json"
 
 
 def write_record(s, wid):

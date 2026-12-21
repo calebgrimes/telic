@@ -16,6 +16,9 @@ It is a local stdio server: the AI client starts it as a child process and talks
 | `whats_new(surface, title, text)` | 6 Confirm | Adds a What's new entry where the surface has a store for it. Else it returns `{supported: false}` and says where the entry goes. |
 | `read_state(surface)` | 7 Remember | Reads the state file (default `<project>/.kit/worker-state.md`). Call it first. |
 | `write_state(surface, text)` | 7 Remember | Rewrites the state file. More than 30 lines is refused, and the old file stays. Call it last. |
+| `read_note(surface, note_id)` | Hand-off | Desktop surface: one note with its thread, its picture files, its ledger status, and its owner. A worker that got a note by hand-off reads it here. |
+| `forward(surface, note_ids[], project)` | Hand-off | Desktop surface: hands notes to the worker of the project that owns them (see below). |
+| `route(surface, ask_id, project, bundle_id, window?, name?)` | Hand-off | Desktop surface: learns a line, so later notes from that app go straight to the project. Only after the person picked the first choice of an `ask`; a host app (Finder, Claude, a browser, a terminal) also needs `window` or `name`. |
 | `wake(surface, message)` | Wake | ONE step: if the surface's worker runs, it types the message into it; else it starts the worker with the message and the state-file rules. The same code as the doorbell (`scripts/doorbell.py`). A worker that waits on a question gets nothing typed (`action: held`). A message that starts with `-` is refused. |
 
 A failure comes back as a tool error with a plain sentence (`isError: true`), never as a crash. An unknown tool name is a JSON-RPC error (-32602).
@@ -70,6 +73,11 @@ The doorbell's `token` and `allow` fields are not used here, and no tool returns
 The `desktop` adapter reads the notes that the Mac desktop overlay (`templates/desktop/mac`) writes. It keeps each surface in its own store, `~/.config/telic/desktop/surfaces/<surface id>/` (`TELIC_DESKTOP_DIR` moves it), not in the project folder. The file list is in `protocol/desktop.md`.
 
 `python3 mcp/server.py --wake <surface id> --count <n>` rings that surface's worker once with the `wake` tool's own path, prints one JSON line, and exits (exit 1 and `{"error": ...}` if it fails). The message holds the surface name and a count, never note text. The overlay runs it after each send. There is no listener.
+
+### Hand-off: the dispatcher
+One desktop worker gets every note from an app with no route. Its folder is often a parent folder (all of the person's projects), so it may lack a project's own rules, memory, skills, and tools. It can act as a dispatcher: it reads each note, picks the project that owns it, and calls `forward`. The server then rings that project's worker in the project's own folder: the surface whose `project` is that folder, else a worker made for the folder (`<folder> change (Telic)`, with the dispatcher's `model` and `forward_brief`, its state and worker record in the store's `forwards/`). The ring holds note ids only, never note text. The note stays in the desktop store, so the overlay shows its cards as before, and the owner answers on the desktop surface. `.kit/forwards.json` records each owner. A project must be a folder inside the dispatcher's folder, or another surface's project.
+
+Before the dispatcher sees anything (`--wake`, `collect_notes`, `answers`), the server sends two things to their owner at once: the person's new replies on handed-off notes, and new notes that match a learned line in `.kit/forward-routes.json`. If nothing else waits, `--wake` prints `{"action": "handed-off"}` and does not ring the dispatcher.
 
 ## The adapter interface
 An adapter is one file in `mcp/adapters/`. The server finds each file that sets `ADAPTER` by itself.

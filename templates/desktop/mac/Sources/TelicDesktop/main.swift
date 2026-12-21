@@ -20,7 +20,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         ctl.start()
-        let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        // Variable length: room for the review count. A fixed autosave name keeps the icon's place across updates,
+        // so a menu bar tidy-up app (Hidden Bar, Ice, Bartender) does not treat each new build as a new icon to hide.
+        let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        bar.autosaveName = "telic-desktop"
+        bar.isVisible = true
         if let b = bar.button {
             b.image = telicMark()
             b.toolTip = "Telic: point at anything on the screen"
@@ -47,6 +51,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if args.contains("--settings") { ctl.showSettings()
         } else if args.contains("--review") { ctl.showReview()
         } else if args.contains("--demo") { ctl.demo() } else if args.contains("--point") { ctl.enterPoint() }
+    }
+
+    /// Open the app again (Finder, Spotlight, Launchpad) while it runs: show Settings. A way in if the menu bar icon is hidden.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        ctl.showSettings(); return true
     }
 
     func menu() -> NSMenu {

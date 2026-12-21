@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.14 (2026-12-20)
+The owner's concern: "I don't even know if it's finding the right information or right context, right skills"; and "the menu bar icon disappeared and i don't have a way to access settings".
+- **Hand-off to the project that owns a note.** Three new tools for a desktop surface: `read_note`, `forward`, and `route`. A worker in a parent folder can act as a dispatcher: it picks the project of each note and hands it on. The project's worker starts in the project's own folder, with its rules, memory, skills, and tools, reads the note, and answers on the same card. Later replies on that note go straight to it. A learned route (only after the person picks yes in the app) sends later notes from that app straight to the project, with no dispatcher. The ring holds note ids only, never note text. Read mcp/README.md, "Hand-off".
+- **The menu bar icon keeps its place.** The icon now has a fixed name, so a menu bar tidy-up app does not hide it again after each update. It has room for the review count. Opening Telic Desktop again (Finder, Spotlight) opens Settings, a way in if the icon is hidden.
+- **Checks.** mcp/selftest.py: 6 new checks (73 in all); `--break` takes out 3 new guards (hand-off folder, route yes, owner replies) and each one's check fails.
+
 ## 0.30.13 (2026-12-20)
 The owner's report: 14 old Mac notifications stayed in Notification Center, the cards were small and too many popped up, and a new route line needed a restart.
 - **Notifications clear themselves.** Each Mac notification now carries its card's id. When the card is seen (✔ Got it, hide, reply, an answer, or a change made in another window), its notification goes. At start, notifications of cards that are no longer open go too. The app asks for notification permission once.

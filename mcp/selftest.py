@@ -142,6 +142,12 @@ BREAKS = {
                       "desktop collect reads the store's .kit/notes.json (not the project): the sent and waiting notes, valid, once each, with a WORKING row for each"),
     "question length": ("server.question_ok = lambda text, choices: None",
                         "a question of 26 words is refused and writes no file"),
+    "hand-off folder": ("server.inside = lambda root, folder: True",
+                        "forward refuses a folder outside the surface's project folder and the folder itself, and starts nothing"),
+    "route yes": ("server.route_ok = lambda ad, ask_id, bundle_id, window, name: None",
+                  "route learns nothing before the person picks the first choice, nor for a host app with no window or name"),
+    "owner replies": ("server.auto_forward = lambda surfaces, s, ad: 0",
+                      "a person reply on a handed-off note rings its owner, and the dispatcher's collect does not get it"),
 }
 
 
@@ -272,8 +278,8 @@ def run(patch=None):
               and init["result"]["protocolVersion"] == "2025-06-18" and "tools" in init["result"]["capabilities"])
         tools = c.rpc("tools/list")["result"]["tools"]
         want = {"list_surfaces", "collect_notes", "ask", "answers", "mark_done", "whats_new", "read_state",
-                "write_state", "wake", "reply"}
-        check("tools/list has all 10 tools, each with a description and an object inputSchema",
+                "write_state", "wake", "reply", "read_note", "forward", "route"}
+        check("tools/list has all 13 tools, each with a description and an object inputSchema",
               lambda: {t["name"] for t in tools} == want and all(
                   t["description"] and t["inputSchema"]["type"] == "object" for t in tools))
         check("ping answers", lambda: c.rpc("ping")["result"] == {})
@@ -589,6 +595,7 @@ def run(patch=None):
         check("a wake message that starts with '-' is refused, with no start",
               lambda: bad and len(stub_calls("--bg")) == 1)
         desktop_wake_check(check, tmp, env, stub_calls)
+        handoff_checks(c, check, tmp, env, stub_calls)
         e, bad = c.call("collect_notes", {"surface": "No such surface"})
         check(BREAKS["surface lookup"][1],
               lambda: bad and "No such surface" in json.dumps(e) and c.rpc("ping")["result"] == {})
@@ -665,6 +672,65 @@ def desktop_wake_check(check, tmp, env, stub_calls):
           lambda: r.returncode == 0 and out.get("action") == "started" and len(b) == before + 1 and b[-1][1:3] == ["-n", "Test desktop change"]
           and b[-1][3].startswith("2 new notes are waiting on Test desktop.") and "Toolbar" not in b[-1][3]
           and r2.returncode == 1 and "No surface named" in r2.stdout)
+
+
+def handoff_checks(c, check, tmp, env, stub_calls):
+    """The dispatcher: read_note, forward to a project worker, replies to the owner, and a learned route."""
+    store = tmp / ".config" / "telic" / "desktop" / "surfaces" / "test-desktop"
+    app1, other = tmp / "deskproj" / "app1", tmp / "elsewhere"
+    app1.mkdir(parents=True, exist_ok=True)
+    other.mkdir(parents=True, exist_ok=True)
+    ids = [n["id"] for n in json.loads((store / ".kit" / "notes.json").read_text(encoding='utf-8'))["notes"]]
+    r, bad = c.call("read_note", {"surface": "test-desktop", "note_id": ids[1]})
+    r2, bad2 = c.call("read_note", {"surface": "test-desktop", "note_id": "no-such-note"})
+    check("read_note gives the note, its thread, and its ledger status; an unknown id is a tool error",
+          lambda: not bad and r["note"]["id"] == ids[1] and r["thread"] and r["ledger"].startswith("DONE") and bad2)
+    before = len(stub_calls("--bg"))
+    o1, bad1 = c.call("forward", {"surface": "test-desktop", "note_ids": [ids[1]], "project": str(other)})
+    o2, bad2 = c.call("forward", {"surface": "test-desktop", "note_ids": [ids[1]], "project": str(tmp / "deskproj")})
+    check(BREAKS["hand-off folder"][1], lambda: bad1 and bad2 and len(stub_calls("--bg")) == before)
+    f, bad = c.call("forward", {"surface": "test-desktop", "note_ids": [ids[1]], "project": str(app1)})
+    b = stub_calls("--bg")
+    fw = json.loads((store / ".kit" / "forwards.json").read_text(encoding='utf-8')) if (store / ".kit" / "forwards.json").is_file() else {}
+    check("forward starts the project's worker by its own name with a line of note ids only, records the owner, and writes nothing in the project's folder",
+          lambda: not bad and f["action"] == "started" and len(b) == before + 1 and b[-1][1:3] == ["-n", "app1 change (Telic)"]
+          and ids[1] in b[-1][3] and "bold" not in b[-1][3].lower() and fw[ids[1]]["project"] == str(app1.resolve())
+          and not (app1 / ".kit").exists())
+    th = store / ".kit" / "threads" / f"{ids[1]}.json"
+    t = json.loads(th.read_text(encoding='utf-8'))
+    t["messages"].append({"id": "p9", "from": "person", "text": "Make it blue.", "at": "2026-12-20T10:00:00Z"})
+    th.write_text(json.dumps(t), encoding='utf-8')
+    n_calls = len((tmp / "calls.jsonl").read_text(encoding='utf-8').splitlines())
+    a, bad = c.call("answers", {"surface": "test-desktop"})
+    rung = (tmp / "calls.jsonl").read_text(encoding='utf-8').splitlines()[n_calls:]
+    check(BREAKS["owner replies"][1],
+          lambda: not bad and not any(x.get("id") == "p9" for x in a.get("answers", [])) and any(x.startswith(("[\"attach\"", "[\"--bg\"")) for x in rung))
+    q, _ = c.call("ask", {"surface": "test-desktop", "question": "Send TextEdit notes to app1 from now on?", "choices": ["Yes, always", "No"], "part": ids[1]})
+    args = {"surface": "test-desktop", "ask_id": q["id"], "project": str(app1), "bundle_id": "com.apple.TextEdit"}
+    n1, bad1 = c.call("route", args)
+    qf = store / "ask" / f"{q['id']}.json"
+    qd = json.loads(qf.read_text(encoding='utf-8'))
+    qd["answer"] = "Yes, always"
+    qf.write_text(json.dumps(qd), encoding='utf-8')
+    n2, bad2 = c.call("route", dict(args, bundle_id="com.apple.finder"))
+    check(BREAKS["route yes"][1], lambda: bad1 and bad2 and not (store / ".kit" / "forward-routes.json").exists())
+    n3, bad3 = c.call("route", args)
+    new = dict(json.loads((MCP.parent / "protocol" / "examples" / "desktop" / "notes.json").read_text(encoding='utf-8'))[1],
+               id="b1c2d3e4-0009-4a5b-8c6d-7e8f90a1b2c3")
+    nf = store / ".kit" / "notes.json"
+    env_notes = json.loads(nf.read_text(encoding='utf-8'))
+    env_notes["notes"].append(new)
+    nf.write_text(json.dumps(env_notes), encoding='utf-8')
+    bg = len(stub_calls("--bg"))
+    w = subprocess.run([sys.executable, str(MCP / "server.py"), "--config", str(tmp / "surfaces.json"), "--wake", "test-desktop"],
+                       env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    col, bad4 = c.call("collect_notes", {"surface": "test-desktop"})
+    fw = json.loads((store / ".kit" / "forwards.json").read_text(encoding='utf-8'))
+    check("after the person's yes, route learns the line; a new TextEdit note then goes to app1 at the wake, the dispatcher is not rung, and its collect does not get the note",
+          lambda: not bad3 and n3["learned"]["bundle_id"] == "com.apple.TextEdit" and '"handed-off"' in w.stdout
+          and not any(x[1:3] == ["-n", "Test desktop change"] for x in stub_calls("--bg")[bg:])
+          and not bad4 and new["id"] not in [x["id"] for x in col["notes"]] and fw[new["id"]]["worker"] == "app1 change (Telic)"
+          and f"| {new['id']} |" in (store / "changes.md").read_text(encoding='utf-8'))
 
 
 def default_configs(tmp, env):

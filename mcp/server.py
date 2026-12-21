@@ -155,7 +155,27 @@ TOOLS = [
      S({"surface": SURFACE, "text": {"type": "string"}}, ["surface", "text"])),
     ("wake", "Give a line to the surface's one worker if it runs, else start it with that line and the state rules.",
      S({"surface": SURFACE, "message": {"type": "string"}}, ["surface", "message"])),
+    ("read_note", "Desktop surface: one note by id, with its thread, its picture files, its ledger status, and who owns it now. A worker that got a note by hand-off reads it here.",
+     S({"surface": SURFACE, "note_id": {"type": "string"}}, ["surface", "note_id"])),
+    ("forward", "Desktop surface: hand notes to the worker of the project that owns them. That worker starts in the project's folder, "
+     "with its rules, memory, and tools, reads each note with read_note, and answers on this surface. Later replies on the note go to it too.",
+     S({"surface": SURFACE, "note_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20},
+        "project": {"type": "string", "description": "The project folder: an absolute path inside this surface's project folder, or the project of another surface."}},
+       ["surface", "note_ids", "project"])),
+    ("route", "Desktop surface: learn a line, so later notes from that app go straight to a project. Only after the person said yes: "
+     "ask first (choices, the first one a yes), then pass the ask id. A host app (Finder, Claude, a browser, a terminal) needs window or name too.",
+     S({"surface": SURFACE, "ask_id": {"type": "string"}, "project": {"type": "string"},
+        "bundle_id": {"type": "string"}, "window": {"type": "string", "description": "A regular expression on the window title."},
+        "name": {"type": "string", "description": "A regular expression on the part name."}},
+       ["surface", "ask_id", "project", "bundle_id"])),
 ]
+# Apps that hold many projects' things: a route for one of them must also name a window or a part.
+HOST_APPS = {"com.apple.finder", "com.anthropic.claudefordesktop", "com.apple.Safari", "com.google.Chrome", "org.mozilla.firefox",
+             "com.microsoft.edgemac", "company.thebrowser.Browser", "com.apple.Terminal", "com.googlecode.iterm2", "com.microsoft.VSCode"}
+FORWARD_BRIEF = ("You are the worker of this project for notes that the person made on the desktop overlay. Another worker "
+                 "(the dispatcher) handed them to you because they belong to this folder. Use this folder's CLAUDE.md, memory, "
+                 "skills, and tools. Read each note with read_note, reply on it when you start and when you finish, and mark it "
+                 "done on the surface the message names.")
 TOOL_NAMES = {t[0] for t in TOOLS}
 
 
@@ -177,6 +197,10 @@ def call_tool(config, name, a):
                               "worker": s["worker"]} for s in surfaces]}
     s = find_surface(surfaces, text_arg(a, "surface"))
     ad = ADAPTERS[s["adapter"]](s)
+    if name in ("read_note", "forward", "route"):
+        return hand_off(surfaces, s, ad, name, a)
+    if name in ("collect_notes", "answers") and s["adapter"] == "desktop":
+        auto_forward(surfaces, s, ad)  # notes on a learned route and replies on handed-off notes go to their owner first
     if name == "collect_notes":
         return ad.collect()
     if name == "ask":
@@ -235,6 +259,136 @@ def call_tool(config, name, a):
     raise ToolError(f"No tool named {name}.")
 
 
+# ---- hand-off (desktop surfaces) ---------------------------------------------------
+
+def note_ids_ok(ids):
+    if not isinstance(ids, list) or not ids or len(ids) > 20 or any(not isinstance(x, str) or not re.fullmatch(r"[\w.\-]{1,80}", x) for x in ids):
+        raise ToolError("note_ids needs 1 to 20 note ids (letters, digits, . _ -).")
+    return ids
+
+
+def inside(root, folder):
+    """A hand-off goes to a folder below the dispatcher's folder, never to that folder itself or outside it."""
+    return root in folder.parents
+
+
+def forward_target(surfaces, s, ad, project):
+    """The worker that gets a hand-off: the surface whose project is that folder, else a worker made for the folder.
+    The folder must be inside this surface's project folder (and not that folder itself), or another surface's project."""
+    p = pathlib.Path(os.path.expanduser(project)) if isinstance(project, str) else None
+    if p is None or not p.is_absolute() or not p.is_dir():
+        raise ToolError("project must be the absolute path of a folder that exists.")
+    rp = p.resolve()
+    for t in surfaces:
+        if t is not s and pathlib.Path(t["project"]).resolve() == rp:
+            return t
+    root = pathlib.Path(s["project"]).resolve()
+    if not inside(root, rp):
+        raise ToolError(f"project must be a folder inside {root}, or the project of another surface. "
+                        "A note for this folder itself: handle it here.")
+    home = ad.store / "forwards" / slug(rp.name)
+    return {"id": f"{s['id']}>{slug(rp.name)}", "name": f"{rp.name} (from {s['name']})", "adapter": s["adapter"],
+            "worker": f"{rp.name} change (Telic)", "project": str(rp), "state": str(home / "state.md"),
+            "record": str(home / "worker-kit.json"), "model": s.get("model"), "brief": s.get("forward_brief") or FORWARD_BRIEF}
+
+
+def send_on(s, t, ids, why):
+    """Ring the owner's worker with a line of ids only (never note text)."""
+    line = (f"{why}: note{'s' if len(ids) != 1 else ''} {', '.join(ids)} on surface {s['id']}. "
+            f"Call read_note (surface {s['id']}) for each, reply on it, do the work in this folder, then mark_done on surface {s['id']}.")
+    claude = doorbell.find_claude()
+    if not claude and doorbell.agent_id(t) == "claude":
+        raise ToolError("The claude command was not found on this computer.")
+    action, detail = doorbell.wake_worker(claude, t, line, doorbell.brief(t, 0, first=line))
+    if action == "error":
+        raise ToolError(f"{t['name']}: {detail}")
+    return {"action": action, "worker": t["worker"], "worker_session": detail, "project": t["project"]}
+
+
+def owner_of(surfaces, s, ad, rec):
+    return forward_target(surfaces, s, ad, rec["project"])
+
+
+def auto_forward(surfaces, s, ad):
+    """Before the dispatcher sees anything: new notes that match a learned line, and the person's new replies on
+    handed-off notes, go to their owner. Returns how many notes went. A failure leaves the note for the dispatcher."""
+    went, by = 0, {}
+    lines = ad.routes()
+    for n in ad.new_notes() if lines else []:
+        line = next((r for r in lines if isinstance(r, dict) and r.get("project") and desktop_route_match(r, n)), None)
+        if line:
+            by.setdefault(line["project"], {"new": [], "reply": []})["new"].append(str(n["id"]))
+    fw = ad.forwards()
+    for nid in ad.take_replies(sorted(fw)) if fw else []:
+        by.setdefault(fw[nid]["project"], {"new": [], "reply": []})["reply"].append(nid)
+    for project, got in by.items():
+        try:
+            t = forward_target(surfaces, s, ad, project)
+            taken = ad.claim(got["new"])
+            if taken:
+                ad.record_forward(taken, t["project"], t["worker"])
+                send_on(s, t, taken, "A learned route sends you new notes")
+            if got["reply"]:
+                send_on(s, t, got["reply"], "The person replied on notes you own")
+            went += len(taken) + len(got["reply"])
+        except (ToolError, OSError):
+            continue  # shortcut: the dispatcher then gets the new note; a reply taken here is still in the thread for read_note
+    return went
+
+
+def desktop_route_match(line, note):
+    from adapters.desktop import route_match
+    return route_match(line, note)
+
+
+def route_ok(ad, ask_id, bundle_id, window, name):
+    """The person said yes in the app: the ask exists, has choices, and its answer is the first choice."""
+    if not re.fullmatch(r"q-[\w\-]{1,60}", ask_id or ""):
+        raise ToolError("ask_id needs the id that ask returned (q-...).")
+    f = ad.askdir / f"{ask_id}.json"
+    try:
+        q = json.loads(f.read_text())
+    except (OSError, ValueError):
+        raise ToolError(f"No question {ask_id}. Ask the person first, with choices; the first choice is the yes.")
+    if not q.get("choices") or q.get("answer") != q["choices"][0]:
+        raise ToolError("The person has not chosen the first choice (the yes) on that question. Nothing was learned.")
+    if not re.fullmatch(r"[\w.\-]{1,200}", bundle_id or ""):
+        raise ToolError("bundle_id needs the app id from the note's part (state.bundle_id).")
+    if bundle_id in HOST_APPS and not (window or name):
+        raise ToolError(f"{bundle_id} holds many projects' things: add window or name, so the line is narrow.")
+    for rx in (window, name):
+        if rx:
+            try:
+                re.compile(rx)
+            except re.error as e:
+                raise ToolError(f"Not a regular expression: {rx!r} ({e}).")
+
+
+def hand_off(surfaces, s, ad, name, a):
+    if s["adapter"] != "desktop":
+        raise ToolError(f"{name} works on a desktop surface; {s['name']} is {s['adapter']}.")
+    if name == "read_note":
+        nid = text_arg(a, "note_id", limit=80)
+        note_ids_ok([nid])
+        return ad.note(nid)
+    project = text_arg(a, "project", limit=500)
+    if name == "forward":
+        ids = note_ids_ok(a.get("note_ids"))
+        have = {str(n.get("id")) for n in ad.saved()}
+        missing = [x for x in ids if x not in have]
+        if missing:
+            raise ToolError(f"No note {', '.join(missing)} in .kit/notes.json of {s['name']}. Nothing was sent.")
+        t = forward_target(surfaces, s, ad, project)
+        ad.record_forward(ids, t["project"], t["worker"])
+        return send_on(s, t, ids, "The dispatcher handed you")
+    window, pname = text_arg(a, "window", False, 200), text_arg(a, "name", False, 200)
+    bundle = text_arg(a, "bundle_id", limit=200)
+    route_ok(ad, text_arg(a, "ask_id", limit=80), bundle, window, pname)
+    t = forward_target(surfaces, s, ad, project)
+    line = {"project": t["project"], "bundle_id": bundle, **({"window": window} if window else {}), **({"name": pname} if pname else {})}
+    return {"learned": line, "routes": len(ad.add_route(line))}
+
+
 # ---- MCP over stdio ----------------------------------------------------------------
 
 OUT = sys.stdout
@@ -281,6 +435,7 @@ def handle(config, m):
                                     "Call write_state last (30 lines or fewer). Talk back: call reply on a note when you start it, when you finish it "
                                     "(say what changed), and when you are unsure. collect_notes and answers both give the person's replies (each once); answer them on the note. Read each note's history: back and forth on one part "
                                     "means add a control; \"more X\" twice means ask whether to research it, then save notes in .kit/library/. "
+                                    "A note handed to you names its surface: read it with read_note and answer on that surface. "
                                     "Read intent.md first; out-of-scope or big changes ask in the app before building."})
     elif method == "ping":
         reply(mid, {})
@@ -304,8 +459,18 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.wake:
         try:
-            s = find_surface(load_surfaces(a.config), a.wake)
+            surfaces = load_surfaces(a.config)
+            s = find_surface(surfaces, a.wake)
             n = max(1, min(a.count, 1000))
+            if s["adapter"] == "desktop":
+                ad = ADAPTERS["desktop"](s)
+                went = auto_forward(surfaces, s, ad)
+                left = len(ad.new_notes())
+                if went and not left and not ad.replies_waiting():
+                    print(json.dumps({"action": "handed-off", "notes": went}))
+                    return
+                if went:
+                    n = max(1, left)
             line = f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes."
             print(json.dumps(call_tool(a.config, "wake", {"surface": s["id"], "message": line}), ensure_ascii=False))
         except ToolError as e:
