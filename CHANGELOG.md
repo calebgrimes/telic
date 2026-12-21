@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.21 (2026-12-21)
+The owner's words: "it wouldn't let me paste from Superwhisper. It failed to paste automatically into the text block, and I also couldn't paste into it myself."
+- **Paste works in Telic's boxes.** Telic Desktop is a menu bar app with no Edit menu, so ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z reached no one. A dictation app that pastes with ⌘V (Superwhisper) failed the same way. Each Telic panel now sends those keys to the text box itself. Gemini wrote the fix.
+- **A check for it.** `TelicDesktop --paste-check` puts a text field in a Telic panel, sends ⌘V, and exits 0 only if the text arrives. `--break` uses a plain panel without the fix and must fail. It puts the clipboard back after.
+
 ## 0.30.20 (2026-12-21)
 - **A check for the app levels.** `TelicDesktop --access-check` runs the real pick code on a sample part at each level (Off, Name only, Name and text, Full), with Other apps at Off, with the picture switch off, and on a picture-only spot. It prints PASS or FAIL for each and exits 0 only if all pass. `--break` expects a wrong result, to prove the check can fail. It works in memory and never changes settings.json. The screen tools cannot see Telic's own windows, so this replaces a live click test.
 

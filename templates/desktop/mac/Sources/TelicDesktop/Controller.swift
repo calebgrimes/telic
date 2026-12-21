@@ -33,6 +33,23 @@ class DragPanel: NSPanel {
         }
         super.sendEvent(e)
     }
+    /// A menu bar app has no Edit menu, so ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z reach no one; Superwhisper's paste is a ⌘V too.
+    /// (Written by Gemini, 2026-12-21.)
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        let action: Selector? = switch (flags, key) {
+        case (.command, "x"): #selector(NSText.cut(_:))
+        case (.command, "c"): #selector(NSText.copy(_:))
+        case (.command, "v"): #selector(NSText.paste(_:))
+        case (.command, "a"): #selector(NSText.selectAll(_:))
+        case (.command, "z"): Selector(("undo:"))
+        case ([.command, .shift], "z"): Selector(("redo:"))
+        default: nil
+        }
+        if event.type == .keyDown, let action, NSApp.sendAction(action, to: nil, from: self) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 final class CommentPanel: DragPanel {
     var onCancel: (() -> Void)?

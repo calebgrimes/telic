@@ -11,6 +11,7 @@ import TelicCore
 //   TelicDesktop --settings-png FILE [--dark]  draw the Settings window to a PNG and quit; for checks, no permission needed
 //   ... --cards-png FILE --text system|larger|largest   the same at a card text size
 //   TelicDesktop --access-check [--break]  check the per-app levels on the real pick code; exit 0 = PASS
+//   TelicDesktop --paste-check [--break]  send ⌘V to a text field in a Telic panel; exit 0 = PASTE-OK (--break: a plain panel, must fail)
 //   TelicDesktop --hero-png DIR            draw the README scene (steps 1 to 5) in light and dark
 //   TelicDesktop --hover-test FILE.png [--review]  show a card (or the review list), move the pointer onto its picture, print HOVER-OK or HOVER-FAIL
 //   TelicDesktop --review   start with the review list open (changes whose app is closed)
@@ -55,6 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ctl.renderPanels(to: args[i + 1]); NSApp.terminate(nil)
         } else if args.contains("--access-check") {
             exit(Int32(min(ctl.accessCheck(breakIt: args.contains("--break")), 100)))
+        } else if args.contains("--paste-check") {
+            exit(pasteCheck(breakIt: args.contains("--break")) ? 0 : 1)
         } else if let i = args.firstIndex(of: "--hero-png"), i + 1 < args.count {
             ctl.renderHero(to: args[i + 1]); NSApp.terminate(nil)
         } else if let i = args.firstIndex(of: "--settings-png"), i + 1 < args.count {
@@ -147,4 +150,26 @@ func telicMark() -> NSImage {
     img.isTemplate = true   // macOS colors it for light and dark menu bars
     img.accessibilityDescription = "Telic: point at anything on the screen"
     return img
+}
+
+/// ⌘V into a text field of a Telic panel, as Superwhisper sends it. Puts the clipboard back after.
+func pasteCheck(breakIt: Bool) -> Bool {
+    let pb = NSPasteboard.general   // keep every item and type (an image too), so the check never loses a copy
+    let saved = (pb.pasteboardItems ?? []).map { item in
+        let c = NSPasteboardItem(); for t in item.types { if let d = item.data(forType: t) { c.setData(d, forType: t) } }; return c
+    }
+    defer { pb.clearContents(); if !saved.isEmpty { pb.writeObjects(saved) } }
+    pb.clearContents(); pb.setString("telic-paste-check", forType: .string)
+    let rect = NSRect(x: -10_000, y: -10_000, width: 300, height: 60)
+    let p = breakIt ? NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+                    : CommentPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+    p.contentView?.addSubview(field); p.orderFrontRegardless(); p.makeKey(); p.makeFirstResponder(field)
+    guard let v = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: p.windowNumber,
+                                   context: nil, characters: "v", charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9) else { return false }
+    _ = p.performKeyEquivalent(with: v)
+    let ok = field.stringValue == "telic-paste-check"
+    print(ok ? "PASTE-OK" : "PASTE-FAIL: field holds \"\(field.stringValue)\"")
+    p.orderOut(nil)
+    return ok
 }
