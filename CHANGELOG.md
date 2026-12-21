@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+The owner's words: "i want a dictation button here" and "allow them to chose and have a connector".
+- **Hover the card's picture to see it large.** The large picture is its own panel beside the card. A tracking area detects the pointer, so a card panel that never takes focus still reports it.
+- **A mic button on each card.** In Settings, pick Dictation: Superwhisper or Wispr Flow, then record the key that app listens for. The mic button focuses the reply box and presses that key; the app types what you say. It is hidden until both are set. Only these two apps are supported so far; the worker's own AI cannot hear audio, so it has no mic path yet.
+- **Checks.** `swift build -c release` and `swift test` pass. Hover and the mic key press were not tested in the live app by the worker.
+
 ## 0.30.16 (2026-12-20)
 The owner's report on a desktop file: "it says area in uberschit".
 - **A click that slips is still a click.** A mouse move under 8 points (was 5), or a frame under 24 points, now picks the part under the pointer, not an area.

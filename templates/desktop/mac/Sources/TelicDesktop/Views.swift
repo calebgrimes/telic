@@ -204,6 +204,7 @@ struct CardView: View {
     var choose: (String) -> Void      // a choice button
     var dismiss: () -> Void
     var size = CardTextSize.system     // the person's text size choice: every font, the width and the picture grow with it
+    var mic: (() -> Void)? = nil       // the dictation button; nil hides it (no engine or no key chosen in Settings)
     var zoom: (NSImage?) -> Void = { _ in }   // the pointer enters (image) or leaves (nil) the small picture: the controller shows or hides the large one
     static let sky = Color(red: 0.337, green: 0.706, blue: 0.914)   // Okabe-Ito sky blue: the blue that reads on a dark card
     let mute = Color(white: 0.64)
@@ -277,6 +278,10 @@ struct CardView: View {
             Image(systemName: "arrowshape.turn.up.left").font(.system(size: s)).foregroundStyle(mute)
             TextField(item.kind == .question ? (item.choices.isEmpty ? "Your answer" : "Or type an answer") : item.kind == .done ? "Not right? Reply" : "Reply",
                       text: $box.text).textFieldStyle(.plain).font(.system(size: p)).onSubmit(go)
+            if let mic {
+                Button(action: mic) { Image(systemName: "mic").font(.system(size: p + 1)).foregroundStyle(mute) }
+                    .buttonStyle(.borderless).help("Dictate your reply").accessibilityLabel("Dictate")
+            }
             if !box.text.trimmingCharacters(in: .whitespaces).isEmpty {
                 Button(action: go) { Image(systemName: "arrow.up.circle.fill").font(.system(size: p + 4)).foregroundStyle(Self.sky) }
                     .buttonStyle(.borderless).help("Send").accessibilityLabel("Send")
@@ -392,6 +397,9 @@ final class SettingsModel: ObservableObject {
     @Published var picture = true
     @Published var excerpt = true
     @Published var cardText = CardTextSize.system
+    @Published var engine = ""         // "", "superwhisper" or "wisprflow"
+    @Published var dictKey = "none"
+    @Published var recordingDict = false
 }
 
 /// Settings, in the same plain rows as the Settings panel in a Telic page: a symbol, a short name, the control. Details are in the hover text.
@@ -402,6 +410,7 @@ struct SettingsView: View {
     var reset: () -> Void
     var changed: () -> Void
     var permissions: () -> Void
+    var recordDict: () -> Void = {}
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
@@ -433,6 +442,18 @@ struct SettingsView: View {
                 Picker("", selection: $s.cardText) { ForEach(CardTextSize.allCases, id: \.self) { Text($0.label).tag($0) } }
                     .labelsHidden().pickerStyle(.menu).frame(width: 110).onChange(of: s.cardText) { changed() }
                     .accessibilityLabel("Card text size, \(s.cardText.label)")
+            }
+            row("mic", "Dictation", "A mic button on each card presses your dictation app's key for you. Pick the app, then record the key it listens for (set in that app).") {
+                Picker("", selection: $s.engine) { Text("Off").tag(""); Text("Superwhisper").tag("superwhisper"); Text("Wispr Flow").tag("wisprflow") }
+                    .labelsHidden().pickerStyle(.menu).frame(width: 130).onChange(of: s.engine) { changed() }
+                    .accessibilityLabel("Dictation app, \(s.engine.isEmpty ? "off" : s.engine)")
+            }
+            if !s.engine.isEmpty {
+                row("keyboard", "Dictation key", "The key your dictation app listens for. Click, then press it. Esc cancels.") {
+                    Button(action: recordDict) { Text(s.recordingDict ? "Press a key…" : s.dictKey).font(.system(size: 13, weight: .semibold, design: .rounded)).frame(minWidth: 96) }
+                        .buttonStyle(.bordered).tint(s.recordingDict ? Palette.orange : Palette.blue)
+                        .accessibilityLabel(s.recordingDict ? "Press the dictation key" : "Dictation key \(s.dictKey). Click to change it.")
+                }
             }
             Divider()
             HStack(spacing: 10) {

@@ -120,6 +120,8 @@ final class Controller: NSObject, OverlayDelegate {
         setModel.key = (PointKey.parse(model.point) ?? .default).symbols
         setModel.wait = settings.wait; setModel.picture = settings.picture != false; setModel.excerpt = settings.text_excerpt != false
         setModel.cardText = cardSize
+        setModel.engine = settings.dictation_engine ?? ""
+        setModel.dictKey = settings.dictation_key.flatMap { PointKey.parse($0)?.symbols } ?? "none"
         setModel.problem = keyProblem
         if setPanel == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -127,7 +129,8 @@ final class Controller: NSObject, OverlayDelegate {
             w.isReleasedWhenClosed = false
             perm.ax = AXHit.trusted(); perm.scr = Shot.allowed()
             let host = NSHostingView(rootView: SettingsView(s: setModel, p: perm, record: { [weak self] in self?.recordKey() }, reset: { [weak self] in self?.resetKey() },
-                                                            changed: { [weak self] in self?.settingsChanged() }, permissions: { [weak self] in self?.showPermissions() }))
+                                                            changed: { [weak self] in self?.settingsChanged() }, permissions: { [weak self] in self?.showPermissions() },
+                                                            recordDict: { [weak self] in self?.recordDictKey() }))
             w.contentView = host
             w.setContentSize(host.fittingSize)
             w.center(); w.level = .floating
@@ -207,6 +210,42 @@ final class Controller: NSObject, OverlayDelegate {
         if let p = keyProblem { setModel.problem = p }
     }
 
+    /// Click the Dictation key button, then press the key the dictation app listens for. Any key with a modifier, or F1 to F12.
+    private var dictMon: Any?
+    func recordDictKey() {
+        if let m = dictMon { NSEvent.removeMonitor(m); dictMon = nil; setModel.recordingDict = false; return }
+        setModel.recordingDict = true; setModel.problem = nil
+        dictMon = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self else { return e }
+            let f = e.modifierFlags
+            if e.keyCode != 53, let k = PointKey.pressed(keyCode: e.keyCode, ctrl: f.contains(.control), alt: f.contains(.option), shift: f.contains(.shift), cmd: f.contains(.command)) {
+                self.settings.dictation_key = k.text; self.setModel.dictKey = k.symbols
+                do { try self.settings.save(self.store.settingsURL); self.refreshCardsForMic() } catch { self.setModel.problem = "Not saved: \(error.localizedDescription)" }
+            } else if e.keyCode != 53 { self.setModel.problem = "Use Control, Option or Command with a letter or digit, or F1 to F12." ; return nil }
+            if let m = self.dictMon { NSEvent.removeMonitor(m); self.dictMon = nil }
+            self.setModel.recordingDict = false
+            return nil
+        }
+    }
+    private func refreshCardsForMic() {
+        for (_, c) in cards { c.panel.orderOut(nil) }
+        cards = [:]; dragged = []; placed = [:]; refresh()
+    }
+
+    /// The mic button: the card takes the keyboard, then Telic presses the dictation app's key. The app types into the focused reply box.
+    private func mic(from card: NSPanel?) {
+        guard let raw = settings.dictation_key, let k = PointKey.parse(raw), let code = k.keyCode else { return }
+        card?.makeKey()
+        var flags: CGEventFlags = []
+        if k.ctrl { flags.insert(.maskControl) }; if k.alt { flags.insert(.maskAlternate) }; if k.shift { flags.insert(.maskShift) }; if k.cmd { flags.insert(.maskCommand) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            for down in [true, false] {
+                let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)
+                e?.flags = flags; e?.post(tap: .cghidEventTap)
+            }
+        }
+    }
+
     /// Default: Option+C everywhere (the shared key and this app's own point_key are cleared).
     func resetKey() {
         if keyMon != nil { stopRecording() }
@@ -224,7 +263,9 @@ final class Controller: NSObject, OverlayDelegate {
 
     func settingsChanged() {
         settings.debounce_seconds = setModel.wait; settings.picture = setModel.picture; settings.text_excerpt = setModel.excerpt
-        let sizeChanged = cardSize != setModel.cardText
+        let engineChanged = (settings.dictation_engine ?? "") != setModel.engine
+        settings.dictation_engine = setModel.engine.isEmpty ? nil : setModel.engine
+        let sizeChanged = cardSize != setModel.cardText || engineChanged
         settings.card_text = setModel.cardText == .system ? nil : setModel.cardText.rawValue
         do { try settings.save(store.settingsURL) } catch { setModel.problem = "Not saved: \(error.localizedDescription)" }
         wait = Wait(seconds: settings.wait)
@@ -717,10 +758,11 @@ final class Controller: NSObject, OverlayDelegate {
             let box = TextBox()
             let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
-            let view = CardView(item: item, box: box,
+            var view = CardView(item: item, box: box,
                                 reply: { [weak self] t in self?.cardReply(item, t) }, choose: { [weak self] c in self?.cardReply(item, c) },
                                 dismiss: { [weak self] in self?.cardDismiss(item) }, size: cardSize,
                                 zoom: { [weak self, weak p] img in self?.zoomPicture(img, beside: p) })
+            if settings.dictation_engine != nil, settings.dictation_key != nil { view.mic = { [weak self, weak p] in self?.mic(from: p) } }
             let host = NSHostingView(rootView: view)
             p.contentView = host
             p.setContentSize(host.fittingSize)
