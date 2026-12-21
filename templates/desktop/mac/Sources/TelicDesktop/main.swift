@@ -10,6 +10,7 @@ import TelicCore
 //   TelicDesktop --settings  start with the Settings window open
 //   TelicDesktop --settings-png FILE [--dark]  draw the Settings window to a PNG and quit; for checks, no permission needed
 //   ... --cards-png FILE --text system|larger|largest   the same at a card text size
+//   TelicDesktop --access-check [--break]  check the per-app levels on the real pick code; exit 0 = PASS
 //   TelicDesktop --hero-png DIR            draw the README scene (steps 1 to 5) in light and dark
 //   TelicDesktop --hover-test FILE.png [--review]  show a card (or the review list), move the pointer onto its picture, print HOVER-OK or HOVER-FAIL
 //   TelicDesktop --review   start with the review list open (changes whose app is closed)
@@ -52,6 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ctl.renderCards(to: args[i + 1], size: size); NSApp.terminate(nil)
         } else if let i = args.firstIndex(of: "--panels-png"), i + 1 < args.count {
             ctl.renderPanels(to: args[i + 1]); NSApp.terminate(nil)
+        } else if args.contains("--access-check") {
+            exit(Int32(min(ctl.accessCheck(breakIt: args.contains("--break")), 100)))
         } else if let i = args.firstIndex(of: "--hero-png"), i + 1 < args.count {
             ctl.renderHero(to: args[i + 1]); NSApp.terminate(nil)
         } else if let i = args.firstIndex(of: "--settings-png"), i + 1 < args.count {

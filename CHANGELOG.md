@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.30.20 (2026-12-21)
+- **A check for the app levels.** `TelicDesktop --access-check` runs the real pick code on a sample part at each level (Off, Name only, Name and text, Full), with Other apps at Off, with the picture switch off, and on a picture-only spot. It prints PASS or FAIL for each and exits 0 only if all pass. `--break` expects a wrong result, to prove the check can fail. It works in memory and never changes settings.json. The screen tools cannot see Telic's own windows, so this replaces a live click test.
+
 ## 0.30.19 (2026-12-21)
 The owner's words: "set tiered permissions- so people can connect telix to specific apps - permissions rights. What we just made is global but not every one will like that."
 - **A level for each app.** Telic Desktop now asks, per app, what it may take: ⊘ Off (Telic cannot point at the app), ◔ Name only (the part's name and your note), ◑ Name and text (adds a short piece of the part's text), ● Full (adds a picture). Each level adds to the one before it.
