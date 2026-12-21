@@ -344,6 +344,7 @@ struct ReviewView: View {
     var close: () -> Void
     var moved: () -> Void
     var size = CardTextSize.system
+    var zoom: (NSImage?) -> Void = { _ in }   // the same large picture as on a card
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
@@ -358,7 +359,7 @@ struct ReviewView: View {
             .padding(.horizontal, 20).padding(.top, 10)
             if m.items.indices.contains(m.index) {
                 let item = m.items[m.index]
-                CardView(item: item, box: box, reply: { reply(item, $0) }, choose: { reply(item, $0) }, dismiss: { dismiss(item) }, size: size).id(item.id)
+                CardView(item: item, box: box, reply: { reply(item, $0) }, choose: { reply(item, $0) }, dismiss: { dismiss(item) }, size: size, zoom: zoom).id(item.id)
             }
         }
         .background(RoundedRectangle(cornerRadius: 18).fill(Color(white: 0.07).opacity(0.94)))

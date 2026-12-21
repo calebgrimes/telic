@@ -184,6 +184,42 @@ final class Controller: NSObject, OverlayDelegate {
         if let rep = rv.bitmapImageRepForCachingDisplay(in: rv.bounds) { rv.cacheDisplay(in: rv.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out)) }
     }
 
+    /// Test for the hover zoom: show one card with a picture, move the real pointer onto the picture, and say if the large panel is on screen.
+    /// Prints HOVER-OK or HOVER-FAIL, then quits. `--hover-test FILE.png` (FILE is the sample picture).
+    @MainActor func hoverTest(shot: URL, inReview: Bool = false) {
+        let box = TextBox()
+        let item = CardItem(id: "hover", kind: .done, surface: "s", note: "n", text: "Test card.", part: "Test", app: "Test", shot: shot)
+        let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
+        let zoom: (NSImage?) -> Void = { [weak self, weak p] img in self?.zoomPicture(img, beside: p) }
+        let host: NSHostingView<AnyView>
+        if inReview {   // the review list: the panel the person sees for changes whose app is closed
+            let rm = ReviewModel(); rm.items = [item]
+            host = NSHostingView(rootView: AnyView(ReviewView(m: rm, box: box, reply: { _, _ in }, dismiss: { _ in }, close: {}, moved: {}, size: cardSize, zoom: zoom)))
+        } else {
+            host = NSHostingView(rootView: AnyView(CardView(item: item, box: box, reply: { _ in }, choose: { _ in }, dismiss: {}, size: cardSize, zoom: zoom)))
+        }
+        p.contentView = host; p.setContentSize(host.fittingSize); p.appearance = NSAppearance(named: .darkAqua)
+        p.setFrameOrigin(NSPoint(x: 300, y: 300)); p.orderFrontRegardless()
+        func spot(_ v: NSView) -> NSView? { v.className.contains("HoverSpot") ? v : v.subviews.lazy.compactMap(spot).first }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, let hs = spot(host) else { print("HOVER-FAIL no picture spot in the card"); NSApp.terminate(nil); return }
+            let r = hs.convert(hs.bounds, to: nil), scr = p.convertToScreen(r)
+            let h = NSScreen.screens[0].frame.height
+            let at = CGPoint(x: scr.midX, y: h - scr.midY)   // CG space: top-left origin
+            for dx in [-30.0, -10.0, 0.0] {   // approach from outside, as a hand does
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: at.x + dx, y: at.y), mouseButton: .left)?.post(tap: .cghidEventTap)
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                let on = self?.zoomPanel?.isVisible ?? false
+                let ok = on && (self?.zoomPanel?.frame.width ?? 0) > 100
+                print(ok ? "HOVER-OK" : "HOVER-FAIL panel visible=\(on) pointer=\(NSEvent.mouseLocation) wanted=\(at)")
+                NSApp.terminate(nil)
+            }
+        }
+    }
+
     /// Click the key button, then press the new key. The global key is off while Telic listens, so the old key can be pressed too.
     func recordKey() {
         if keyMon != nil { stopRecording(); return }
@@ -779,7 +815,7 @@ final class Controller: NSObject, OverlayDelegate {
         firstRefresh = false
     }
 
-    private var zoomPanel: NSPanel?
+    private(set) var zoomPanel: NSPanel?
     /// The large picture of a card's spot: its own panel beside the card, so the card keeps its size. nil hides it.
     private func zoomPicture(_ img: NSImage?, beside card: NSPanel?) {
         guard let img, let card else { zoomPanel?.orderOut(nil); return }
@@ -851,7 +887,8 @@ final class Controller: NSObject, OverlayDelegate {
             p.appearance = NSAppearance(named: .darkAqua)
             p.contentView = NSHostingView(rootView: ReviewView(m: review, box: reviewBox,
                 reply: { [weak self] i, t in self?.cardReply(i, t) }, dismiss: { [weak self] i in self?.cardDismiss(i) },
-                close: { [weak self] in self?.reviewPanel?.orderOut(nil) }, moved: { [weak self] in self?.fitReview() }, size: cardSize))
+                close: { [weak self] in self?.reviewPanel?.orderOut(nil) }, moved: { [weak self] in self?.fitReview() }, size: cardSize,
+                zoom: { [weak self, weak p] img in self?.zoomPicture(img, beside: p) }))
             reviewPanel = p
         }
         fitReview()

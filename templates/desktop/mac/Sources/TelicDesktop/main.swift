@@ -10,6 +10,7 @@ import TelicCore
 //   TelicDesktop --settings  start with the Settings window open
 //   TelicDesktop --settings-png FILE [--dark]  draw the Settings window to a PNG and quit; for checks, no permission needed
 //   ... --cards-png FILE --text system|larger|largest   the same at a card text size
+//   TelicDesktop --hover-test FILE.png [--review]  show a card (or the review list), move the pointer onto its picture, print HOVER-OK or HOVER-FAIL
 //   TelicDesktop --review   start with the review list open (changes whose app is closed)
 //   TelicDesktop --demo     start with a made-up part and the comment box open (shows the look; needs no permission)
 // Test variables: TELIC_DESKTOP_DIR (the folder for all files), TELIC_NO_WAKE=1 (never ring a worker), TELIC_KIT (the kit folder).
@@ -43,6 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let j = args.firstIndex(of: "--send"), j + 1 < args.count {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [ctl = self.ctl] in ctl.debugSend(args[j + 1]); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) } }
             } else { NSApp.terminate(nil) }   // a test click closes at once: it must not leave point mode open on the screen
+        } else if let i = args.firstIndex(of: "--hover-test"), i + 1 < args.count {
+            ctl.hoverTest(shot: URL(fileURLWithPath: args[i + 1]), inReview: args.contains("--review"))
         } else if let i = args.firstIndex(of: "--cards-png"), i + 1 < args.count {
             let size = args.firstIndex(of: "--text").flatMap { $0 + 1 < args.count ? CardTextSize(rawValue: args[$0 + 1]) : nil } ?? .system
             ctl.renderCards(to: args[i + 1], size: size); NSApp.terminate(nil)
