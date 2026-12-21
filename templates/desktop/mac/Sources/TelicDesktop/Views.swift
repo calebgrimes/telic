@@ -204,6 +204,7 @@ struct CardView: View {
     var choose: (String) -> Void      // a choice button
     var dismiss: () -> Void
     var size = CardTextSize.system     // the person's text size choice: every font, the width and the picture grow with it
+    var zoom: (NSImage?) -> Void = { _ in }   // the pointer enters (image) or leaves (nil) the small picture: the controller shows or hides the large one
     static let sky = Color(red: 0.337, green: 0.706, blue: 0.914)   // Okabe-Ito sky blue: the blue that reads on a dark card
     let mute = Color(white: 0.64)
     var word: String { item.word }
@@ -263,7 +264,8 @@ struct CardView: View {
     @ViewBuilder var thumb: some View {
         if let u = item.shot, let img = NSImage(contentsOf: u) {
             Image(nsImage: img).resizable().aspectRatio(contentMode: .fill).frame(width: 56 * k, height: 38 * k).clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.15))).help("The spot you picked").accessibilityLabel("Picture of the part")
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.15))).help("The spot you picked").accessibilityLabel("Picture of the part").accessibilityHint("Hover to see it larger")
+                .overlay(HoverSpot { zoom($0 ? img : nil) })
         } else {
             RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.08)).frame(width: 56 * k, height: 38 * k)
                 .overlay(Text("◎").font(.system(size: 16 * k)).foregroundStyle(mute)).accessibilityHidden(true)
@@ -287,6 +289,39 @@ struct CardView: View {
         .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.07)))
     }
     func go() { let t = box.text.trimmingCharacters(in: .whitespaces); if !t.isEmpty { reply(t); box.text = "" } }
+}
+
+/// Tells when the pointer is over the view. It uses its own tracking area that works in any window state, so a card panel that never takes focus still reports it.
+struct HoverSpot: NSViewRepresentable {
+    var changed: (Bool) -> Void
+    final class V: NSView {
+        var changed: (Bool) -> Void = { _ in }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }   // never takes a click: the card keeps its drag and buttons
+        override func updateTrackingAreas() {
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        }
+        override func mouseEntered(with event: NSEvent) { changed(true) }
+        override func mouseExited(with event: NSEvent) { changed(false) }
+        override func viewDidMoveToWindow() { if window == nil { changed(false) } }
+    }
+    func makeNSView(context: Context) -> V { let v = V(); v.changed = changed; return v }
+    func updateNSView(_ v: V, context: Context) { v.changed = changed }
+}
+
+/// The picture of the spot, large: aspect fit, at most 480 points wide and never past half its own pixel width.
+struct ZoomPicture: View {
+    var image: NSImage
+    var width: CGFloat {
+        let px = image.representations.map { CGFloat($0.pixelsWide) }.max() ?? image.size.width
+        return max(1, min(480, px / 2))
+    }
+    var body: some View {
+        Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: width)
+            .clipShape(RoundedRectangle(cornerRadius: 6)).padding(8).background(Color(white: 0.115))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.15))).clipShape(RoundedRectangle(cornerRadius: 10))
+            .accessibilityLabel("Picture of the part, larger")
+    }
 }
 
 /// The cards that wait for review, and the one on show.

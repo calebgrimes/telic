@@ -705,7 +705,7 @@ final class Controller: NSObject, OverlayDelegate {
             if waiting.isEmpty { reviewPanel?.orderOut(nil); reviewPlaced = nil; reviewDragged = false } else { fitReview() }
         }
         let ids = Set(items.map { $0.id })
-        for (id, c) in cards where !ids.contains(id) { c.panel.orderOut(nil); cards[id] = nil; placed[id] = nil; dragged.remove(id) }
+        for (id, c) in cards where !ids.contains(id) { zoomPanel?.orderOut(nil); c.panel.orderOut(nil); cards[id] = nil; placed[id] = nil; dragged.remove(id) }
         for (i, item) in items.enumerated() {
             if let c = cards[item.id] {
                 if let o = placed[item.id], abs(o.x - c.panel.frame.origin.x) > 1 || abs(o.y - c.panel.frame.origin.y) > 1 { dragged.insert(item.id) }
@@ -719,7 +719,8 @@ final class Controller: NSObject, OverlayDelegate {
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
             let view = CardView(item: item, box: box,
                                 reply: { [weak self] t in self?.cardReply(item, t) }, choose: { [weak self] c in self?.cardReply(item, c) },
-                                dismiss: { [weak self] in self?.cardDismiss(item) }, size: cardSize)
+                                dismiss: { [weak self] in self?.cardDismiss(item) }, size: cardSize,
+                                zoom: { [weak self, weak p] img in self?.zoomPicture(img, beside: p) })
             let host = NSHostingView(rootView: view)
             p.contentView = host
             p.setContentSize(host.fittingSize)
@@ -734,6 +735,22 @@ final class Controller: NSObject, OverlayDelegate {
             }
         }
         firstRefresh = false
+    }
+
+    private var zoomPanel: NSPanel?
+    /// The large picture of a card's spot: its own panel beside the card, so the card keeps its size. nil hides it.
+    private func zoomPicture(_ img: NSImage?, beside card: NSPanel?) {
+        guard let img, let card else { zoomPanel?.orderOut(nil); return }
+        let host = NSHostingView(rootView: ZoomPicture(image: img))
+        let z = zoomPanel ?? { let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.ignoresMouseEvents = true
+            p.floatAbove(level: NSWindow.Level(rawValue: Levels.card.rawValue + 1)); p.appearance = NSAppearance(named: .darkAqua); zoomPanel = p; return p }()
+        z.contentView = host; z.setContentSize(host.fittingSize)
+        let cf = card.frame, vis = (card.screen ?? NSScreen.main)?.visibleFrame ?? cf, sz = z.frame.size
+        var x = cf.maxX + 6; if x + sz.width > vis.maxX { x = cf.minX - 6 - sz.width }
+        x = max(vis.minX, min(x, vis.maxX - sz.width))
+        let y = max(vis.minY, min(cf.maxY - sz.height, vis.maxY - sz.height))
+        z.setFrameOrigin(NSPoint(x: x, y: y)); z.orderFrontRegardless()
     }
 
     /// A card that is seen, answered, or gone takes its Mac notification with it. At start, the notices of cards that are no longer open go too.
