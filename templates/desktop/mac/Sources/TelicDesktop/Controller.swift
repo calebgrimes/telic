@@ -347,6 +347,8 @@ final class Controller: NSObject, OverlayDelegate {
 
     func add(_ parts: [Part], additive: Bool) {
         if !additive { draft = []; draftRects = []; pictures = [:] }
+        // Shift on a part that is picked already takes it out again.
+        if additive, parts.count == 1, let i = draft.firstIndex(where: { $0.id == parts[0].id }) { removePick(i); return }
         for p in parts where !draft.contains(where: { $0.id == p.id }) && draft.count < Limits.maxParts {
             draft.append(p); draftRects.append(cgRect(of: p))
             if settings.picture != false, let st = p.state, let id = displayID(st.display.index) {
@@ -376,7 +378,8 @@ final class Controller: NSObject, OverlayDelegate {
             let p = CommentPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 190), styleMask: [.borderless], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.comment)
             p.onCancel = { [weak self] in self?.cancelComment() }
-            let host = NSHostingView(rootView: CommentView(m: model, send: { [weak self] in self?.sendDraft() }, cancel: { [weak self] in self?.cancelComment() }))
+            let host = NSHostingView(rootView: CommentView(m: model, send: { [weak self] in self?.sendDraft() }, cancel: { [weak self] in self?.cancelComment() },
+                                                       remove: { [weak self] i in self?.removePick(i) }))
             p.contentView = host
             commentPanel = p
         }
@@ -407,6 +410,15 @@ final class Controller: NSObject, OverlayDelegate {
         x = min(max(x, v.minX + 8), v.maxX - size.width - 8)
         y = min(max(y, v.minY + 8), v.maxY - size.height - 8)
         return NSPoint(x: x, y: y)
+    }
+
+    /// Take one pick out of the note (its ✕ in the comment box, or Shift-click on it again). The last one out closes the box.
+    func removePick(_ i: Int) {
+        guard draft.indices.contains(i) else { return }
+        pictures[draft[i].id] = nil
+        draft.remove(at: i); draftRects.remove(at: i)
+        overlays.forEach { $0.contentView?.needsDisplay = true }
+        if draft.isEmpty { cancelComment() } else { showComment() }
     }
 
     func closeComment() { commentPanel?.orderOut(nil) }

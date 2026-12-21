@@ -47,6 +47,7 @@ struct CommentView: View {
     @ObservedObject var m: Model
     var send: () -> Void
     var cancel: () -> Void
+    var remove: (Int) -> Void = { _ in }
     @FocusState private var focus: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -58,6 +59,23 @@ struct CommentView: View {
                 Spacer()
                 if let why = m.pictureNote {
                     Text("◐ no picture").font(.system(size: 11)).foregroundStyle(Palette.orange).help(why).accessibilityLabel("No picture. \(why)")
+                }
+            }
+            if m.draftNames.count > 1 {
+                // One chip per pick, numbered as on the screen; ✕ takes that one out.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(Array(m.draftNames.enumerated()), id: \.offset) { i, name in
+                            HStack(spacing: 3) {
+                                Text("\(i + 1)").font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.blue)
+                                Text(name).font(.system(size: 11)).lineLimit(1).frame(maxWidth: 110, alignment: .leading)
+                                Button { remove(i) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+                                    .buttonStyle(.borderless).help("Take \(name) out of this note").accessibilityLabel("Remove \(name)")
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(Capsule().fill(Palette.blue.opacity(0.12)))
+                        }
+                    }
                 }
             }
             TextEditor(text: $m.draftText)
