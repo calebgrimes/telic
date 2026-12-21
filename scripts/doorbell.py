@@ -100,6 +100,12 @@ def token_ok(s, auth):
 
 # ---- the claude commands (the same forms as templates/site-review/review.html) ----
 
+def model_args(s):
+    """`--model <name>` for a new worker when the surface sets `model`; nothing for a missing or odd value."""
+    m = s.get("model")
+    return ["--model", m] if isinstance(m, str) and re.fullmatch(r"[A-Za-z][\w.\-\[\]]{0,59}", m) else []
+
+
 def run_claude(claude, args, cwd):
     """Through a login shell, like the page, so the worker gets the person's PATH even under launchd.
     Windows has no zsh: there the command runs as it is, with the PATH of the program that started the doorbell."""
@@ -401,7 +407,7 @@ def wake_worker(claude, s, line, start_brief):
             return ("sent" if attach_send(claude, w["id"], line) else "unreached"), w["id"]
         run_claude(claude, ["stop", w["id"]], s["project"])
         replaced = True
-    r = run_claude(claude, ["--bg", "-n", s["worker"], start_brief], s["project"])
+    r = run_claude(claude, ["--bg", "-n", s["worker"], *model_args(s), start_brief], s["project"])   # shortcut: a resumed worker keeps its own model
     m = re.search(r"claude attach ([0-9a-f]{8})", r.stdout)
     if r.returncode == 0 and m:
         try:
@@ -605,6 +611,9 @@ def selftest(broken=None):
         (tmp / "agents.json").write_text(json.dumps([{**idle_w, "name": name}]))
 
     checks = []
+    checks.append(("a surface's model goes to a new worker as --model; a missing value, or one that reads as an option, adds nothing",
+                   model_args({"model": "opus"}) == ["--model", "opus"] and model_args({}) == []
+                   and model_args({"model": "--dangerously-skip-permissions"}) == [] and model_args({"model": "a b"}) == []))
     health = json.loads(urllib.request.urlopen(url + "/health", timeout=5).read())
     checks.append(("GET /health answers with no token, and only ok and version",
                    health.get("ok") is True and set(health) == {"ok", "version"}))

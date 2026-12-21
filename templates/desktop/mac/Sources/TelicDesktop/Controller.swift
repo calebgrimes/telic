@@ -446,6 +446,10 @@ final class Controller: NSObject, OverlayDelegate {
         if let k = ProcessInfo.processInfo.environment["TELIC_KIT"] { dirs.append(k) }
         var u = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
         for _ in 0..<10 { u = u.deletingLastPathComponent(); dirs.append(u.path) }
+        // The installed Telic plugin: an app copied to ~/Applications sits outside the kit, so look there too (newest first).
+        let cache = NSHomeDirectory() + "/.claude/plugins/cache/telic/telic"
+        let vers = ((try? FileManager.default.contentsOfDirectory(atPath: cache)) ?? []).sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+        dirs += vers.map { cache + "/" + $0 }
         return dirs.map { $0 + "/mcp/server.py" }.first { FileManager.default.fileExists(atPath: $0) }
     }
 

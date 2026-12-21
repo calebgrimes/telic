@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.11 (2026-12-20)
+The owner's report: "I've sent the telic message earlier, but I didn't see where it went. I don't know if it even got it."
+- **The overlay finds the installed kit.** An overlay app copied to `~/Applications` sits outside the kit folder, so it found no `mcp/server.py`, and every send ended in "not rung: no kit folder": the notes were saved but no worker heard of them. It now also looks in the installed Telic plugin (`~/.claude/plugins/cache/telic/telic/<newest version>`). `kit_dir` in the overlay's `settings.json` still wins.
+- **A surface can name its worker's model.** `"model": "opus"` in a surface starts a NEW worker with `claude --model opus`. Without it the worker starts on the default model, as before. A value that is not a plain model name (for example one that starts with `-`) adds nothing. A worker that already runs keeps its model. The example config's Desktop surface sets it.
+- **Checks.** A new doorbell self-test check for the model rule; `doorbell.py --selftest` and `mcp/selftest.py` (67/67) pass.
+
 ## 0.30.10 (2026-12-20)
 The owner's report: "It doesn't seem like the shift for more is working ... it also like is selecting ... each of the individual items versus the whole widget."
 - **Shift-click works on parts that sit close together.** The comment box opened just below the picked part, so on a stack of rows (a widget list, a menu) it covered the next rows, and a Shift-click landed in the box. The box now opens beside the picked parts (right, else left), top-aligned, and goes below or above only when neither side has room.
