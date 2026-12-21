@@ -127,11 +127,12 @@ enum AXHit {
     }
 
     /// A whole area: the frame a person dragged, as one part. `holds` names the parts inside it.
-    static func area(_ f: Rect, holds: String) -> Draft {
+    /// `owner`: the app that owns most parts inside the area; else the front window at its middle names it.
+    static func area(_ f: Rect, holds: String, owner: pid_t? = nil) -> Draft {
         let win = window(at: CGPoint(x: f.x + f.w / 2, y: f.y + f.h / 2))
-        let running = win.flatMap { NSRunningApplication(processIdentifier: $0.pid) }
+        let running = (owner ?? win?.pid).flatMap { NSRunningApplication(processIdentifier: $0) }
         return Draft(steps: [AXStep(role: "AXArea", index: Int(f.x) * 100_000 + Int(f.y), title: "\(Int(f.w))x\(Int(f.h))")],
-                     bundle: running?.bundleIdentifier ?? "screen", app: running?.localizedName ?? "Screen", window: win?.title ?? "",
+                     bundle: running?.bundleIdentifier ?? "screen", app: running?.localizedName ?? "Screen", window: owner == nil || owner == win?.pid ? win?.title ?? "" : "",
                      role: "AXArea", subrole: nil, title: nil, desc: nil, value: holds.isEmpty ? nil : holds, url: nil, frame: f)
     }
 

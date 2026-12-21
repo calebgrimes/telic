@@ -45,7 +45,7 @@ final class OverlayView: NSView {
         defer { start = nil; current = nil; needsDisplay = true }
         guard let s = start else { return }
         let end = convert(e.locationInWindow, from: nil)
-        if hypot(end.x - s.x, end.y - s.y) < 5 {
+        if hypot(end.x - s.x, end.y - s.y) < 8 {   // a click that slips a few points is still a click
             delegate?.overlayClick(cg: cg(end), additive: e.modifierFlags.contains(.shift))
         } else {
             let a = cg(s), b = cg(end)

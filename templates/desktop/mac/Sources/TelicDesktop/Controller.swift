@@ -287,21 +287,30 @@ final class Controller: NSObject, OverlayDelegate {
     /// A drag picks the whole area as one part (a widget, a panel, a group of buttons), with its picture.
     /// The part's text names the parts inside it, so the worker can read what the area holds.
     func overlayFrame(cg frame: Rect, additive: Bool) {
+        if frame.w < 24, frame.h < 24 { overlayClick(cg: CGPoint(x: frame.x + frame.w / 2, y: frame.y + frame.h / 2), additive: additive); return }
         let cols = max(2, min(14, Int(frame.w / 20))), rows = max(2, min(14, Int(frame.h / 20)))
         var els: [AXUIElement] = []
         for r in 0..<rows { for c in 0..<cols {
             let p = CGPoint(x: frame.x + frame.w * (Double(c) + 0.5) / Double(cols), y: frame.y + frame.h * (Double(r) + 0.5) / Double(rows))
             if let e = AXHit.element(at: p), !els.contains(where: { CFEqual($0, e) }) { els.append(e) }
         } }
-        var names: [String] = []
+        var names: [String] = [], inside: [(AXUIElement, AXHit.Draft)] = [], owners: [pid_t: Int] = [:]
         for e in els.prefix(80) {
             guard let f = AXHit.frame(e), let inter = frame.intersection(f), inter.w * inter.h >= 0.5 * f.w * f.h,
                   let d = AXHit.describe(e, allowValue: settings.text_excerpt != false) else { continue }
+            inside.append((e, d))
+            owners[AXHit.pid(e), default: 0] += 1
             let label = [d.value, d.title, d.desc].compactMap { $0 }.first { !$0.isEmpty }
             if let l = label, !names.contains(l) { names.append(l) }
         }
+        // A frame around exactly one part (a desktop file with its name, one button) picks that part, as a click on it would.
+        if inside.count == 1 || (names.count == 1 && inside.count <= 3),
+           let big = inside.max(by: { $0.1.frame.w * $0.1.frame.h < $1.1.frame.w * $1.1.frame.h }), let one = makePart(big.1) {
+            add([one], additive: additive); return
+        }
         let holds = names.isEmpty ? "" : "Holds: " + names.joined(separator: "; ")
-        guard let part = makePart(AXHit.area(frame, holds: Limits.trim(holds, Limits.excerptChars))) else {
+        let owner = owners.max { $0.value < $1.value }?.key
+        guard let part = makePart(AXHit.area(frame, holds: Limits.trim(holds, Limits.excerptChars), owner: owner)) else {
             say("✖ Nothing picked: drag inside one display."); return
         }
         add([part], additive: additive)
