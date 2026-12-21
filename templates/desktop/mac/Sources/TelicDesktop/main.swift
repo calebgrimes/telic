@@ -9,6 +9,7 @@ import TelicCore
 //   ... --send "words"       with --pick: write the note and send it at once (the wake is skipped with TELIC_NO_WAKE=1)
 //   TelicDesktop --settings  start with the Settings window open
 //   TelicDesktop --settings-png FILE [--dark]  draw the Settings window to a PNG and quit; for checks, no permission needed
+//   ... --cards-png FILE --text system|larger|largest   the same at a card text size
 //   TelicDesktop --review   start with the review list open (changes whose app is closed)
 //   TelicDesktop --demo     start with a made-up part and the comment box open (shows the look; needs no permission)
 // Test variables: TELIC_DESKTOP_DIR (the folder for all files), TELIC_NO_WAKE=1 (never ring a worker), TELIC_KIT (the kit folder).
@@ -39,7 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [ctl = self.ctl] in ctl.debugSend(args[j + 1]); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) } }
             } else { NSApp.terminate(nil) }   // a test click closes at once: it must not leave point mode open on the screen
         } else if let i = args.firstIndex(of: "--cards-png"), i + 1 < args.count {
-            ctl.renderCards(to: args[i + 1]); NSApp.terminate(nil)
+            let size = args.firstIndex(of: "--text").flatMap { $0 + 1 < args.count ? CardTextSize(rawValue: args[$0 + 1]) : nil } ?? .system
+            ctl.renderCards(to: args[i + 1], size: size); NSApp.terminate(nil)
         } else if let i = args.firstIndex(of: "--settings-png"), i + 1 < args.count {
             ctl.renderSettings(to: args[i + 1], dark: args.contains("--dark")); NSApp.terminate(nil)
         } else if args.contains("--settings") { ctl.showSettings()
