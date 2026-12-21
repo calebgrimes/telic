@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.30.16 (2026-12-20)
+The owner's report on a desktop file: "it says area in uberschit".
+- **A click that slips is still a click.** A mouse move under 8 points (was 5), or a frame under 24 points, now picks the part under the pointer, not an area.
+- **A frame around one thing picks that thing.** A frame around one desktop file (its icon and its name) or one button picks it by name, as a click does.
+- **An area takes the name of what it holds.** An area is named for the app that owns most of the parts inside it, not for a see-through widget layer on top. A frame over desktop files is "Area in Finder".
+- **Checks.** swift test passes. Not checked on the live screen: the front window covered the desktop.
+
 ## 0.30.15 (2026-12-20)
 The owner's report: "telic isn't recognizing the desktop files rn. and also - i want a way to deselect items when i multiselect".
 - **A desktop file wins over a widget box.** A desktop widget app can lay a see-through box over the whole screen. When the point falls on a file or folder icon on the desktop (or its name), the overlay now picks that file, not the widget box above it.
