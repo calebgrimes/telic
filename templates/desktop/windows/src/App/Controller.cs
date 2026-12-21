@@ -328,7 +328,13 @@ namespace Telic
         public void PickAt(Point px, bool shift)
         {
             string admin;
-            var f = FactsAt(px.X, px.Y, out admin) ?? SpotAt(px.X, px.Y);
+            var f = FactsAt(px.X, px.Y, out admin);
+            if (f != null && admin == null)    // no app names a part here: pick the spot by its picture instead
+            {
+                var d = Place.DisplayFor(f.Px, displays);
+                if (PointRules.NoPartHere(f.Steps.Count, !string.IsNullOrWhiteSpace(f.Name), f.Px.W * f.Px.H, d == null ? 0 : d.Frame.W * d.Frame.H)) f = null;
+            }
+            if (f == null) f = SpotAt(px.X, px.Y);
             if (admin != null && adminShown.Add(admin)) ShowNotice(admin, "Telic cannot read this window: " + admin + " runs as administrator and Telic does not. The part is the whole window. To read its parts, start Telic as administrator too.");
             AddPicked(new List<Facts> { f }, shift);
         }
@@ -537,7 +543,7 @@ namespace Telic
             {
                 ApplyKey(false);
                 var rs = File.GetLastWriteTimeUtc(store.RoutesPath);
-                if (rs != routesStamp) { routesStamp = rs; routes = Routes.FromJson(ReadOrNull(store.RoutesPath)); Log.Write("routes.json read again"); }   // a new route line works within a second
+                if (rs != routesStamp) ReadRoutes(rs);   // a new route line works within a second
                 int queued = 0;
                 var surfaces = store.Surfaces();
                 foreach (var s in surfaces) queued += store.Queue(s).Count;
@@ -549,6 +555,20 @@ namespace Telic
             }
             catch (Exception ex) { Log.Write("tick error: " + ex.Message); Say("\u2716 " + ex.Message, true, 8); }
         }
+
+        /// <summary>Read routes.json again. A half-saved file keeps the old routes and says so; the next second tries again.</summary>
+        void ReadRoutes(DateTime stamp)
+        {
+            string text = ReadOrNull(store.RoutesPath);
+            if (text != null && Json.Parse(text) == null)
+            {
+                if (!routesBad) Log.Write("routes.json is not valid JSON: the old routes stay");
+                routesBad = true; Say("\u2716 routes.json is not valid. The old routes stay.", true, 10);
+                return;
+            }
+            routesBad = false; routesStamp = stamp; routes = Routes.FromJson(text); Log.Write("routes.json read again");
+        }
+        bool routesBad;
 
         void SendAll()
         {

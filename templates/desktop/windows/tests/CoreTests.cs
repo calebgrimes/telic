@@ -438,6 +438,11 @@ namespace Telic
             Check("slip: a 24 x 23 frame is a frame", !PointRules.IsClick(30, 24, 23));
             Check("slip: a thin 200 x 10 frame is a frame", !PointRules.IsClick(200, 200, 10));
 
+            // no app names a part: the top-level window alone, or a nameless backdrop over half the display
+            Check("no part: the window itself (depth 1) is no part", PointRules.NoPartHere(1, true, 100, 1000000));
+            Check("no part: a nameless backdrop of 60 percent is no part", PointRules.NoPartHere(3, false, 600000, 1000000));
+            Check("no part: a named part of 60 percent is a part", !PointRules.NoPartHere(3, true, 600000, 1000000));
+            Check("no part: a small nameless part is a part", !PointRules.NoPartHere(3, false, 5000, 1000000));
             // a spot with no named part: 260 x 170 points around the point, inside the display
             var disp = new Rect(0, 0, 1920, 1080);
             var sp = PointRules.SpotBox(960, 540, disp, 1.0);
@@ -512,6 +517,8 @@ namespace Telic
             Check("hover panel: left of the card, top aligned", zoom.X == 800 - 6 - 480 && zoom.Y == 300);
             var zEdge = PanelLayout.ZoomBeside(new Rect(100, 300, 340, 200), 480, 300, area, 6);
             Check("hover panel: right of the card at the left screen edge", zEdge.X == 100 + 340 + 6);
+            Check("hover panel: not wider than the room beside the card", PanelLayout.ZoomWidth(new Rect(292, 20, 453, 300), 496, new Rect(0, 0, 1024, 728), 6) == 286);
+            Check("hover panel: the wish when there is room", PanelLayout.ZoomWidth(new Rect(800, 20, 340, 300), 496, area, 6) == 496);
             var zLow = PanelLayout.ZoomBeside(new Rect(800, 900, 340, 200), 480, 300, area, 6);
             Check("hover panel: kept inside the screen at the bottom", zLow.Y + zLow.H <= 1040);
 

@@ -57,6 +57,15 @@ namespace Telic
             return names.Count == 0 ? "" : Limits.Trim("Holds: " + string.Join("; ", new List<string>(names).ToArray()), Limits.ExcerptChars);
         }
 
+        /// <summary>
+        /// No app names a part here: UI Automation gave only the top-level window itself (nothing deeper), or a nameless backdrop
+        /// that fills half the display or more (a canvas, a game, a see-through layer). The click picks a picture-only "Spot".
+        /// </summary>
+        public static bool NoPartHere(int pathDepth, bool named, double partArea, double displayArea)
+        {
+            return pathDepth <= 1 || (!named && displayArea > 0 && partArea >= 0.5 * displayArea);
+        }
+
         /// <summary>Shift on a part that is picked already takes it out. Returns its index, else -1.</summary>
         public static int ShiftTarget(IList<string> pickedIds, string id, bool shift)
         {
@@ -95,6 +104,13 @@ namespace Telic
             double x = card.X - gap - w;
             if (x < area.X) x = card.X + card.W + gap;
             return Clamp(new Rect(x, card.Y, w, h), area);
+        }
+
+        /// <summary>The widest the large picture can be: the room left or right of the card, whichever is more. It never covers the card.</summary>
+        public static double ZoomWidth(Rect card, double wantW, Rect area, double gap)
+        {
+            double left = card.X - gap - area.X, right = area.X + area.W - (card.X + card.W) - gap;
+            return Math.Max(1, Math.Min(wantW, Math.Max(left, right)));
         }
 
         /// <summary>A press that moves more than the threshold is a drag of the panel, not a click.</summary>

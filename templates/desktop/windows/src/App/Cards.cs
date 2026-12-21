@@ -45,7 +45,7 @@ namespace Telic
             if (dragging) target.Location = new Point(formAt.X + dx, formAt.Y + dy);
         }
 
-        public static void Up() { active = false; }
+        public static void Up() { active = false; dragging = false; }     // the click of a drag came before this: the next press is a press again
     }
 
     /// <summary>A button that lets the panel be dragged from it, and does not press when the mouse was dragged.</summary>
@@ -76,11 +76,15 @@ namespace Telic
             }
             var area = Screen.FromRectangle(card.Bounds).WorkingArea;
             int pad = Ui.S(8, scale);
-            int w = (int)Math.Max(1, Math.Min(480 * scale, img.Width)), h = Math.Max(1, (int)((long)img.Height * w / img.Width));
+            var cardR = new Rect(card.Left, card.Top, card.Width, card.Height); var areaR = new Rect(area.X, area.Y, area.Width, area.Height);
+            int gap = Ui.S(6, scale);
+            int w = (int)Math.Max(1, Math.Min(480 * scale, img.Width));
+            w = (int)PanelLayout.ZoomWidth(cardR, w + 2 * pad, areaR, gap) - 2 * pad;     // beside the card, never over it
+            w = Math.Max(1, w);
+            int h = Math.Max(1, (int)((long)img.Height * w / img.Width));
             if (h > area.Height - 2 * pad) { h = area.Height - 2 * pad; w = Math.Max(1, (int)((long)img.Width * h / img.Height)); }
             form.Padding = new Padding(pad);
-            var r = PanelLayout.ZoomBeside(new Rect(card.Left, card.Top, card.Width, card.Height), w + 2 * pad, h + 2 * pad,
-                new Rect(area.X, area.Y, area.Width, area.Height), Ui.S(6, scale));
+            var r = PanelLayout.ZoomBeside(cardR, w + 2 * pad, h + 2 * pad, areaR, gap);
             pb.Image = img;
             form.Bounds = new Rectangle((int)r.X, (int)r.Y, (int)r.W, (int)r.H);
             Ui.Round(form, Ui.S(10, scale));
@@ -342,7 +346,6 @@ namespace Telic
             var area = Screen.PrimaryScreen.WorkingArea;
             if (!Visible || !Drag.Moved(this)) Location = new Point(area.Right - Width - Ui.S(12, dpi), area.Top + Ui.S(8, dpi));   // once dragged, it keeps its top left corner
             else Location = old.Location;
-            if (!Visible) { Show(); Activate(); }
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e) { Zoom.Hide(); base.OnFormClosed(e); }

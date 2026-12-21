@@ -41,7 +41,7 @@ namespace Telic
         {
             Directory.CreateDirectory(ShotTestDir);
             shotTimer = new System.Windows.Forms.Timer { Interval = 1500 };
-            shotTimer.Tick += (s, e) => { try { ShotNext(); } catch (Exception ex) { ShotCheck("shot test step " + shotStep + ": " + ex.Message + " " + ex.StackTrace.Split('\n')[0].Trim(), false); ShotEnd(); } };
+            shotTimer.Tick += (s, e) => { shotTimer.Stop(); try { ShotNext(); if (shotStep < 6) shotTimer.Start(); } catch (Exception ex) { ShotCheck("shot test step " + shotStep + ": " + ex.Message + " " + ex.StackTrace.Split('\n')[0].Trim(), false); ShotEnd(); } };
             shotTimer.Start();
         }
 

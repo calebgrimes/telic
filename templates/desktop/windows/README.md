@@ -77,7 +77,7 @@ Other switches of `TelicDesktop.exe`:
 - Test variables: `TELIC_DESKTOP_DIR`, `TELIC_NO_WAKE=1` (no worker ring, no dialog), `TELIC_KIT`.
 
 ## Known gaps
-- The overlay, the cards, the hover zoom, a mouse drag, the review list, Shift-click, a frame and Esc were run on a real screen with `--shot-test` (1024 x 768 at 100 percent). Other monitors, other DPI scales and several monitors at once are not checked.
+- The overlay, the cards, the hover zoom, a mouse drag, the review list, Shift-click, a frame and Esc were run on a real screen with `--shot-test` (1024 x 768 at 100 percent). The test calls the pick and Esc code directly: it sends no real key press and no mouse click on the point-mode overlay (it does send real mouse events for the hover and the drag). Other monitors, other DPI scales and several monitors at once are not checked.
 - The administrator card is unverified. It needs a UAC prompt to test. The app treats "access denied" on the target process as "runs as administrator".
 - The wake (`python <kit>/mcp/server.py --wake`) is not proven on Windows. The selftest rows for it fail here because the fake `claude` is a file with no extension, and `shutil.which` does not find it on Windows.
 - `state.url` is empty. The app does not read the address of a browser window yet. Routes by `port` use the window title only.
