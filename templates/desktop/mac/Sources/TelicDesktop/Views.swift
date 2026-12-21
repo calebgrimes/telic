@@ -204,6 +204,8 @@ struct CardView: View {
     var choose: (String) -> Void      // a choice button
     var dismiss: () -> Void
     var size = CardTextSize.system     // the person's text size choice: every font, the width and the picture grow with it
+    var mic: (() -> Void)? = nil       // the dictation button; nil hides it (no engine or no key chosen in Settings)
+    var zoom: (NSImage?) -> Void = { _ in }   // the pointer enters (image) or leaves (nil) the small picture: the controller shows or hides the large one
     static let sky = Color(red: 0.337, green: 0.706, blue: 0.914)   // Okabe-Ito sky blue: the blue that reads on a dark card
     let mute = Color(white: 0.64)
     var word: String { item.word }
@@ -263,7 +265,8 @@ struct CardView: View {
     @ViewBuilder var thumb: some View {
         if let u = item.shot, let img = NSImage(contentsOf: u) {
             Image(nsImage: img).resizable().aspectRatio(contentMode: .fill).frame(width: 56 * k, height: 38 * k).clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.15))).help("The spot you picked").accessibilityLabel("Picture of the part")
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.15))).help("The spot you picked").accessibilityLabel("Picture of the part").accessibilityHint("Hover to see it larger")
+                .overlay(HoverSpot { zoom($0 ? img : nil) })
         } else {
             RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.08)).frame(width: 56 * k, height: 38 * k)
                 .overlay(Text("◎").font(.system(size: 16 * k)).foregroundStyle(mute)).accessibilityHidden(true)
@@ -275,6 +278,10 @@ struct CardView: View {
             Image(systemName: "arrowshape.turn.up.left").font(.system(size: s)).foregroundStyle(mute)
             TextField(item.kind == .question ? (item.choices.isEmpty ? "Your answer" : "Or type an answer") : item.kind == .done ? "Not right? Reply" : "Reply",
                       text: $box.text).textFieldStyle(.plain).font(.system(size: p)).onSubmit(go)
+            if let mic {
+                Button(action: mic) { Image(systemName: "mic").font(.system(size: p + 1)).foregroundStyle(mute) }
+                    .buttonStyle(.borderless).help("Dictate your reply").accessibilityLabel("Dictate")
+            }
             if !box.text.trimmingCharacters(in: .whitespaces).isEmpty {
                 Button(action: go) { Image(systemName: "arrow.up.circle.fill").font(.system(size: p + 4)).foregroundStyle(Self.sky) }
                     .buttonStyle(.borderless).help("Send").accessibilityLabel("Send")
@@ -287,6 +294,39 @@ struct CardView: View {
         .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.07)))
     }
     func go() { let t = box.text.trimmingCharacters(in: .whitespaces); if !t.isEmpty { reply(t); box.text = "" } }
+}
+
+/// Tells when the pointer is over the view. It uses its own tracking area that works in any window state, so a card panel that never takes focus still reports it.
+struct HoverSpot: NSViewRepresentable {
+    var changed: (Bool) -> Void
+    final class V: NSView {
+        var changed: (Bool) -> Void = { _ in }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }   // never takes a click: the card keeps its drag and buttons
+        override func updateTrackingAreas() {
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        }
+        override func mouseEntered(with event: NSEvent) { changed(true) }
+        override func mouseExited(with event: NSEvent) { changed(false) }
+        override func viewDidMoveToWindow() { if window == nil { changed(false) } }
+    }
+    func makeNSView(context: Context) -> V { let v = V(); v.changed = changed; return v }
+    func updateNSView(_ v: V, context: Context) { v.changed = changed }
+}
+
+/// The picture of the spot, large: aspect fit, at most 480 points wide and never past half its own pixel width.
+struct ZoomPicture: View {
+    var image: NSImage
+    var width: CGFloat {
+        let px = image.representations.map { CGFloat($0.pixelsWide) }.max() ?? image.size.width
+        return max(1, min(480, px / 2))
+    }
+    var body: some View {
+        Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: width)
+            .clipShape(RoundedRectangle(cornerRadius: 6)).padding(8).background(Color(white: 0.115))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.15))).clipShape(RoundedRectangle(cornerRadius: 10))
+            .accessibilityLabel("Picture of the part, larger")
+    }
 }
 
 /// The cards that wait for review, and the one on show.
@@ -304,6 +344,7 @@ struct ReviewView: View {
     var close: () -> Void
     var moved: () -> Void
     var size = CardTextSize.system
+    var zoom: (NSImage?) -> Void = { _ in }   // the same large picture as on a card
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
@@ -318,7 +359,7 @@ struct ReviewView: View {
             .padding(.horizontal, 20).padding(.top, 10)
             if m.items.indices.contains(m.index) {
                 let item = m.items[m.index]
-                CardView(item: item, box: box, reply: { reply(item, $0) }, choose: { reply(item, $0) }, dismiss: { dismiss(item) }, size: size).id(item.id)
+                CardView(item: item, box: box, reply: { reply(item, $0) }, choose: { reply(item, $0) }, dismiss: { dismiss(item) }, size: size, zoom: zoom).id(item.id)
             }
         }
         .background(RoundedRectangle(cornerRadius: 18).fill(Color(white: 0.07).opacity(0.94)))
@@ -357,6 +398,9 @@ final class SettingsModel: ObservableObject {
     @Published var picture = true
     @Published var excerpt = true
     @Published var cardText = CardTextSize.system
+    @Published var engine = ""         // "", "superwhisper" or "wisprflow"
+    @Published var dictKey = "none"
+    @Published var recordingDict = false
 }
 
 /// Settings, in the same plain rows as the Settings panel in a Telic page: a symbol, a short name, the control. Details are in the hover text.
@@ -367,6 +411,7 @@ struct SettingsView: View {
     var reset: () -> Void
     var changed: () -> Void
     var permissions: () -> Void
+    var recordDict: () -> Void = {}
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
@@ -398,6 +443,18 @@ struct SettingsView: View {
                 Picker("", selection: $s.cardText) { ForEach(CardTextSize.allCases, id: \.self) { Text($0.label).tag($0) } }
                     .labelsHidden().pickerStyle(.menu).frame(width: 110).onChange(of: s.cardText) { changed() }
                     .accessibilityLabel("Card text size, \(s.cardText.label)")
+            }
+            row("mic", "Dictation", "A mic button on each card presses your dictation app's key for you. Pick the app, then record the key it listens for (set in that app).") {
+                Picker("", selection: $s.engine) { Text("Off").tag(""); Text("Superwhisper").tag("superwhisper"); Text("Wispr Flow").tag("wisprflow") }
+                    .labelsHidden().pickerStyle(.menu).frame(width: 130).onChange(of: s.engine) { changed() }
+                    .accessibilityLabel("Dictation app, \(s.engine.isEmpty ? "off" : s.engine)")
+            }
+            if !s.engine.isEmpty {
+                row("keyboard", "Dictation key", "The key your dictation app listens for. Click, then press it. Esc cancels.") {
+                    Button(action: recordDict) { Text(s.recordingDict ? "Press a key…" : s.dictKey).font(.system(size: 13, weight: .semibold, design: .rounded)).frame(minWidth: 96) }
+                        .buttonStyle(.bordered).tint(s.recordingDict ? Palette.orange : Palette.blue)
+                        .accessibilityLabel(s.recordingDict ? "Press the dictation key" : "Dictation key \(s.dictKey). Click to change it.")
+                }
             }
             Divider()
             HStack(spacing: 10) {

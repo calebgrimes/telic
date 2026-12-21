@@ -147,6 +147,8 @@ final class Controller: NSObject, OverlayDelegate {
         setModel.key = (PointKey.parse(model.point) ?? .default).symbols
         setModel.wait = settings.wait; setModel.picture = settings.picture != false; setModel.excerpt = settings.text_excerpt != false
         setModel.cardText = cardSize
+        setModel.engine = settings.dictation_engine ?? ""
+        setModel.dictKey = settings.dictation_key.flatMap { PointKey.parse($0)?.symbols } ?? "none"
         setModel.problem = keyProblem
         if setPanel == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -154,7 +156,8 @@ final class Controller: NSObject, OverlayDelegate {
             w.isReleasedWhenClosed = false
             perm.ax = AXHit.trusted(); perm.scr = Shot.allowed()
             let host = NSHostingView(rootView: SettingsView(s: setModel, p: perm, record: { [weak self] in self?.recordKey() }, reset: { [weak self] in self?.resetKey() },
-                                                            changed: { [weak self] in self?.settingsChanged() }, permissions: { [weak self] in self?.showPermissions() }))
+                                                            changed: { [weak self] in self?.settingsChanged() }, permissions: { [weak self] in self?.showPermissions() },
+                                                            recordDict: { [weak self] in self?.recordDictKey() }))
             w.contentView = host
             w.setContentSize(host.fittingSize)
             w.center(); w.level = .floating
@@ -208,6 +211,43 @@ final class Controller: NSObject, OverlayDelegate {
         if let rep = rv.bitmapImageRepForCachingDisplay(in: rv.bounds) { rv.cacheDisplay(in: rv.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out)) }
     }
 
+    /// Test for the hover zoom: show one card with a picture, move the real pointer onto the picture, and say if the large panel is on screen.
+    /// Prints HOVER-OK or HOVER-FAIL, then quits. `--hover-test FILE.png` (FILE is the sample picture).
+    @MainActor func hoverTest(shot: URL, inReview: Bool = false, atEdge: Bool = false) {
+        let box = TextBox()
+        let item = CardItem(id: "hover", kind: .done, surface: "s", note: "n", text: "Test card.", part: "Test", app: "Test", shot: shot)
+        let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
+        let zoom: (NSImage?) -> Void = { [weak self, weak p] img in self?.zoomPicture(img, beside: p) }
+        let host: NSHostingView<AnyView>
+        if inReview {   // the review list: the panel the person sees for changes whose app is closed
+            let rm = ReviewModel(); rm.items = [item]
+            host = NSHostingView(rootView: AnyView(ReviewView(m: rm, box: box, reply: { _, _ in }, dismiss: { _ in }, close: {}, moved: {}, size: cardSize, zoom: zoom)))
+        } else {
+            host = NSHostingView(rootView: AnyView(CardView(item: item, box: box, reply: { _ in }, choose: { _ in }, dismiss: {}, size: cardSize, zoom: zoom)))
+        }
+        p.contentView = host; p.setContentSize(host.fittingSize); p.appearance = NSAppearance(named: .darkAqua)
+        p.setFrameOrigin(NSPoint(x: atEdge ? 0 : 900, y: 300)); p.orderFrontRegardless()
+        func spot(_ v: NSView) -> NSView? { v.className.contains("HoverSpot") ? v : v.subviews.lazy.compactMap(spot).first }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, let hs = spot(host) else { print("HOVER-FAIL no picture spot in the card"); NSApp.terminate(nil); return }
+            let r = hs.convert(hs.bounds, to: nil), scr = p.convertToScreen(r)
+            let h = NSScreen.screens[0].frame.height
+            let at = CGPoint(x: scr.midX, y: h - scr.midY)   // CG space: top-left origin
+            for dx in [-30.0, -10.0, 0.0] {   // approach from outside, as a hand does
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: at.x + dx, y: at.y), mouseButton: .left)?.post(tap: .cghidEventTap)
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                let on = self?.zoomPanel?.isVisible ?? false
+                let zf = self?.zoomPanel?.frame ?? .zero, cf = p.frame   // it must sit wholly on screen, left of the card unless the edge is in the way
+                let ok = on && zf.width > 100 && NSScreen.screens.contains { $0.visibleFrame.contains(zf) } && (zf.maxX <= cf.minX || zf.minX >= cf.maxX)
+                print(ok ? "HOVER-OK left=\(zf.maxX <= cf.minX) zoom=\(zf) card=\(cf)" : "HOVER-FAIL panel visible=\(on) zoom=\(zf) pointer=\(NSEvent.mouseLocation) wanted=\(at)")
+                NSApp.terminate(nil)
+            }
+        }
+    }
+
     /// Click the key button, then press the new key. The global key is off while Telic listens, so the old key can be pressed too.
     func recordKey() {
         if keyMon != nil { stopRecording(); return }
@@ -234,6 +274,42 @@ final class Controller: NSObject, OverlayDelegate {
         if let p = keyProblem { setModel.problem = p }
     }
 
+    /// Click the Dictation key button, then press the key the dictation app listens for. Any key with a modifier, or F1 to F12.
+    private var dictMon: Any?
+    func recordDictKey() {
+        if let m = dictMon { NSEvent.removeMonitor(m); dictMon = nil; setModel.recordingDict = false; return }
+        setModel.recordingDict = true; setModel.problem = nil
+        dictMon = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self else { return e }
+            let f = e.modifierFlags
+            if e.keyCode != 53, let k = PointKey.pressed(keyCode: e.keyCode, ctrl: f.contains(.control), alt: f.contains(.option), shift: f.contains(.shift), cmd: f.contains(.command)) {
+                self.settings.dictation_key = k.text; self.setModel.dictKey = k.symbols
+                do { try self.settings.save(self.store.settingsURL); self.refreshCardsForMic() } catch { self.setModel.problem = "Not saved: \(error.localizedDescription)" }
+            } else if e.keyCode != 53 { self.setModel.problem = "Use Control, Option or Command with a letter or digit, or F1 to F12." ; return nil }
+            if let m = self.dictMon { NSEvent.removeMonitor(m); self.dictMon = nil }
+            self.setModel.recordingDict = false
+            return nil
+        }
+    }
+    private func refreshCardsForMic() {
+        for (_, c) in cards { c.panel.orderOut(nil) }
+        cards = [:]; dragged = []; placed = [:]; refresh()
+    }
+
+    /// The mic button: the card takes the keyboard, then Telic presses the dictation app's key. The app types into the focused reply box.
+    private func mic(from card: NSPanel?) {
+        guard let raw = settings.dictation_key, let k = PointKey.parse(raw), let code = k.keyCode else { return }
+        card?.makeKey()
+        var flags: CGEventFlags = []
+        if k.ctrl { flags.insert(.maskControl) }; if k.alt { flags.insert(.maskAlternate) }; if k.shift { flags.insert(.maskShift) }; if k.cmd { flags.insert(.maskCommand) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            for down in [true, false] {
+                let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)
+                e?.flags = flags; e?.post(tap: .cghidEventTap)
+            }
+        }
+    }
+
     /// Default: Option+C everywhere (the shared key and this app's own point_key are cleared).
     func resetKey() {
         if keyMon != nil { stopRecording() }
@@ -251,7 +327,9 @@ final class Controller: NSObject, OverlayDelegate {
 
     func settingsChanged() {
         settings.debounce_seconds = setModel.wait; settings.picture = setModel.picture; settings.text_excerpt = setModel.excerpt
-        let sizeChanged = cardSize != setModel.cardText
+        let engineChanged = (settings.dictation_engine ?? "") != setModel.engine
+        settings.dictation_engine = setModel.engine.isEmpty ? nil : setModel.engine
+        let sizeChanged = cardSize != setModel.cardText || engineChanged
         settings.card_text = setModel.cardText == .system ? nil : setModel.cardText.rawValue
         do { try settings.save(store.settingsURL) } catch { setModel.problem = "Not saved: \(error.localizedDescription)" }
         wait = Wait(seconds: settings.wait)
@@ -732,7 +810,7 @@ final class Controller: NSObject, OverlayDelegate {
             if waiting.isEmpty { reviewPanel?.orderOut(nil); reviewPlaced = nil; reviewDragged = false } else { fitReview() }
         }
         let ids = Set(items.map { $0.id })
-        for (id, c) in cards where !ids.contains(id) { c.panel.orderOut(nil); cards[id] = nil; placed[id] = nil; dragged.remove(id) }
+        for (id, c) in cards where !ids.contains(id) { zoomPanel?.orderOut(nil); c.panel.orderOut(nil); cards[id] = nil; placed[id] = nil; dragged.remove(id) }
         for (i, item) in items.enumerated() {
             if let c = cards[item.id] {
                 if let o = placed[item.id], abs(o.x - c.panel.frame.origin.x) > 1 || abs(o.y - c.panel.frame.origin.y) > 1 { dragged.insert(item.id) }
@@ -744,9 +822,11 @@ final class Controller: NSObject, OverlayDelegate {
             let box = TextBox()
             let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
-            let view = CardView(item: item, box: box,
+            var view = CardView(item: item, box: box,
                                 reply: { [weak self] t in self?.cardReply(item, t) }, choose: { [weak self] c in self?.cardReply(item, c) },
-                                dismiss: { [weak self] in self?.cardDismiss(item) }, size: cardSize)
+                                dismiss: { [weak self] in self?.cardDismiss(item) }, size: cardSize,
+                                zoom: { [weak self, weak p] img in self?.zoomPicture(img, beside: p) })
+            if settings.dictation_engine != nil, settings.dictation_key != nil { view.mic = { [weak self, weak p] in self?.mic(from: p) } }
             let host = NSHostingView(rootView: view)
             p.contentView = host
             p.setContentSize(host.fittingSize)
@@ -761,6 +841,24 @@ final class Controller: NSObject, OverlayDelegate {
             }
         }
         firstRefresh = false
+    }
+
+    private(set) var zoomPanel: NSPanel?
+    /// The large picture of a card's spot: its own panel beside the card, so the card keeps its size. nil hides it.
+    private func zoomPicture(_ img: NSImage?, beside card: NSPanel?) {
+        guard let img, let card else { zoomPanel?.orderOut(nil); return }
+        let host = NSHostingView(rootView: ZoomPicture(image: img))
+        let z = zoomPanel ?? { let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.ignoresMouseEvents = true
+            p.floatAbove(level: NSWindow.Level(rawValue: Levels.card.rawValue + 1)); p.appearance = NSAppearance(named: .darkAqua); zoomPanel = p; return p }()
+        z.contentView = host; z.setContentSize(host.fittingSize)
+        let cf = card.frame, sz = z.frame.size
+        let mid = NSPoint(x: cf.midX, y: cf.midY)
+        let vis = (NSScreen.screens.first { $0.frame.contains(mid) } ?? card.screen ?? NSScreen.main)?.visibleFrame ?? cf
+        var x = cf.minX - 6 - sz.width; if x < vis.minX { x = cf.maxX + 6 }   // left of the card, like a tool flyout; right only at the screen edge
+        x = max(vis.minX, min(x, vis.maxX - sz.width))
+        let y = max(vis.minY, min(cf.maxY - sz.height, vis.maxY - sz.height))
+        z.setFrameOrigin(NSPoint(x: x, y: y)); z.orderFrontRegardless()
     }
 
     /// A card that is seen, answered, or gone takes its Mac notification with it. At start, the notices of cards that are no longer open go too.
@@ -819,7 +917,8 @@ final class Controller: NSObject, OverlayDelegate {
             p.appearance = NSAppearance(named: .darkAqua)
             p.contentView = NSHostingView(rootView: ReviewView(m: review, box: reviewBox,
                 reply: { [weak self] i, t in self?.cardReply(i, t) }, dismiss: { [weak self] i in self?.cardDismiss(i) },
-                close: { [weak self] in self?.reviewPanel?.orderOut(nil) }, moved: { [weak self] in self?.fitReview() }, size: cardSize))
+                close: { [weak self] in self?.reviewPanel?.orderOut(nil) }, moved: { [weak self] in self?.fitReview() }, size: cardSize,
+                zoom: { [weak self, weak p] img in self?.zoomPicture(img, beside: p) }))
             reviewPanel = p
         }
         fitReview()
