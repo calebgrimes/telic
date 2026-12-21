@@ -1,9 +1,86 @@
 # Changelog
 
+## Unreleased
+The owner's words: "i want a dictation button here" and "allow them to chose and have a connector".
+- **Hover the card's picture to see it large.** The large picture is its own panel beside the card. A tracking area detects the pointer, so a card panel that never takes focus still reports it.
+- **A mic button on each card.** In Settings, pick Dictation: Superwhisper or Wispr Flow, then record the key that app listens for. The mic button focuses the reply box and presses that key; the app types what you say. It is hidden until both are set. Only these two apps are supported so far; the worker's own AI cannot hear audio, so it has no mic path yet.
+- **Checks.** `swift build -c release` and `swift test` pass. `TelicDesktop --hover-test shot.png [--review]` moves the real pointer onto a picture and checks the large panel is on screen, left of the card (right at the screen edge): PASS on a card and on the review list; FAIL without the review-list wiring. The mic key press was not tested.
+
+## 0.30.17 (2026-12-20)
+The owner's report: "still cant drag the windows around either".
+- **Drag any Telic panel.** The answer cards, the review list, the comment box and the notes list now move with the mouse. Press anywhere but the text field and drag. 0.30.13 asked macOS to move a card by its background, but the card's content takes every click, so it never moved. Each panel now moves itself once the mouse travels more than 4 points. A drag that starts on a button does not press it.
+- **Checks.** A live test posts real mouse events on the demo comment box: 0.30.17 moves it 120,60 (PASS); 0.30.16 does not move it (FAIL). swift test passes.
+
+## 0.30.16 (2026-12-20)
+The owner's report on a desktop file: "it says area in uberschit".
+- **A click that slips is still a click.** A mouse move under 8 points (was 5), or a frame under 24 points, now picks the part under the pointer, not an area.
+- **A frame around one thing picks that thing.** A frame around one desktop file (its icon and its name) or one button picks it by name, as a click does.
+- **An area takes the name of what it holds.** An area is named for the app that owns most of the parts inside it, not for a see-through widget layer on top. A frame over desktop files is "Area in Finder".
+- **Checks.** swift test passes. Not checked on the live screen: the front window covered the desktop.
+
+## 0.30.15 (2026-12-20)
+The owner's report: "telic isn't recognizing the desktop files rn. and also - i want a way to deselect items when i multiselect".
+- **A desktop file wins over a widget box.** A desktop widget app can lay a see-through box over the whole screen. When the point falls on a file or folder icon on the desktop (or its name), the overlay now picks that file, not the widget box above it.
+- **Take one pick out.** With two or more picks, the comment box shows one numbered chip per pick, each with ✕. Shift-click on a picked part also takes it out again. The last one out closes the box.
+- **Checks.** A test build of the hit test, with the front app left out, named the desktop files "My BS" and a PDF at their icons, and "Desktop group" on an empty spot. swift test passes.
+
+## 0.30.14 (2026-12-20)
+The owner's concern: "I don't even know if it's finding the right information or right context, right skills"; and "the menu bar icon disappeared and i don't have a way to access settings".
+- **Hand-off to the project that owns a note.** Three new tools for a desktop surface: `read_note`, `forward`, and `route`. A worker in a parent folder can act as a dispatcher: it picks the project of each note and hands it on. The project's worker starts in the project's own folder, with its rules, memory, skills, and tools, reads the note, and answers on the same card. Later replies on that note go straight to it. A learned route (only after the person picks yes in the app) sends later notes from that app straight to the project, with no dispatcher. The ring holds note ids only, never note text. Read mcp/README.md, "Hand-off".
+- **The menu bar icon keeps its place.** The icon now has a fixed name, so a menu bar tidy-up app does not hide it again after each update. It has room for the review count. Opening Telic Desktop again (Finder, Spotlight) opens Settings, a way in if the icon is hidden.
+- **Checks.** mcp/selftest.py: 6 new checks (73 in all); `--break` takes out 3 new guards (hand-off folder, route yes, owner replies) and each one's check fails.
+
+## 0.30.13 (2026-12-20)
+The owner's report: 14 old Mac notifications stayed in Notification Center, the cards were small and too many popped up, and a new route line needed a restart.
+- **Notifications clear themselves.** Each Mac notification now carries its card's id. When the card is seen (✔ Got it, hide, reply, an answer, or a change made in another window), its notification goes. At start, notifications of cards that are no longer open go too. The app asks for notification permission once.
+- **Drag a card.** A card, and the review list, moves by its background. Once you move a card it stays there while it is open; the app no longer pulls it back beside the part.
+- **Card text size.** The text on the cards starts at the Mac's system text size. Settings has a new "Card text size": System, Larger (+3 points), Largest (+6). The title, app line, your note, Claude's words, the choices, the reply field, the picture and the card width all grow together. It is saved in `settings.json` as `card_text`.
+- **Fewer pop-ups.** Only a question and a finished change float a card and send a notification. A progress reply ("◐ working") goes quietly to the review list: the count in the menu bar, no float, no notification. A finished change shows one card, not two (its done card and its last message). With no memory file yet, old answers are not shown as new.
+- **New route lines work at once.** `routes.json` is read again within a second of a change, as the Point key is. "Reload" is no longer needed.
+- **Checks.** New tests for which cards float and for the text size setting (30 tests pass). `TelicDesktop --cards-png FILE --text largest` draws the cards at a size; the cards and the review list were looked at at the System and Largest sizes. A real notification removal needs the installed app.
+
+## 0.30.12 (2026-12-20)
+The owner's picks: look "A, but dark mode" for the cards; and "if I don't have the application ... open when it finishes, I want it to go into a notification ... in the top menu bar ... a number ... pending", to walk through the changes, add a thought, or approve them as done.
+- **New card look: a dark speech bubble.** Each card that comes back on a note (a reply, a question, a done) shows the picture of the picked spot, the part's name and app, a state badge (◐ working, ? asks, ✔ done), your own note under a blue bar, and Claude's words beside the Telic mark. A reply bar sits at the bottom; a question shows its choices as pills over the bar; a done card has ✔ Got it. A small pointer faces the part. The card is dark in light and dark mode.
+- **Changes from closed apps wait in the menu bar.** A card shows at its part only when the part can be found on the screen now (a spot or an area: when its app runs). Else it waits: the menu bar icon shows the count, the menu has "✳ Review N changes", and a Mac notification names the part. The review list opens at the top right, one card at a time, with ‹ 1 / 3 ›. Reply, answer, hide, or press ✔ Got it to approve a done change; each one leaves the list.
+- **Checks.** `TelicDesktop --cards-png FILE` draws the three cards and the review list to PNGs; `--review` starts with the review list open. On a real Mac, with a copy of real notes in a test folder (`TELIC_DESKTOP_DIR`), the review list opened with 2 cards whose window was closed.
+
+## 0.30.11 (2026-12-20)
+The owner's report: "I've sent the telic message earlier, but I didn't see where it went. I don't know if it even got it."
+- **The overlay finds the installed kit.** An overlay app copied to `~/Applications` sits outside the kit folder, so it found no `mcp/server.py`, and every send ended in "not rung: no kit folder": the notes were saved but no worker heard of them. It now also looks in the installed Telic plugin (`~/.claude/plugins/cache/telic/telic/<newest version>`). `kit_dir` in the overlay's `settings.json` still wins.
+- **A surface can name its worker's model.** `"model": "opus"` in a surface starts a NEW worker with `claude --model opus`. Without it the worker starts on the default model, as before. A value that is not a plain model name (for example one that starts with `-`) adds nothing. A worker that already runs keeps its model. The example config's Desktop surface sets it.
+- **Checks.** A new doorbell self-test check for the model rule; `doorbell.py --selftest` and `mcp/selftest.py` (67/67) pass.
+
+## 0.30.10 (2026-12-20)
+The owner's report: "It doesn't seem like the shift for more is working ... it also like is selecting ... each of the individual items versus the whole widget."
+- **Shift-click works on parts that sit close together.** The comment box opened just below the picked part, so on a stack of rows (a widget list, a menu) it covered the next rows, and a Shift-click landed in the box. The box now opens beside the picked parts (right, else left), top-aligned, and goes below or above only when neither side has room.
+- **A drag picks one whole area.** Dragging a frame used to pick every small part inside it (up to 30). Now it picks the frame as one part, "Area in <app>", with its picture; its text names the parts inside it ("Holds: ..."), so the worker can read what the area shows. Shift+drag adds an area to the parts already picked. A click still picks the one smallest part under the pointer.
+- **Checks.** `TelicDesktop --pick X,Y,W,H` is a test drag; `--pick` now also prints the comment box position. On a real Mac: a click on a part at the right edge put the box to its left, a click on a small row put the box to its right, and a drag gave one "Area in Finder" part with the frame as its box.
+
+## 0.30.9 (2026-12-20)
+The owner's report: "you keep opening it, but not closing it???"
+- **A test click closes itself.** `TelicDesktop --pick X,Y` printed the part, then left a second copy of the overlay in point mode, with its comment box, on the screen until something stopped it. Now it closes as soon as it prints. `--pick` with `--send` still closes after the send.
+
+## 0.30.8 (2026-12-20)
+The owner's ask: "It works on the desktop icons, but not the widgets. I want it to work on literally everything. Can't we have it default to a screenshot if nothing's detected?"
+- **Desktop widgets are parts.** Web views (Übersicht widgets, Electron apps) often answer a hit test with a part that is not under the pointer, or with one screen-sized backdrop. The overlay now asks each app once to build its full accessibility tree (`AXManualAccessibility`), and in that case searches the window's own tree for the smallest part that holds the point. A widget layer with nothing at the point still passes the click on to Finder's desktop.
+- **Every click picks something.** Where no app names a part (a canvas, a game, an app with no accessibility tree), the click picks a picture-only "Spot in <app>": a 260 × 170 box around the point, with its picture. The note tells the worker that it is picture only, and to ask the person if the picture is not clear.
+- **Small parts get room in the picture.** A part smaller than 220 × 140 gets a picture of at least that size around it, so the worker sees where it sits. The part's own box does not change.
+- **Checked** on a real Mac: three Übersicht widget rows each gave their own text label or widget group (15 to 180 ms); a bare wallpaper spot under the widget layer gave nothing, so the click goes on to Finder; `--pick` on two apps gave the same kind of parts as before; a spot box stays inside its display.
+
+## 0.30.7 (2026-12-19)
+The owner's report: "i cant select the desktop."
+- **The desktop is a part.** The overlay left the desktop out of its window list, and skipped every screen-sized window outside the app layer. On a screen with a desktop widget layer (Übersicht and the like, which sits just above the desktop), a click on the desktop fell through to the window behind it, or to nothing. Now the desktop (Finder's icons) is in the list. A window below the apps counts only when the part it gives is under the pointer and is not a screen-sized backdrop (Finder's own desktop excepted).
+- **Checked** with `TelicDesktop --pick X,Y` on a real Mac: a desktop spot under a widget layer gave the window behind it before and gives Finder's Desktop now; a bare desktop and an app page give the same part as before.
+
+## 0.30.6 (2026-12-19)
+- **The permission card follows the switches.** When both are on, its title reads "✔ Telic can point at other apps". A card that opened by itself at start closes by itself once both are on; a card opened from the menu stays until you close it.
+
 ## 0.30.5 (2026-12-19)
 The owner's ask: "set option+c and alt+c as the overlay default - it's a 'comment'".
 - **The default Point key is now Alt+C (Option+C on a Mac).** C is for Comment. It changes in the app page, Site Review, the embed block, the plugin setting `point_key`, the scripts (`scaffold.py`, `site_review.py`, `embed_feedback.py`), the Mac overlay (`PointKey.default`, virtual key code 8) and the docs. A key a person already chose (in a page's Settings, in `~/.telic/settings.json` or in `point_key`) stays. Option+C types ç, but its code is still `KeyC`, so the page and the overlay still read it. The Windows overlay is not part of this change.
 - **Checks.** The tests that press or expect the default now use Alt+C; the tests for another key (Ctrl+Alt+K, Alt+O, a plain letter) are the same.
+
 ## 0.30.4 (2026-12-19)
 - **Permissions survive a rebuild.** `templates/desktop/mac/scripts/make-signing-key.sh` makes a self-signed "Telic Local Signing" key once, in its own keychain on that Mac. `make-app.sh` signs each build with it when it exists, so macOS sees every build as the same app and the Accessibility and Screen Recording switches stay on. Without the key, the build is signed ad hoc, as before. Checked: two builds got the same designated requirement (certificate leaf hash), and `codesign --verify --strict` passes.
 - **The Telic logo.** The app has the Telic icon (Finder, System Settings, the permission panes), and the menu bar shows the logo's two interlocked triangles as a template image, so it follows light and dark menu bars.

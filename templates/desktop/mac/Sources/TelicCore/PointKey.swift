@@ -93,6 +93,9 @@ public struct Settings: Codable, Equatable {
     public var debounce_seconds: Int?
     public var picture: Bool?          // false: never take a picture of a part
     public var text_excerpt: Bool?     // false: never copy a short piece of the part's text into the note
+    public var dictation_engine: String?   // "superwhisper" or "wisprflow": the app that hears the person; nil: no mic button
+    public var dictation_key: String?      // the key that app listens for (same written form as point_key), pressed by the mic button
+    public var card_text: String?      // "system" (default), "larger" or "largest": the text size on the cards
     public var kit_dir: String?        // the Telic kit folder (the one with mcp/server.py); default: found from the app's own place
     public init() {}
     public func save(_ url: URL) throws {

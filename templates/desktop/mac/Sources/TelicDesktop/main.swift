@@ -5,9 +5,13 @@ import TelicCore
 //   TelicDesktop            run, and wait for the Point key
 //   TelicDesktop --point    start with point mode on
 //   TelicDesktop --pick X,Y  click once at a point (CG space, top-left origin) and print the part as JSON; for tests
+//   ... --pick X,Y,W,H       the same for a drag over that frame
 //   ... --send "words"       with --pick: write the note and send it at once (the wake is skipped with TELIC_NO_WAKE=1)
 //   TelicDesktop --settings  start with the Settings window open
 //   TelicDesktop --settings-png FILE [--dark]  draw the Settings window to a PNG and quit; for checks, no permission needed
+//   ... --cards-png FILE --text system|larger|largest   the same at a card text size
+//   TelicDesktop --hover-test FILE.png [--review]  show a card (or the review list), move the pointer onto its picture, print HOVER-OK or HOVER-FAIL
+//   TelicDesktop --review   start with the review list open (changes whose app is closed)
 //   TelicDesktop --demo     start with a made-up part and the comment box open (shows the look; needs no permission)
 // Test variables: TELIC_DESKTOP_DIR (the folder for all files), TELIC_NO_WAKE=1 (never ring a worker), TELIC_KIT (the kit folder).
 
@@ -17,24 +21,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         ctl.start()
-        let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        // Variable length: room for the review count. A fixed autosave name keeps the icon's place across updates,
+        // so a menu bar tidy-up app (Hidden Bar, Ice, Bartender) does not treat each new build as a new icon to hide.
+        let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        bar.autosaveName = "telic-desktop"
+        bar.isVisible = true
         if let b = bar.button {
             b.image = telicMark()
             b.toolTip = "Telic: point at anything on the screen"
         }
         bar.menu = menu()
         item = bar
+        // Changes whose app is closed wait here: the menu bar shows how many, and the menu opens the review.
+        ctl.onInbox = { [weak bar] n in bar?.button?.title = n > 0 ? " \(n)" : ""; bar?.button?.imagePosition = .imageLeft
+            bar?.button?.toolTip = n > 0 ? "Telic: \(n) change\(n == 1 ? "" : "s") to review" : "Telic: point at anything on the screen" }
+        ctl.onInbox?(ctl.review.items.count)   // the count from the first look, before the bar existed
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--pick"), i + 1 < args.count {
             let xy = args[i + 1].split(separator: ",").compactMap { Double($0) }
             if xy.count == 2 { ctl.debugPick(CGPoint(x: xy[0], y: xy[1])) }
+            if xy.count == 4 { ctl.debugPick(frame: Rect(x: xy[0], y: xy[1], w: xy[2], h: xy[3])) }   // X,Y,W,H: a drag
             if let j = args.firstIndex(of: "--send"), j + 1 < args.count {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [ctl = self.ctl] in ctl.debugSend(args[j + 1]); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) } }
-            }
+            } else { NSApp.terminate(nil) }   // a test click closes at once: it must not leave point mode open on the screen
+        } else if let i = args.firstIndex(of: "--hover-test"), i + 1 < args.count {
+            ctl.hoverTest(shot: URL(fileURLWithPath: args[i + 1]), inReview: args.contains("--review"), atEdge: args.contains("--edge"))
+        } else if let i = args.firstIndex(of: "--cards-png"), i + 1 < args.count {
+            let size = args.firstIndex(of: "--text").flatMap { $0 + 1 < args.count ? CardTextSize(rawValue: args[$0 + 1]) : nil } ?? .system
+            ctl.renderCards(to: args[i + 1], size: size); NSApp.terminate(nil)
         } else if let i = args.firstIndex(of: "--settings-png"), i + 1 < args.count {
             ctl.renderSettings(to: args[i + 1], dark: args.contains("--dark")); NSApp.terminate(nil)
         } else if args.contains("--settings") { ctl.showSettings()
+        } else if args.contains("--review") { ctl.showReview()
         } else if args.contains("--demo") { ctl.demo() } else if args.contains("--point") { ctl.enterPoint() }
+    }
+
+    /// Open the app again (Finder, Spotlight, Launchpad) while it runs: show Settings. A way in if the menu bar icon is hidden.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        ctl.showSettings(); return true
     }
 
     func menu() -> NSMenu {
@@ -45,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func point() { ctl.togglePoint() }
     @objc func notes() { ctl.toggleList() }
+    @objc func reviewChanges() { ctl.showReview() }
     @objc func permissions() { ctl.showPermissions() }
     @objc func reload() { ctl.loadConfig(); ctl.refresh() }
     @objc func settings() { ctl.showSettings() }
@@ -56,6 +81,8 @@ extension AppDelegate: NSMenuDelegate {
         menu.removeAllItems()
         if let p = ctl.keyProblem { let i = NSMenuItem(title: "✖ " + p, action: nil, keyEquivalent: ""); i.isEnabled = false; menu.addItem(i) }
         if !AXHit.trusted() { menu.addItem(withTitle: "◐ Accessibility is off: open the permission card", action: #selector(permissions), keyEquivalent: "").target = self }
+        let r = ctl.review.items.count
+        if r > 0 { menu.addItem(withTitle: "✳ Review \(r) change\(r == 1 ? "" : "s")", action: #selector(reviewChanges), keyEquivalent: "").target = self; menu.addItem(.separator()) }
         let p = menu.addItem(withTitle: "◎ Point on the screen (\(ctl.model.point))", action: #selector(point), keyEquivalent: ""); p.target = self
         let n = menu.addItem(withTitle: "Notes (\(ctl.model.rows.count))", action: #selector(notes), keyEquivalent: ""); n.target = self
         menu.addItem(.separator())

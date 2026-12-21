@@ -115,7 +115,7 @@ A page you publish as a Claude artifact (a report, a doc, a one-off page) can ca
 - **Check it:** `python3 scripts/embed_feedback.py --selftest`, `python3 scripts/artifact_hook.py --selftest`, `node scripts/embed_clicks.mjs` (each also has `--break`).
 
 ## Point at anything on your screen (Mac)
-Telic can point at any app, not only a review page. A small menu bar app puts a see-through layer over your screens. Press the Point key (Option+C). Click a part of any app, or drag a frame over several. Write a note. After the 20 second wait, the note goes to the Claude session of that app, and the answer comes back as a card next to the part. A question from Claude shows as buttons or a field.
+Telic can point at any app, not only a review page. A small menu bar app puts a see-through layer over your screens. Press the Point key (Option+C). Click a part of any app. Drag a frame to pick one whole area (a widget, a panel), with its picture and the names of the parts inside it. Hold Shift to add more; Shift-click a picked part, or its ✕ in the comment box, to take it out. Write a note. After the 20 second wait, the note goes to the Claude session of that app, and the answer comes back as a dark card next to the part. You can drag a card, and Settings sets the card text size. Only a question from Claude (choice pills or a field) and a finished change pop up a card and a Mac notification; a progress reply waits quietly in the review list. If the app is closed when the answer comes, the card waits too: the menu bar icon shows a count, and "Review" in the menu walks you through each change (reply, answer, or ✔ Got it). A notification goes away when its card is seen.
 
 - **Build it:** `cd templates/desktop/mac && swift build` (Command Line Tools are enough; no Xcode). `scripts/make-app.sh` makes `.build/Telic Desktop.app`. It installs nothing and adds no login item.
 - **One permission:** Accessibility (System Settings > Privacy & Security > Accessibility). Screen Recording is optional (a picture of the part). The app never asks by itself. It shows one card that names the pane. You switch it on.
@@ -203,6 +203,7 @@ The notes stay on the screen. The worker collects them in the way the project's 
 
 - `brief` (text) or `brief_file` (a path in the project folder) tells the worker how to collect and handle the notes. The doorbell always adds the state-file rules.
 - `state` is optional.
+- `model` is optional: the model a NEW worker starts on (for example `"opus"`), passed as `claude --model`. Without it the worker starts on your default model. A worker that already runs keeps its model.
 - Make a token with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`. Give the same token to the screen.
 
 **The ring.** The screen sends:

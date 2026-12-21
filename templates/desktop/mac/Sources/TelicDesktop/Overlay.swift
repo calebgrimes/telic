@@ -12,7 +12,7 @@ protocol OverlayDelegate: AnyObject {
     var outlines: [(rect: Rect, number: Int)] { get }
     var hint: String { get }
     func overlayClick(cg: CGPoint, additive: Bool)
-    func overlayFrame(cg: Rect)
+    func overlayFrame(cg: Rect, additive: Bool)
     func overlayEscape()
 }
 
@@ -45,11 +45,11 @@ final class OverlayView: NSView {
         defer { start = nil; current = nil; needsDisplay = true }
         guard let s = start else { return }
         let end = convert(e.locationInWindow, from: nil)
-        if hypot(end.x - s.x, end.y - s.y) < 5 {
+        if hypot(end.x - s.x, end.y - s.y) < 8 {   // a click that slips a few points is still a click
             delegate?.overlayClick(cg: cg(end), additive: e.modifierFlags.contains(.shift))
         } else {
             let a = cg(s), b = cg(end)
-            delegate?.overlayFrame(cg: Rect(x: min(a.x, b.x), y: min(a.y, b.y), w: abs(a.x - b.x), h: abs(a.y - b.y)))
+            delegate?.overlayFrame(cg: Rect(x: min(a.x, b.x), y: min(a.y, b.y), w: abs(a.x - b.x), h: abs(a.y - b.y)), additive: e.modifierFlags.contains(.shift))
         }
     }
     override func keyDown(with e: NSEvent) { if e.keyCode == 53 { delegate?.overlayEscape() } else { super.keyDown(with: e) } }

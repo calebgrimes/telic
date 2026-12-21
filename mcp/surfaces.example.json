@@ -32,6 +32,7 @@
       "adapter": "desktop",
       "agent": "claude",
       "worker": "Desktop change",
+      "model": "opus",
       "project": "~/code/desktop-work",
       "brief": "Handle the desktop notes as this folder's docs say."
     }
