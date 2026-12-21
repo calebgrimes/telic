@@ -22,6 +22,7 @@ enum CardKind { case reply, question, done }
 struct CardItem: Identifiable, Equatable {
     var id: String; var kind: CardKind; var surface: String; var note: String
     var text: String; var choices: [String] = []; var question: String = ""
+    var part = ""; var app = ""; var you = ""; var shot: URL? = nil; var word = ""   // what the card answers: the part, its app, the person's note, its picture
 }
 
 final class Model: ObservableObject {
@@ -155,49 +156,173 @@ struct ListView: View {
     }
 }
 
-/// The words typed in one card. A plain object, because @State is a macro that the Command Line Tools cannot build.
-final class TextBox: ObservableObject { @Published var text = "" }
+/// The words typed in one card, and the side its pointer is on. A plain object, because @State is a macro that the Command Line Tools cannot build.
+final class TextBox: ObservableObject { @Published var text = ""; @Published var tail: Edge? = nil }
 
+/// The Telic mark: the logo's two open triangles, white over orange, for a dark card.
+struct TelicMark: View {
+    static let up: [(Double, Double)] = [(490, 487.73), (260.5, 487.73), (422, 208), (583.5, 487.73), (562.14, 487.73), (422, 245), (292.54, 469.23), (490, 469.23)]
+    static let down: [(Double, Double)] = [(534, 355.27), (763.5, 355.27), (602, 635), (440.5, 355.27), (461.86, 355.27), (602, 598), (731.46, 373.77), (534, 373.77)]
+    var body: some View {
+        Canvas { ctx, size in
+            let k = min(size.width / 520, size.height / 445)
+            func path(_ pts: [(Double, Double)]) -> Path {
+                var p = Path()
+                for (i, q) in pts.enumerated() { let c = CGPoint(x: (q.0 - 250) * k, y: (q.1 - 200) * k); if i == 0 { p.move(to: c) } else { p.addLine(to: c) } }
+                p.closeSubpath(); return p
+            }
+            ctx.fill(path(Self.up), with: .color(.white)); ctx.fill(path(Self.down), with: .color(Palette.orange))
+        }
+        .frame(width: 19, height: 16).accessibilityLabel("Claude")
+    }
+}
+
+/// What comes back on a note, as a dark speech bubble at the part: the part's picture and name, the state badge,
+/// the person's own note, Claude's words, then a reply bar or the answer choices.
 struct CardView: View {
     var item: CardItem
     @ObservedObject var box: TextBox
     var reply: (String) -> Void       // the person's words: a reply, or the text answer
     var choose: (String) -> Void      // a choice button
     var dismiss: () -> Void
+    static let sky = Color(red: 0.337, green: 0.706, blue: 0.914)   // Okabe-Ito sky blue: the blue that reads on a dark card
+    let mute = Color(white: 0.64)
+    var word: String { item.word }
+    var badge: (glyph: String, word: String, color: Color) {
+        switch item.kind { case .done: ("✔", "done", Self.sky); case .question: ("?", "asks", Palette.orange); case .reply: word == "DONE" ? ("✔", "done", Self.sky) : ("◐", "working", Palette.orange) }
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                if item.kind == .done {
-                    Text("✔ DONE").font(.system(size: 13, weight: .heavy)).foregroundStyle(Palette.blue)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Palette.blue, lineWidth: 2)).rotationEffect(.degrees(-4))
-                        .accessibilityLabel("Done")
-                } else {
-                    Glyph(text: "✳", color: Palette.orange, label: "Claude")
-                    if item.kind == .question { Glyph(text: "?", color: Palette.orange, label: "A question") }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                thumb
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.part.isEmpty ? "Your note" : item.part).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
+                    if !item.app.isEmpty { Text(item.app).font(.system(size: 11.5)).foregroundStyle(mute).lineLimit(1) }
                 }
-                Spacer()
-                Button(action: dismiss) { Image(systemName: item.kind == .done ? "checkmark" : "xmark") }
-                    .buttonStyle(.borderless).help(item.kind == .done ? "Got it" : "Close").accessibilityLabel(item.kind == .done ? "Got it" : "Close")
+                Spacer(minLength: 4)
+                Text("\(badge.glyph) \(badge.word)").font(.system(size: 11, weight: .bold)).foregroundStyle(badge.color)
+                    .padding(.horizontal, 8).padding(.vertical, 2).background(Capsule().fill(badge.color.opacity(0.18)))
+                    .accessibilityLabel(badge.word == "done" ? "Done" : item.kind == .question ? "Claude asks" : "Claude is working")
+                if item.kind != .done {
+                    Button(action: dismiss) { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(mute) }
+                        .buttonStyle(.borderless).help("Hide").accessibilityLabel("Hide")
+                }
             }
-            ScrollView { Text(item.kind == .question ? item.question : item.text).font(.system(size: 13)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
-                .frame(maxHeight: 130)
+            if !item.you.isEmpty, item.kind != .question {
+                Text(item.you).font(.system(size: 12)).foregroundStyle(mute).lineLimit(2)
+                    .padding(.leading, 8).overlay(Rectangle().fill(Self.sky).frame(width: 3), alignment: .leading)
+                    .help("Your note").accessibilityLabel("Your note: \(item.you)")
+            }
+            HStack(alignment: .top, spacing: 8) {
+                TelicMark().padding(.top, 2)
+                ScrollView { Text(item.kind == .question ? item.question : item.text).font(.system(size: 13.5)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(maxHeight: 150).fixedSize(horizontal: false, vertical: true)
+            }
             if item.kind == .question, !item.choices.isEmpty {
-                HStack { ForEach(item.choices, id: \.self) { c in Button(c) { choose(c) }.buttonStyle(.bordered).tint(Palette.blue) } }
-            }
-            if item.kind != .done, item.choices.isEmpty {
-                HStack {
-                    TextField(item.kind == .question ? "Your answer" : "Reply", text: $box.text).textFieldStyle(.roundedBorder).onSubmit(go)
-                    Button(action: go) { Image(systemName: "arrow.up.circle.fill") }.buttonStyle(.borderless).foregroundStyle(Palette.blue)
-                        .help("Send").accessibilityLabel("Send").disabled(box.text.trimmingCharacters(in: .whitespaces).isEmpty)
+                HStack(spacing: 6) {
+                    ForEach(item.choices, id: \.self) { c in
+                        Button { choose(c) } label: {
+                            Text(c).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Self.sky)
+                                .padding(.horizontal, 11).padding(.vertical, 4).background(Capsule().fill(Self.sky.opacity(0.18))).contentShape(Capsule())
+                        }.buttonStyle(.plain)
+                    }
                 }
+            }
+            bar
+        }
+        .padding(12).frame(width: 340)
+        .foregroundStyle(Color(white: 0.95))
+        .background(Bubble(tail: box.tail).fill(Color(white: 0.115).opacity(0.97)))
+        .overlay(Bubble(tail: box.tail).stroke(Color.white.opacity(0.10), lineWidth: 1))
+        .padding(9)   // room for the pointer
+        .environment(\.colorScheme, .dark)
+    }
+
+    @ViewBuilder var thumb: some View {
+        if let u = item.shot, let img = NSImage(contentsOf: u) {
+            Image(nsImage: img).resizable().aspectRatio(contentMode: .fill).frame(width: 56, height: 38).clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.15))).help("The spot you picked").accessibilityLabel("Picture of the part")
+        } else {
+            RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.08)).frame(width: 56, height: 38)
+                .overlay(Text("◎").font(.system(size: 16)).foregroundStyle(mute)).accessibilityHidden(true)
+        }
+    }
+
+    var bar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrowshape.turn.up.left").font(.system(size: 11)).foregroundStyle(mute)
+            TextField(item.kind == .question ? (item.choices.isEmpty ? "Your answer" : "Or type an answer") : item.kind == .done ? "Not right? Reply" : "Reply",
+                      text: $box.text).textFieldStyle(.plain).font(.system(size: 13)).onSubmit(go)
+            if !box.text.trimmingCharacters(in: .whitespaces).isEmpty {
+                Button(action: go) { Image(systemName: "arrow.up.circle.fill").font(.system(size: 17)).foregroundStyle(Self.sky) }
+                    .buttonStyle(.borderless).help("Send").accessibilityLabel("Send")
+            } else if item.kind == .done {
+                Button(action: dismiss) { Text("✔ Got it").font(.system(size: 12.5, weight: .bold)).foregroundStyle(Self.sky) }
+                    .buttonStyle(.borderless).help("Got it").accessibilityLabel("Got it")
             }
         }
-        .padding(12).frame(width: 320)
-        .background(RoundedRectangle(cornerRadius: 12).fill(.regularMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(item.kind == .done ? Palette.blue : Palette.orange, style: StrokeStyle(lineWidth: 1.5, dash: item.kind == .question ? [6, 3] : [])))
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.07)))
     }
     func go() { let t = box.text.trimmingCharacters(in: .whitespaces); if !t.isEmpty { reply(t); box.text = "" } }
+}
+
+/// The cards that wait for review, and the one on show.
+final class ReviewModel: ObservableObject {
+    @Published var items: [CardItem] = []
+    @Published var index = 0
+}
+
+/// The review list: ‹ 1 / 3 › over one card. A card leaves the list when the person replies, answers, hides it, or presses ✔ Got it.
+struct ReviewView: View {
+    @ObservedObject var m: ReviewModel
+    @ObservedObject var box: TextBox
+    var reply: (CardItem, String) -> Void
+    var dismiss: (CardItem) -> Void
+    var close: () -> Void
+    var moved: () -> Void
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                step("chevron.left", "Back", -1)
+                Text(m.items.isEmpty ? "" : "\(min(m.index, m.items.count - 1) + 1) / \(m.items.count)").font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color(white: 0.75)).accessibilityLabel("Change \(m.index + 1) of \(m.items.count)")
+                step("chevron.right", "Next", 1)
+                Spacer()
+                Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(white: 0.64)) }
+                    .buttonStyle(.borderless).help("Close the review; the count stays in the menu bar").accessibilityLabel("Close")
+            }
+            .padding(.horizontal, 20).padding(.top, 10)
+            if m.items.indices.contains(m.index) {
+                let item = m.items[m.index]
+                CardView(item: item, box: box, reply: { reply(item, $0) }, choose: { reply(item, $0) }, dismiss: { dismiss(item) }).id(item.id)
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 18).fill(Color(white: 0.07).opacity(0.94)))
+        .environment(\.colorScheme, .dark)
+    }
+    func step(_ icon: String, _ word: String, _ d: Int) -> some View {
+        Button { m.index = (m.index + d + m.items.count) % max(1, m.items.count); box.text = ""; moved() } label: {
+            Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(Color(white: 0.8))
+        }.buttonStyle(.borderless).disabled(m.items.count < 2).help(word).accessibilityLabel(word)
+    }
+}
+
+/// A rounded card with a small pointer on one side, toward the part it answers.
+struct Bubble: Shape {
+    var tail: Edge?
+    func path(in r: CGRect) -> Path {
+        var p = Path(roundedRect: r, cornerRadius: 14)
+        let t: CGFloat = 8, at: CGFloat = 26   // pointer size, and its distance from the top or the left
+        switch tail {
+        case .leading?: p.move(to: CGPoint(x: r.minX, y: r.minY + at - t)); p.addLine(to: CGPoint(x: r.minX - t, y: r.minY + at)); p.addLine(to: CGPoint(x: r.minX, y: r.minY + at + t))
+        case .trailing?: p.move(to: CGPoint(x: r.maxX, y: r.minY + at - t)); p.addLine(to: CGPoint(x: r.maxX + t, y: r.minY + at)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY + at + t))
+        case .top?: p.move(to: CGPoint(x: r.minX + at - t, y: r.minY)); p.addLine(to: CGPoint(x: r.minX + at, y: r.minY - t)); p.addLine(to: CGPoint(x: r.minX + at + t, y: r.minY))
+        case .bottom?: p.move(to: CGPoint(x: r.minX + at - t, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX + at, y: r.maxY + t)); p.addLine(to: CGPoint(x: r.minX + at + t, y: r.maxY))
+        default: break
+        }
+        return p
+    }
 }
 
 /// What the Settings window shows. The Controller owns the saving.
