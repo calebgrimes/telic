@@ -208,7 +208,7 @@ final class Controller: NSObject, OverlayDelegate {
             }
             let one = Model(); one.draftNames = ["Usage widget"]; one.draftText = "Put the percent signs on the left of the bars"
             snap("comment-one", CommentView(m: one, send: {}, cancel: {}))
-            let three = Model(); three.draftNames = ["My BS", "Goldin cert.pdf", "Stance.pdf"]; three.pictureNote = "Screen Recording is off"; three.error = "Write a note first."
+            let three = Model(); three.draftNames = ["Report", "Budget.xlsx", "Notes.txt"]; three.pictureNote = "Screen Recording is off"; three.error = "Write a note first."
             snap("comment-three", CommentView(m: three, send: {}, cancel: {}))
             let chip = Model(); chip.waiting = 2; chip.seconds = 14; chip.status = StatusLine(glyph: "◐", word: "SENT", good: true)
             snap("chip", ChipView(m: chip, open: {}))
