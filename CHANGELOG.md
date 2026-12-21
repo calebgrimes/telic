@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.10 (2026-12-20)
+The owner's report: "It doesn't seem like the shift for more is working ... it also like is selecting ... each of the individual items versus the whole widget."
+- **Shift-click works on parts that sit close together.** The comment box opened just below the picked part, so on a stack of rows (a widget list, a menu) it covered the next rows, and a Shift-click landed in the box. The box now opens beside the picked parts (right, else left), top-aligned, and goes below or above only when neither side has room.
+- **A drag picks one whole area.** Dragging a frame used to pick every small part inside it (up to 30). Now it picks the frame as one part, "Area in <app>", with its picture; its text names the parts inside it ("Holds: ..."), so the worker can read what the area shows. Shift+drag adds an area to the parts already picked. A click still picks the one smallest part under the pointer.
+- **Checks.** `TelicDesktop --pick X,Y,W,H` is a test drag; `--pick` now also prints the comment box position. On a real Mac: a click on a part at the right edge put the box to its left, a click on a small row put the box to its right, and a drag gave one "Area in Finder" part with the frame as its box.
+
 ## 0.30.9 (2026-12-20)
 The owner's report: "you keep opening it, but not closing it???"
 - **A test click closes itself.** `TelicDesktop --pick X,Y` printed the part, then left a second copy of the overlay in point mode, with its comment box, on the screen until something stopped it. Now it closes as soon as it prints. `--pick` with `--send` still closes after the send.

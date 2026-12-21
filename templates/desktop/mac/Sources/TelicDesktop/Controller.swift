@@ -197,7 +197,7 @@ final class Controller: NSObject, OverlayDelegate {
             p.floatAbove(level: Levels.overlay)
             let v = OverlayView(screen: s); v.delegate = self
             p.contentView = v
-            p.setAccessibilityLabel("Telic point mode. Click a part. Drag a frame to pick several. Shift adds a part. Escape leaves.")
+            p.setAccessibilityLabel("Telic point mode. Click a part. Drag a frame to pick one whole area. Shift adds more. Escape leaves.")
             p.setFrame(s.frame, display: true)
             p.orderFrontRegardless()
             return p
@@ -230,24 +230,27 @@ final class Controller: NSObject, OverlayDelegate {
         add([part], additive: additive)
     }
 
-    func overlayFrame(cg frame: Rect) {
+    /// A drag picks the whole area as one part (a widget, a panel, a group of buttons), with its picture.
+    /// The part's text names the parts inside it, so the worker can read what the area holds.
+    func overlayFrame(cg frame: Rect, additive: Bool) {
         let cols = max(2, min(14, Int(frame.w / 20))), rows = max(2, min(14, Int(frame.h / 20)))
         var els: [AXUIElement] = []
         for r in 0..<rows { for c in 0..<cols {
             let p = CGPoint(x: frame.x + frame.w * (Double(c) + 0.5) / Double(cols), y: frame.y + frame.h * (Double(r) + 0.5) / Double(rows))
             if let e = AXHit.element(at: p), !els.contains(where: { CFEqual($0, e) }) { els.append(e) }
         } }
-        var found: [(AXHit.Draft, Rect)] = []
+        var names: [String] = []
         for e in els.prefix(80) {
             guard let f = AXHit.frame(e), let inter = frame.intersection(f), inter.w * inter.h >= 0.5 * f.w * f.h,
                   let d = AXHit.describe(e, allowValue: settings.text_excerpt != false) else { continue }
-            found.append((d, f))
+            let label = [d.value, d.title, d.desc].compactMap { $0 }.first { !$0.isEmpty }
+            if let l = label, !names.contains(l) { names.append(l) }
         }
-        // Keep the smallest parts: drop a part that holds another one.
-        let leaves = found.filter { a in !found.contains { b in b.1 != a.1 && a.1.w * a.1.h > b.1.w * b.1.h && a.1.intersection(b.1).map { $0.w * $0.h >= 0.9 * b.1.w * b.1.h } == true } }
-        let parts = leaves.prefix(Limits.maxParts).compactMap { makePart($0.0) }
-        if parts.isEmpty { say("✖ Nothing picked: no part sits inside that frame. Click a part, or drag over parts."); return }
-        add(parts, additive: false)
+        let holds = names.isEmpty ? "" : "Holds: " + names.joined(separator: "; ")
+        guard let part = makePart(AXHit.area(frame, holds: Limits.trim(holds, Limits.excerptChars))) else {
+            say("✖ Nothing picked: drag inside one display."); return
+        }
+        add([part], additive: additive)
     }
 
     private func say(_ s: String) {
@@ -262,6 +265,7 @@ final class Controller: NSObject, OverlayDelegate {
         let (name, kind) = AXHit.plainName(d)
         let box = Place.localBox(d.frame, on: disp)
         let excerpt = d.role == "AXScreenSpot" ? "Picture only: no app names a part at this spot. If the picture is not clear, ask the person what it shows."
+            : d.role == "AXArea" ? (d.value ?? "A whole area, picture only: no app names a part inside it.")
             : [d.value, d.title, d.desc].compactMap { $0 }.map { Limits.trim($0, Limits.excerptChars) }.first { !$0.isEmpty }
         return Part(id: AXPath.partID(bundle: d.bundle, steps: d.steps), name: name, kind: kind, surface: surface,
                     location: Limits.trim(d.window.isEmpty ? d.app : "\(d.app): \(d.window)", 120), box: box,
@@ -324,7 +328,11 @@ final class Controller: NSObject, OverlayDelegate {
         }
         guard let p = commentPanel, let host = p.contentView else { return }
         p.setContentSize(host.fittingSize)
-        if let last = draftRects.last { p.setFrameOrigin(place(size: p.frame.size, near: last)) }
+        if let first = draftRects.first {
+            let all = draftRects.dropFirst().reduce(first) { a, b in
+                let x = min(a.x, b.x), y = min(a.y, b.y); return Rect(x: x, y: y, w: max(a.x + a.w, b.x + b.w) - x, h: max(a.y + a.h, b.y + b.h) - y) }
+            p.setFrameOrigin(place(size: p.frame.size, near: all))
+        }
         p.makeKeyAndOrderFront(nil)
     }
 
@@ -333,7 +341,11 @@ final class Controller: NSObject, OverlayDelegate {
         let ak = Flip.rect(cg, primaryHeight: primaryHeight)
         let screen = NSScreen.screens.first { $0.frame.contains(NSPoint(x: ak.midX, y: ak.midY)) } ?? NSScreen.main ?? NSScreen.screens[0]
         let v = screen.visibleFrame
-        var x = ak.x, y = ak.y - size.height - 10
+        // Beside the parts first (right, then left), so the box does not cover the next part a person shift-clicks.
+        var x = ak.x + ak.w + 12, y = ak.y + ak.h - size.height
+        if x + size.width > v.maxX - 8 { x = ak.x - size.width - 12 }
+        if x >= v.minX + 8 { return NSPoint(x: x, y: min(max(y, v.minY + 8), v.maxY - size.height - 8)) }
+        x = ak.x; y = ak.y - size.height - 10                     // no room beside: below
         if y < v.minY {
             y = ak.y + ak.h + 10                                  // not below: above
             if y + size.height > v.maxY { x = ak.x + 12; y = ak.y + ak.h - size.height - 12 }   // not above either: inside the part, at its top left
@@ -671,6 +683,17 @@ final class Controller: NSObject, OverlayDelegate {
     func debugPick(_ cg: CGPoint) {
         enterPoint()
         overlayClick(cg: cg, additive: false)
+        printDraft()
+    }
+
+    func debugPick(frame: Rect) {
+        enterPoint()
+        overlayFrame(cg: frame, additive: false)
+        printDraft()
+    }
+
+    private func printDraft() {
+        if let c = commentPanel { let f = Flip.rect(Rect(x: c.frame.minX, y: c.frame.minY, w: c.frame.width, h: c.frame.height), primaryHeight: primaryHeight); print("BOX \(Int(f.x)),\(Int(f.y)) \(Int(f.w))x\(Int(f.h))") }
         if let p = draft.first, let d = try? Limits.encoder().encode(p), let s = String(data: d, encoding: .utf8) { print(s); fflush(stdout) } else { print("NO PART"); fflush(stdout) }
     }
 
