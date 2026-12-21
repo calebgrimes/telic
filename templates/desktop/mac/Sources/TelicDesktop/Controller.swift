@@ -65,7 +65,7 @@ final class Controller: NSObject, OverlayDelegate {
     private var pictures: [String: Data] = [:]        // part id -> PNG bytes, until the note is sent
     private var editing: (surface: String, id: String)?
     private var flash: String?
-    private var blocked: String?      // the app a pick was refused for (its level is off), for the message
+    var blocked: String?      // the app a pick was refused for (its level is off), for the message
 
     // panels
     private var commentPanel: CommentPanel?
@@ -528,6 +528,41 @@ final class Controller: NSObject, OverlayDelegate {
                     text: excerpt)
     }
 
+    /// A picture goes with a part only if the picture switch is on and its app is at Full.
+    func wantsPicture(_ p: Part) -> Bool { settings.picture != false && settings.access(p.state?.bundle_id) == .full }
+
+    /// `--access-check`: runs the real pick code (makePart, wantsPicture) on a sample part at each level. In memory only: settings.json is not touched.
+    /// `--break` expects the wrong result for Name only, to prove the check can fail. Returns the number of failures.
+    func accessCheck(breakIt: Bool) -> Int {
+        let saved = settings
+        defer { settings = saved }
+        let disp = currentDisplays().first!.frame
+        let d = AXHit.Draft(steps: [AXStep(role: "AXButton", index: 0, title: "Book")], bundle: "test.trip", app: "Trip Planner", window: "Lisbon",
+                            role: "AXButton", subrole: nil, title: "Book", desc: nil, value: "SECRET-TEXT", url: nil,
+                            frame: Rect(x: disp.x + 40, y: disp.y + 40, w: 80, h: 30))
+        var fails = 0
+        func check(_ what: String, _ ok: Bool) { print(ok ? "PASS" : "FAIL", what); if !ok { fails += 1 } }
+        for level in AppAccess.allCases {
+            settings = Settings(); settings.setAccess(level, bundle: "test.trip", name: "Trip Planner"); blocked = nil
+            let p = makePart(d)
+            switch level {
+            case .off: check("off: no part, refused for Trip Planner", p == nil && blocked == "Trip Planner")
+            case .name: check("name: part named, no text, no picture", p != nil && (breakIt ? p?.text == "SECRET-TEXT" : p?.text == nil) && p.map(wantsPicture) == false)
+            case .text: check("text: text kept, no picture", p?.text == "SECRET-TEXT" && p.map(wantsPicture) == false)
+            case .full: check("full: text and picture", p?.text == "SECRET-TEXT" && p.map(wantsPicture) == true)
+            }
+        }
+        settings = Settings(); settings.app_default = "off"
+        check("default off: an app with no rule is refused", makePart(d) == nil)
+        settings = Settings(); settings.setAccess(.full, bundle: "test.trip", name: "Trip Planner"); settings.picture = false
+        check("picture switch off beats Full", makePart(d).map(wantsPicture) == false)
+        var spot = d; spot.role = "AXScreenSpot"; spot.value = nil
+        settings = Settings(); settings.setAccess(.name, bundle: "test.trip", name: "Trip Planner")
+        check("spot at Name only says no picture", makePart(spot)?.text?.contains("allows no picture") == true)
+        print(fails == 0 ? "ACCESS CHECK PASS" : "ACCESS CHECK FAIL (\(fails))")
+        return fails
+    }
+
     /// Set one app's level (nil: the app follows the default again), save, and show it in Settings.
     func setAccess(_ level: AppAccess?, bundle: String, name: String) {
         settings.setAccess(level, bundle: bundle, name: name)
@@ -565,7 +600,7 @@ final class Controller: NSObject, OverlayDelegate {
         if additive, parts.count == 1, let i = draft.firstIndex(where: { $0.id == parts[0].id }) { removePick(i); return }
         for p in parts where !draft.contains(where: { $0.id == p.id }) && draft.count < Limits.maxParts {
             draft.append(p); draftRects.append(cgRect(of: p))
-            if settings.picture != false, settings.access(p.state?.bundle_id) == .full, let st = p.state, let id = displayID(st.display.index) {
+            if wantsPicture(p), let st = p.state, let id = displayID(st.display.index) {
                 let b = cgRect(of: p), disp = currentDisplays()[st.display.index]
                 // A small part gets some room around it in the picture, so the worker sees where it sits.
                 let pw = max(b.w, 220), ph = max(b.h, 140), r = Rect(x: b.x + b.w / 2 - pw / 2, y: b.y + b.h / 2 - ph / 2, w: pw, h: ph)

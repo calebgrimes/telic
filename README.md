@@ -143,7 +143,7 @@ Every panel, in light and in dark:
 | ◑ Name and text | The name and a short piece of the part's text |
 | ● Full | The name, the text and a picture of the part (the default) |
 
-Set them in Settings > Apps: "Other apps" is the level for every app with no rule, and "Add app" gives one open app its own level. The menu bar menu also shows the app in front with its level, one click to change. The Picture and Text switches still turn those off for every app.
+Set them in Settings > Apps: "Other apps" is the level for every app with no rule, and "Add app" gives one open app its own level. The menu bar menu also shows the app in front with its level, one click to change. The Picture and Text switches still turn those off for every app. `TelicDesktop --access-check` runs the real pick code at each level and prints PASS or FAIL.
 
 ![Settings > Apps in light and dark: Other apps at Full, Mail at Off, Notes at Name only](docs/images/desktop-apps.png)
 
@@ -155,7 +155,7 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 
 | Spec | Telic Desktop for the Mac |
 |---|---|
-| Version | 0.30.19 |
+| Version | 0.30.20 |
 | Runs on | macOS 14 (Sonoma) or newer. The app is built on the Mac that runs it |
 | Size | About 2.4 MB, one menu bar app, no Dock icon |
 | Built with | Swift, SwiftUI and AppKit. Command Line Tools are enough; no Xcode |
