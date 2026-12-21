@@ -3,22 +3,49 @@ import SwiftUI
 import UserNotifications
 import TelicCore
 
-final class CommentPanel: NSPanel {
-    var onCancel: (() -> Void)?
-    override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { onCancel?() }
-}
-final class ListPanel: NSPanel {
-    var onCancel: (() -> Void)?
-    override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { onCancel?() }
-}
-final class CardPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override init(contentRect: NSRect, styleMask: NSWindow.StyleMask, backing: NSWindow.BackingStoreType, defer flag: Bool) {
-        super.init(contentRect: contentRect, styleMask: styleMask, backing: backing, defer: flag)
-        isMovableByWindowBackground = true   // the person can drag a card by its background
+/// A Telic panel the person can drag from anywhere but a text field. SwiftUI content swallows the mouse, so
+/// isMovableByWindowBackground never fires: the panel moves itself once the mouse travels past a few points.
+class DragPanel: NSPanel {
+    private var downMouse: NSPoint?, downOrigin = NSPoint.zero, moving = false
+    override func sendEvent(_ e: NSEvent) {
+        switch e.type {
+        case .leftMouseDown:
+            moving = false; downMouse = nil
+            if let c = contentView, !(c.hitTest(c.convert(e.locationInWindow, from: nil)) is NSTextView) {
+                downMouse = NSEvent.mouseLocation; downOrigin = frame.origin
+            }
+        case .leftMouseDragged:
+            if let d = downMouse {
+                let m = NSEvent.mouseLocation
+                if !moving, hypot(m.x - d.x, m.y - d.y) > 4 {
+                    moving = true
+                    // End whatever the press started (a button) away from it, so the drag does not click it.
+                    if let up = NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: -10_000, y: -10_000), modifierFlags: [],
+                                                   timestamp: e.timestamp, windowNumber: windowNumber, context: nil,
+                                                   eventNumber: e.eventNumber, clickCount: 1, pressure: 0) { super.sendEvent(up) }
+                }
+                if moving { setFrameOrigin(NSPoint(x: downOrigin.x + m.x - d.x, y: downOrigin.y + m.y - d.y)); return }
+            }
+        case .leftMouseUp:
+            downMouse = nil
+            if moving { moving = false; return }
+        default: break
+        }
+        super.sendEvent(e)
     }
+}
+final class CommentPanel: DragPanel {
+    var onCancel: (() -> Void)?
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { onCancel?() }
+}
+final class ListPanel: DragPanel {
+    var onCancel: (() -> Void)?
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { onCancel?() }
+}
+final class CardPanel: DragPanel {
+    override var canBecomeKey: Bool { true }
 }
 
 /// The whole sensor: point mode, the notes, the wait, the wake, and the cards for what comes back.

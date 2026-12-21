@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.17 (2026-12-20)
+The owner's report: "still cant drag the windows around either".
+- **Drag any Telic panel.** The answer cards, the review list, the comment box and the notes list now move with the mouse. Press anywhere but the text field and drag. 0.30.13 asked macOS to move a card by its background, but the card's content takes every click, so it never moved. Each panel now moves itself once the mouse travels more than 4 points. A drag that starts on a button does not press it.
+- **Checks.** A live test posts real mouse events on the demo comment box: 0.30.17 moves it 120,60 (PASS); 0.30.16 does not move it (FAIL). swift test passes.
+
 ## 0.30.16 (2026-12-20)
 The owner's report on a desktop file: "it says area in uberschit".
 - **A click that slips is still a click.** A mouse move under 8 points (was 5), or a frame under 24 points, now picks the part under the pointer, not an area.
