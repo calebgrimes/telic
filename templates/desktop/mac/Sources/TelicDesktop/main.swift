@@ -49,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if let i = args.firstIndex(of: "--cards-png"), i + 1 < args.count {
             let size = args.firstIndex(of: "--text").flatMap { $0 + 1 < args.count ? CardTextSize(rawValue: args[$0 + 1]) : nil } ?? .system
             ctl.renderCards(to: args[i + 1], size: size); NSApp.terminate(nil)
+        } else if let i = args.firstIndex(of: "--panels-png"), i + 1 < args.count {
+            ctl.renderPanels(to: args[i + 1]); NSApp.terminate(nil)
         } else if let i = args.firstIndex(of: "--settings-png"), i + 1 < args.count {
             ctl.renderSettings(to: args[i + 1], dark: args.contains("--dark")); NSApp.terminate(nil)
         } else if args.contains("--settings") { ctl.showSettings()
@@ -79,17 +81,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 extension AppDelegate: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        if let p = ctl.keyProblem { let i = NSMenuItem(title: "✖ " + p, action: nil, keyEquivalent: ""); i.isEnabled = false; menu.addItem(i) }
-        if !AXHit.trusted() { menu.addItem(withTitle: "◐ Accessibility is off: open the permission card", action: #selector(permissions), keyEquivalent: "").target = self }
+        func add(_ title: String, _ action: Selector?, _ key: String = "", tip: String) {
+            let i = NSMenuItem(title: title, action: action, keyEquivalent: key); i.target = self; i.toolTip = tip; i.isEnabled = action != nil; menu.addItem(i)
+        }
+        if let p = ctl.keyProblem { add("✖ " + p, nil, tip: "The Point key cannot be used. Pick another one in Settings.") }
+        if !AXHit.trusted() { add("◐ Accessibility is off: open the permission card", #selector(permissions), tip: "Telic needs Accessibility to see what is under the pointer") }
         let r = ctl.review.items.count
-        if r > 0 { menu.addItem(withTitle: "✳ Review \(r) change\(r == 1 ? "" : "s")", action: #selector(reviewChanges), keyEquivalent: "").target = self; menu.addItem(.separator()) }
-        let p = menu.addItem(withTitle: "◎ Point on the screen (\(ctl.model.point))", action: #selector(point), keyEquivalent: ""); p.target = self
-        let n = menu.addItem(withTitle: "Notes (\(ctl.model.rows.count))", action: #selector(notes), keyEquivalent: ""); n.target = self
+        if r > 0 { add("✳ Review \(r) change\(r == 1 ? "" : "s")", #selector(reviewChanges), tip: "Claude's answers whose app is closed wait here"); menu.addItem(.separator()) }
+        add("◎ Point on the screen (\(ctl.model.point))", #selector(point), tip: "Point at any part of any app, then write what should change. Esc ends.")
+        add("Notes (\(ctl.model.rows.count))", #selector(notes), tip: "Your notes: the waiting ones and the ones Claude has")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target = self
-        menu.addItem(withTitle: "Permissions", action: #selector(permissions), keyEquivalent: "").target = self
+        add("Settings…", #selector(settings), ",", tip: "The Point key, the wait, light or dark, card text size, dictation")
+        add("Permissions", #selector(permissions), tip: "Accessibility and Screen Recording: what is on, and how to switch them on")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "q").target = self
+        add("Quit", #selector(quit), "q", tip: "Quit Telic. Notes that wait are kept.")
     }
 }
 

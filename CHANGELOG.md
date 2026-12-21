@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
-The owner's words: "i want a dictation button here" and "allow them to chose and have a connector".
-- **Hover the card's picture to see it large.** The large picture is its own panel beside the card. A tracking area detects the pointer, so a card panel that never takes focus still reports it.
-- **A mic button on each card.** In Settings, pick Dictation: Superwhisper or Wispr Flow, then record the key that app listens for. The mic button focuses the reply box and presses that key; the app types what you say. It is hidden until both are set. Only these two apps are supported so far; the worker's own AI cannot hear audio, so it has no mic path yet.
-- **Checks.** `swift build -c release` and `swift test` pass. `TelicDesktop --hover-test shot.png [--review]` moves the real pointer onto a picture and checks the large panel is on screen, left of the card (right at the screen edge): PASS on a card and on the review list; FAIL without the review-list wiring. The mic key press was not tested.
+## 0.30.18 (2026-12-21)
+The owner's words: "Make the ui sexier. Add tool tips to everything", then, on the Design canvas: look "B but also dark mode option", icons "4".
+- **One look, light or dark.** Every panel (comment box, chip, notes list, cards, review, Settings, permission card) uses "Native frost": the Mac's own blur under a light or dark tint, a bold title, grouped rows. Settings > Appearance picks System, Light or Dark.
+- **Telic's own icons.** One icon set drawn for Telic replaces the system symbols and the ◐ marks. Each state has its own shape: clock (waiting), circular arrow (working), question bubble (asks), check (done), crossed frame (no picture). Point is a pointer with the logo's orange triangle. The path data is in `templates/desktop/icons.json`, so the Windows overlay can draw the same icons.
+- **Hover text on every control**, including the menu bar menu.
+- **Hover the card's picture to see it large.** The large picture is its own panel beside the card.
+- **A mic button on each card.** In Settings, pick Dictation: Superwhisper or Wispr Flow, then record the key that app listens for. The mic button presses that key; the app types what you say. It is hidden until both are set.
+- **Checks.** `swift test` passes (34, with 4 new tests for the icon path reader). `TelicDesktop --panels-png DIR` draws every panel in light and dark. Codex and Gemini read the looks and the icon sets before the pick. The live comment box was checked on screen in light mode. Not tested: the mic key press.
 
 ## 0.30.17 (2026-12-20)
 The owner's report: "still cant drag the windows around either".
