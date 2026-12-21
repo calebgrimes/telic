@@ -22,6 +22,20 @@ The owner's words: "Make the ui sexier. Add tool tips to everything", then, on t
 - **A mic button on each card.** In Settings, pick Dictation: Superwhisper or Wispr Flow, then record the key that app listens for. The mic button presses that key; the app types what you say. It is hidden until both are set.
 - **Checks.** `swift test` passes (34, with 4 new tests for the icon path reader). `TelicDesktop --panels-png DIR` draws every panel in light and dark. Codex and Gemini read the looks and the icon sets before the pick. The live comment box was checked on screen in light mode. Not tested: the mic key press.
 
+## Windows overlay (unreleased)
+- **The Windows overlay is level with the Mac overlay (Mac 0.30.17 and the lines above).** The Windows build now does all of this:
+  - Drag any Telic panel (cards, review list, comment box) by any spot but a text field. A moved card stays where it was put.
+  - Hover a card's picture: the large picture shows in its own panel, left of the card (right only at the left screen edge).
+  - A mic button on each card, and a Settings row "Dictation" (Off, Superwhisper, Wispr Flow) with a "Dictation key". The button focuses the reply box and presses that key. It is hidden until both are set.
+  - A mouse move under 8 points, or a frame under 24 points, picks the part. A drag picks one "Area in <app>" with "Holds: ...". Where no part is named, a click picks a "Spot in <app>" (260 x 170 points). A small part gets a picture of at least 220 x 140 points.
+  - Esc leaves point mode and closes the open comment box or card. A card closed with Esc waits in the review list.
+  - With 2 or more picks the comment box shows one numbered chip per pick with a cross. Shift-click on a picked part takes it out. The last one out closes the box. The box opens beside the part.
+  - New card look: a dark card with the spot's picture, the part name and app, a state badge, and your own note. Only a question and a finished change float a card. A progress reply waits in the review list (tray menu "Review N changes", the count is in the tray tip). Settings has "Card text size": System, Larger (+3 points), Largest (+6 points). `routes.json` is read again within a second.
+  - `TelicDesktop.exe --version` prints 0.30.17.
+- **The Windows overlay takes the Mac 0.30.18 look.** "Native frost" in light and dark; an Appearance row in Settings (System follows the Windows app mode, Light, Dark; saved as `appearance`); Telic's own icons drawn from `templates/desktop/icons.json` (embedded at build time, read by a new path reader in `src/Core`); the marks ◐ ✔ ✖ gone from the comment box, chip, notes list, cards and Settings (each state keeps an icon and a word); hover text on every control and tray menu item; `TelicDesktop.exe --panels-png <dir>` draws every panel in both looks. `--version` prints 0.30.18.
+- **Windows look checks.** 21 new unit cases for the path reader, the icon file (every path in `icons.json`) and the Appearance setting. Not checked: the panels on a real screen; no Windows compiler could run in the Ubuntu job that wrote this.
+- **Windows checks.** `build.cmd test`: 195 cases pass (59 new). `TelicDesktop.exe --shot-test <folder>` runs the real windows against a test store: hover zoom, a real mouse drag, the review list, point mode with Shift-click, a frame, Esc, and the Settings window. Not done on Windows: a speech-bubble pointer on the card, Notification Center, and the Mac-only items (menu bar tidy apps, Finder desktop files, Übersicht). Esc works on the panel that has the keyboard: click a card once first.
+
 ## 0.30.17 (2026-12-20)
 The owner's report: "still cant drag the windows around either".
 - **Drag any Telic panel.** The answer cards, the review list, the comment box and the notes list now move with the mouse. Press anywhere but the text field and drag. 0.30.13 asked macOS to move a card by its background, but the card's content takes every click, so it never moved. Each panel now moves itself once the mouse travels more than 4 points. A drag that starts on a button does not press it.
