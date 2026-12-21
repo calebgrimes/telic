@@ -4,7 +4,12 @@
 The owner's words: "i want a dictation button here" and "allow them to chose and have a connector".
 - **Hover the card's picture to see it large.** The large picture is its own panel beside the card. A tracking area detects the pointer, so a card panel that never takes focus still reports it.
 - **A mic button on each card.** In Settings, pick Dictation: Superwhisper or Wispr Flow, then record the key that app listens for. The mic button focuses the reply box and presses that key; the app types what you say. It is hidden until both are set. Only these two apps are supported so far; the worker's own AI cannot hear audio, so it has no mic path yet.
-- **Checks.** `swift build -c release` and `swift test` pass. Hover and the mic key press were not tested in the live app by the worker.
+- **Checks.** `swift build -c release` and `swift test` pass. `TelicDesktop --hover-test shot.png [--review]` moves the real pointer onto a picture and checks the large panel is on screen, left of the card (right at the screen edge): PASS on a card and on the review list; FAIL without the review-list wiring. The mic key press was not tested.
+
+## 0.30.17 (2026-12-20)
+The owner's report: "still cant drag the windows around either".
+- **Drag any Telic panel.** The answer cards, the review list, the comment box and the notes list now move with the mouse. Press anywhere but the text field and drag. 0.30.13 asked macOS to move a card by its background, but the card's content takes every click, so it never moved. Each panel now moves itself once the mouse travels more than 4 points. A drag that starts on a button does not press it.
+- **Checks.** A live test posts real mouse events on the demo comment box: 0.30.17 moves it 120,60 (PASS); 0.30.16 does not move it (FAIL). swift test passes.
 
 ## 0.30.16 (2026-12-20)
 The owner's report on a desktop file: "it says area in uberschit".
