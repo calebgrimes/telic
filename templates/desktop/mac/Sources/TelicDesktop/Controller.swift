@@ -44,6 +44,10 @@ final class Controller: NSObject, OverlayDelegate {
     private var permAuto = false   // the card opened by itself at start: it closes by itself once both are on
     private var keyMon: Any?
     private var cards: [String: (panel: CardPanel, item: CardItem, box: TextBox)] = [:]
+    /// Cards whose app or window is not open: they wait in the menu bar count until the person reviews them.
+    let review = ReviewModel()
+    var onInbox: ((Int) -> Void)?
+    private var reviewPanel: CardPanel?
 
     // notes
     private var queues: [String: [Note]] = [:]
@@ -133,6 +137,30 @@ final class Controller: NSObject, OverlayDelegate {
             img.unlockFocus()
             if let t = img.tiffRepresentation, let b = NSBitmapImageRep(data: t) { try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
         }
+    }
+
+    /// `--cards-png PATH`: draw a reply, a question and a done card, with sample words, into one PNG. For the look check.
+    @MainActor func renderCards(to path: String) {
+        var sample = [
+            CardItem(id: "1", kind: .reply, surface: "s", note: "n", text: "I'll make the widgets follow the screen size, so they stop overlapping on the laptop screen alone.", part: "Usage widget", app: "Übersicht", you: "the usage widgets are overlapping when my macbook is unplugged"),
+            CardItem(id: "2", kind: .question, surface: "s", note: "n", text: "", choices: ["Below", "Left side"], question: "Move the Duet widget below the usage widget, or to the left side?", part: "Duet widget", app: "Übersicht"),
+            CardItem(id: "3", kind: .done, surface: "s", note: "n", text: "The widgets now stack in one column when only the laptop screen is on.", part: "Usage widget", app: "Übersicht", you: "the usage widgets are overlapping"),
+        ]
+        let tails: [Edge?] = [.leading, .top, nil]
+        let shot = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("shot.png")   // a sample picture, if one sits next to the output
+        if FileManager.default.fileExists(atPath: shot.path) { sample[0].shot = shot; sample[2].shot = shot }
+        let v = NSHostingView(rootView: VStack(spacing: 4) { ForEach(0..<3, id: \.self) { i in CardView(item: sample[i], box: { let b = TextBox(); b.tail = tails[i]; return b }(), reply: { _ in }, choose: { _ in }, dismiss: {}) } }
+            .padding(16).background(Color(red: 0.55, green: 0.62, blue: 0.70)))
+        let w = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        w.appearance = NSAppearance(named: .darkAqua); w.contentView = v; w.setContentSize(v.fittingSize); w.orderFrontRegardless()
+        v.layoutSubtreeIfNeeded(); v.display()
+        if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
+        // The review list too, next to it: <path without .png>-review.png
+        let rm = ReviewModel(); rm.items = sample; rm.index = 2
+        let rv = NSHostingView(rootView: ReviewView(m: rm, box: TextBox(), reply: { _, _ in }, dismiss: { _ in }, close: {}, moved: {}).padding(16).background(Color(red: 0.55, green: 0.62, blue: 0.70)))
+        w.contentView = rv; w.setContentSize(rv.fittingSize); rv.layoutSubtreeIfNeeded(); rv.display()
+        let out = path.hasSuffix(".png") ? String(path.dropLast(4)) + "-review.png" : path + "-review.png"
+        if let rep = rv.bitmapImageRepForCachingDisplay(in: rv.bounds) { rv.cacheDisplay(in: rv.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out)) }
     }
 
     /// Click the key button, then press the new key. The global key is off while Telic listens, so the old key can be pressed too.
@@ -556,6 +584,12 @@ final class Controller: NSObject, OverlayDelegate {
                 rows.append(Row(id: n.id, surface: surface, word: "WAIT", title: n.parts.first?.name ?? "", text: n.text, queued: true))
             }
             let sent = store.sent(surface)
+            func about(_ id: String) -> (part: String, app: String, you: String, shot: URL?) {
+                guard let n = sent.first(where: { $0.id == id }) else { return ("", "", "", nil) }
+                let p = n.parts.first
+                return (p?.name ?? "", p?.state?.app ?? "", n.text, p?.state?.picture.map { store.dir(surface).appendingPathComponent($0) })
+            }
+            func card(_ c: CardItem) -> CardItem { var c = c; (c.part, c.app, c.you, c.shot) = about(c.note); return c }
             for n in sent.suffix(30) {
                 let row = ledger[n.id]
                 let word = Store.stateWord(queued: false, row: row)
@@ -563,16 +597,16 @@ final class Controller: NSObject, OverlayDelegate {
                 // an agent message the person has not seen
                 let msgs = store.thread(surface, note: n.id)
                 if let last = msgs.last(where: { $0.from == "agent" }), !seen.contains("m:\(surface)/\(n.id)/\(last.id)") {
-                    cardItems.append(CardItem(id: "m:\(surface)/\(n.id)/\(last.id)", kind: .reply, surface: surface, note: n.id, text: last.text))
+                    cardItems.append(card(CardItem(id: "m:\(surface)/\(n.id)/\(last.id)", kind: .reply, surface: surface, note: n.id, text: last.text, word: word)))
                 }
                 if word == "DONE", !seen.contains("d:\(surface)/\(n.id)") {
                     let said = msgs.last(where: { $0.from == "agent" })?.text
-                    cardItems.append(CardItem(id: "d:\(surface)/\(n.id)", kind: .done, surface: surface, note: n.id, text: row?.summary.isEmpty == false ? row!.summary : (said ?? "The change is made.")))
+                    cardItems.append(card(CardItem(id: "d:\(surface)/\(n.id)", kind: .done, surface: surface, note: n.id, text: row?.summary.isEmpty == false ? row!.summary : (said ?? "The change is made."))))
                 }
             }
             for q in store.openQuestions(surface) {
                 let note = sent.first { $0.id == q.point } ?? sent.last { $0.parts.contains { $0.id == q.point } } ?? sent.last
-                cardItems.append(CardItem(id: "q:\(surface)/\(q.id)", kind: .question, surface: surface, note: note?.id ?? "", text: q.text, choices: q.choices, question: q.text))
+                cardItems.append(card(CardItem(id: "q:\(surface)/\(q.id)", kind: .question, surface: surface, note: note?.id ?? "", text: q.text, choices: q.choices, question: q.text)))
             }
         }
         rows.sort { ($0.queued ? 0 : 1, $0.id) < ($1.queued ? 0 : 1, $1.id) }
@@ -580,11 +614,31 @@ final class Controller: NSObject, OverlayDelegate {
         syncCards(cardItems, state: &state)
     }
 
-    private func syncCards(_ items: [CardItem], state: inout Store.AppState) {
+    /// A card shows at its part only when the part can be found on the screen now; else it waits in the review list.
+    private func onScreen(_ item: CardItem) -> Bool {
+        guard let part = store.sent(item.surface).first(where: { $0.id == item.note })?.parts.first else { return false }
+        if AXHit.resolve(selector: part.selector) != nil { return true }
+        let picOnly = ["AXScreenSpot", "AXArea"].contains(part.state?.role ?? "")   // a spot or an area has no path to find again: its app is enough
+        return picOnly && !(part.state.map { NSRunningApplication.runningApplications(withBundleIdentifier: $0.bundle_id).isEmpty } ?? true)
+    }
+
+    private func syncCards(_ all: [CardItem], state: inout Store.AppState) {
+        let waiting = all.filter { !onScreen($0) }
+        let away = Set(waiting.map { $0.id })
+        let items = all.filter { !away.contains($0.id) }
+        for item in waiting where !firstRefresh && !notified.contains(item.id) {
+            notified.insert(item.id)
+            notify(item.kind == .done ? "✔ DONE: \(item.part)" : item.kind == .question ? "? Claude asks: \(item.part)" : "✳ Claude: \(item.part)", item.kind == .question ? item.question : item.text)
+        }
+        if review.items != waiting {
+            review.items = waiting; review.index = min(review.index, max(0, waiting.count - 1))
+            onInbox?(waiting.count)
+            if waiting.isEmpty { reviewPanel?.orderOut(nil) } else { fitReview() }
+        }
         let ids = Set(items.map { $0.id })
         for (id, c) in cards where !ids.contains(id) { c.panel.orderOut(nil); cards[id] = nil }
         for (i, item) in items.enumerated() {
-            if let c = cards[item.id] { c.panel.setFrameOrigin(cardOrigin(item, size: c.panel.frame.size, slot: i)); continue }
+            if let c = cards[item.id] { c.panel.setFrameOrigin(cardOrigin(item, size: c.panel.frame.size, slot: i, box: c.box)); continue }
             let box = TextBox()
             let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
@@ -594,7 +648,8 @@ final class Controller: NSObject, OverlayDelegate {
             let host = NSHostingView(rootView: view)
             p.contentView = host
             p.setContentSize(host.fittingSize)
-            p.setFrameOrigin(cardOrigin(item, size: p.frame.size, slot: i))
+            p.appearance = NSAppearance(named: .darkAqua)
+            p.setFrameOrigin(cardOrigin(item, size: p.frame.size, slot: i, box: box))
             p.orderFrontRegardless()
             cards[item.id] = (p, item, box)
             if !firstRefresh, !notified.contains(item.id) {
@@ -606,7 +661,7 @@ final class Controller: NSObject, OverlayDelegate {
     }
 
     /// The card sits at its part: found again by its AX path, else by its stored box.
-    private func cardOrigin(_ item: CardItem, size: NSSize, slot: Int) -> NSPoint {
+    private func cardOrigin(_ item: CardItem, size: NSSize, slot: Int, box: TextBox) -> NSPoint {
         let part = store.sent(item.surface).first { $0.id == item.note }?.parts.first
         var cg: Rect?
         if let p = part { cg = AXHit.resolve(selector: p.selector) ?? cgRect(of: p) }
@@ -616,6 +671,10 @@ final class Controller: NSObject, OverlayDelegate {
         }
         var o = place(size: size, near: r)
         o.y -= CGFloat(slot % 4) * 14; o.x += CGFloat(slot % 4) * 14
+        // The pointer faces the part: on the side of the card that is next to it.
+        let a = Flip.rect(r, primaryHeight: primaryHeight)
+        let tail: Edge? = o.x >= a.x + a.w - 1 ? .leading : o.x + size.width <= a.x + 1 ? .trailing : o.y + size.height <= a.y + 1 ? .top : o.y >= a.y + a.h - 1 ? .bottom : nil
+        if box.tail != tail { box.tail = tail }
         return o
     }
 
@@ -632,6 +691,33 @@ final class Controller: NSObject, OverlayDelegate {
             cards[item.id]?.panel.orderOut(nil); cards[item.id] = nil
         } catch { setStatus("✖", "Not saved: \(error.localizedDescription)", good: false, seconds: 10) }
         refresh()
+    }
+
+    /// The review list: one card at a time, near the menu bar, with ‹ › to step through. Reply, answer, or ✔ Got it on each.
+    func showReview() {
+        guard !review.items.isEmpty else { return }
+        if reviewPanel == nil {
+            let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
+            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
+            p.appearance = NSAppearance(named: .darkAqua)
+            p.contentView = NSHostingView(rootView: ReviewView(m: review, box: reviewBox,
+                reply: { [weak self] i, t in self?.cardReply(i, t) }, dismiss: { [weak self] i in self?.cardDismiss(i) },
+                close: { [weak self] in self?.reviewPanel?.orderOut(nil) }, moved: { [weak self] in self?.fitReview() }))
+            reviewPanel = p
+        }
+        fitReview()
+        NSApp.activate(ignoringOtherApps: true)
+        reviewPanel?.makeKeyAndOrderFront(nil)
+    }
+    private let reviewBox = TextBox()
+
+    /// Keep the review panel at the top right of the main display, sized to its card.
+    private func fitReview() {
+        guard let p = reviewPanel, let host = p.contentView else { return }
+        host.layoutSubtreeIfNeeded()
+        p.setContentSize(host.fittingSize)
+        let v = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        p.setFrameOrigin(NSPoint(x: v.maxX - p.frame.width - 12, y: v.maxY - p.frame.height - 6))
     }
 
     func cardDismiss(_ item: CardItem) {

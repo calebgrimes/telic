@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.12 (2026-12-20)
+The owner's picks: look "A, but dark mode" for the cards; and "if I don't have the application ... open when it finishes, I want it to go into a notification ... in the top menu bar ... a number ... pending", to walk through the changes, add a thought, or approve them as done.
+- **New card look: a dark speech bubble.** Each card that comes back on a note (a reply, a question, a done) shows the picture of the picked spot, the part's name and app, a state badge (◐ working, ? asks, ✔ done), your own note under a blue bar, and Claude's words beside the Telic mark. A reply bar sits at the bottom; a question shows its choices as pills over the bar; a done card has ✔ Got it. A small pointer faces the part. The card is dark in light and dark mode.
+- **Changes from closed apps wait in the menu bar.** A card shows at its part only when the part can be found on the screen now (a spot or an area: when its app runs). Else it waits: the menu bar icon shows the count, the menu has "✳ Review N changes", and a Mac notification names the part. The review list opens at the top right, one card at a time, with ‹ 1 / 3 ›. Reply, answer, hide, or press ✔ Got it to approve a done change; each one leaves the list.
+- **Checks.** `TelicDesktop --cards-png FILE` draws the three cards and the review list to PNGs; `--review` starts with the review list open. On a real Mac, with a copy of real notes in a test folder (`TELIC_DESKTOP_DIR`), the review list opened with 2 cards whose window was closed.
+
 ## 0.30.11 (2026-12-20)
 The owner's report: "I've sent the telic message earlier, but I didn't see where it went. I don't know if it even got it."
 - **The overlay finds the installed kit.** An overlay app copied to `~/Applications` sits outside the kit folder, so it found no `mcp/server.py`, and every send ended in "not rung: no kit folder": the notes were saved but no worker heard of them. It now also looks in the installed Telic plugin (`~/.claude/plugins/cache/telic/telic/<newest version>`). `kit_dir` in the overlay's `settings.json` still wins.
