@@ -203,6 +203,7 @@ The notes stay on the screen. The worker collects them in the way the project's 
 
 - `brief` (text) or `brief_file` (a path in the project folder) tells the worker how to collect and handle the notes. The doorbell always adds the state-file rules.
 - `state` is optional.
+- `model` is optional: the model a NEW worker starts on (for example `"opus"`), passed as `claude --model`. Without it the worker starts on your default model. A worker that already runs keeps its model.
 - Make a token with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`. Give the same token to the screen.
 
 **The ring.** The screen sends:
