@@ -221,7 +221,10 @@ final class Controller: NSObject, OverlayDelegate {
     }
 
     func overlayClick(cg: CGPoint, additive: Bool) {
-        guard let el = AXHit.element(at: cg), let d = AXHit.describe(el, allowValue: settings.text_excerpt != false), let part = makePart(d) else {
+        // No app names a part here (a canvas, a game, a widget with no labels): pick the spot by its picture instead.
+        let named = AXHit.element(at: cg).flatMap { AXHit.describe($0, allowValue: settings.text_excerpt != false) }.flatMap(makePart)
+        let disp = currentDisplays().first { $0.frame.contains(Double(cg.x), Double(cg.y)) }
+        guard let part = named ?? disp.flatMap({ makePart(AXHit.spot(at: cg, in: $0.frame)) }) else {
             say("✖ Nothing there to pick. Try the part next to it."); return
         }
         add([part], additive: additive)
@@ -258,7 +261,8 @@ final class Controller: NSObject, OverlayDelegate {
         let surface = routes.surface(bundle: d.bundle, app: d.app, title: d.window, url: d.url)
         let (name, kind) = AXHit.plainName(d)
         let box = Place.localBox(d.frame, on: disp)
-        let excerpt = [d.value, d.title, d.desc].compactMap { $0 }.map { Limits.trim($0, Limits.excerptChars) }.first { !$0.isEmpty }
+        let excerpt = d.role == "AXScreenSpot" ? "Picture only: no app names a part at this spot. If the picture is not clear, ask the person what it shows."
+            : [d.value, d.title, d.desc].compactMap { $0 }.map { Limits.trim($0, Limits.excerptChars) }.first { !$0.isEmpty }
         return Part(id: AXPath.partID(bundle: d.bundle, steps: d.steps), name: name, kind: kind, surface: surface,
                     location: Limits.trim(d.window.isEmpty ? d.app : "\(d.app): \(d.window)", 120), box: box,
                     selector: AXPath.selector(bundle: d.bundle, steps: d.steps),
@@ -288,7 +292,9 @@ final class Controller: NSObject, OverlayDelegate {
         for p in parts where !draft.contains(where: { $0.id == p.id }) && draft.count < Limits.maxParts {
             draft.append(p); draftRects.append(cgRect(of: p))
             if settings.picture != false, let st = p.state, let id = displayID(st.display.index) {
-                let r = cgRect(of: p), disp = currentDisplays()[st.display.index]
+                let b = cgRect(of: p), disp = currentDisplays()[st.display.index]
+                // A small part gets some room around it in the picture, so the worker sees where it sits.
+                let pw = max(b.w, 220), ph = max(b.h, 140), r = Rect(x: b.x + b.w / 2 - pw / 2, y: b.y + b.h / 2 - ph / 2, w: pw, h: ph)
                 Task { [weak self] in
                     let (png, why) = await Shot.crop(r, displayID: id, displayFrame: disp.frame, scale: disp.scale)
                     await MainActor.run {
