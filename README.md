@@ -4,6 +4,8 @@
 
 **Point at any part of what you are making, say what you want, and an AI worker changes it there, asks there, and marks it done.**
 
+![Telic Desktop on a sample app: point at the Book button, write "make it wider and say Book trip", the note waits, Claude answers on a card at the button, and the button changes](docs/images/desktop-loop.gif)
+
 Telic was called `ai-feedback-loops`, and before that `artifact-app-kit`. Old links to the GitHub repo still work. If you installed the plugin under an old name, see [Moved from ai-feedback-loops](#moved-from-ai-feedback-loops).
 
 Telic is an AI feedback loop for any surface: a website, an app, a TV screen, a CAD view, anything a person can look at. A person points at a part, leaves a note, and an AI worker makes the change. If the worker has a question, it asks on the same screen and points at the part. When the change lands, it marks the note done.
@@ -120,7 +122,13 @@ Telic Desktop is a small menu bar app that puts a see-through layer over your sc
 
 1. **Point.** Press the Point key (Option+C). Click a part of any app: a button, a window, a file on the desktop. Drag a frame to pick one whole area (a widget, a panel), with its picture and the names of the parts inside it. Hold Shift to add more parts; each one gets a number. Shift-click a picked part, or its ✕ in the comment box, to take it out.
 2. **Write.** Type what should change and press Command+Return. The note waits 20 seconds in the notes list, so you can make several notes in one pass, edit them, or send now.
+![Claude answers on a card next to the button it is changing](docs/images/desktop-answer-light.png)
+
 3. **The worker answers at the part.** The note goes to the AI worker for that app. Its answer comes back on a card next to the part: what it will do (working), a question with choices (asks), or what changed (done). Reply on the card, type an answer, or dictate one. If the app is closed when the answer comes, the card waits: the menu bar icon shows a count, and Review walks you through each change.
+
+![Done, in dark mode: the button is wider and says Book trip, and the card says what changed](docs/images/desktop-done-dark.png)
+
+Every panel, in light and in dark:
 
 ![Telic Desktop in light mode: the comment box with three numbered parts, the notes list, three answer cards, and Settings](docs/images/desktop-light.png)
 
