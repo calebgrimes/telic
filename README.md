@@ -122,11 +122,11 @@ Telic Desktop is a small menu bar app that puts a see-through layer over your sc
 
 1. **Point.** Press the Point key (Option+C). Click a part of any app: a button, a window, a file on the desktop. Drag a frame to pick one whole area (a widget, a panel), with its picture and the names of the parts inside it. Hold Shift to add more parts; each one gets a number. Shift-click a picked part, or its ✕ in the comment box, to take it out.
 2. **Write.** Type what should change and press Command+Return. The note waits 20 seconds in the notes list, so you can make several notes in one pass, edit them, or send now.
-![Claude answers on a card next to the button it is changing](docs/images/desktop-answer-light.png)
+![Claude answers on a card next to the button it is changing](docs/images/desktop-answer-light.gif)
 
 3. **The worker answers at the part.** The note goes to the AI worker for that app. Its answer comes back on a card next to the part: what it will do (working), a question with choices (asks), or what changed (done). Reply on the card, type an answer, or dictate one. If the app is closed when the answer comes, the card waits: the menu bar icon shows a count, and Review walks you through each change.
 
-![Done, in dark mode: the button is wider and says Book trip, and the card says what changed](docs/images/desktop-done-dark.png)
+![The whole loop in dark mode: point, write, wait, Claude answers at the button, done](docs/images/desktop-loop-dark.gif)
 
 Every panel, in light and in dark:
 
