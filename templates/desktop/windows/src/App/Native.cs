@@ -18,6 +18,26 @@ namespace Telic
         public static readonly IntPtr HWND_MESSAGE = new IntPtr(-3);
         public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
 
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr hwnd, string subApp, string subIdList);
+
+        /// <summary>A dark title bar on Windows 10 1809 and later (attribute 20, or 19 before 20H1). Ignored where Windows does not know it.</summary>
+        public static void DarkTitle(IntPtr h, bool dark)
+        {
+            int v = dark ? 1 : 0;
+            try { if (DwmSetWindowAttribute(h, 20, ref v, 4) != 0) DwmSetWindowAttribute(h, 19, ref v, 4); } catch (Exception) { }
+        }
+
+        /// <summary>Round corners for a window with a title bar (Windows 11; ignored before).</summary>
+        public static void RoundCorners(IntPtr h)
+        {
+            int v = 2;   // DWMWCP_ROUND
+            try { DwmSetWindowAttribute(h, 33, ref v, 4); } catch (Exception) { }
+        }
+
+        /// <summary>The dark scrollbars and drop-down of Windows for one field.</summary>
+        public static void DarkControl(IntPtr h) { try { SetWindowTheme(h, "DarkMode_Explorer", null); } catch (Exception) { } }
+
         [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
         [DllImport("user32.dll", SetLastError = true)] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);

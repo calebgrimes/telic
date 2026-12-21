@@ -16,11 +16,12 @@ namespace Telic
             "  TelicDesktop.exe --write-sample <dir>  write one note through the store code into <dir>, then exit\n" +
             "  TelicDesktop.exe --pick X,Y            print the part at a screen pixel as JSON (read only), then exit\n" +
             "  TelicDesktop.exe --shot-test <dir>     run the scripted look: cards, hover zoom, drag, review list, Settings; pictures go to <dir>\n" +
+            "  TelicDesktop.exe --panels-png <dir>    draw every panel in the light and the dark look, one PNG each, then exit\n" +
             "  TelicDesktop.exe --version             print the version\n" +
             "Test variables: TELIC_DESKTOP_DIR (the store folder), TELIC_NO_WAKE=1 (no worker ring, no dialog), TELIC_KIT.";
 
         /// <summary>The same number as the Mac build and the plugin. Change it with them.</summary>
-        public const string Version = "0.30.17";
+        public const string Version = "0.30.18";
 
         [STAThread]
         static int Main(string[] args)
@@ -30,6 +31,11 @@ namespace Telic
             if (args.Length == 1 && args[0] == "--version") { Console.WriteLine("Telic Desktop (Windows) " + Version); return 0; }
             if (args.Length >= 2 && args[0] == "--write-sample") return WriteSample(args[1]);
             if (args.Length >= 2 && args[0] == "--pick") return Pick(args[1]);
+            if (args.Length == 2 && args[0] == "--panels-png")
+            {
+                Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+                return new Controller(new Store(Path.Combine(Path.GetTempPath(), "telic-panels-" + Guid.NewGuid().ToString("N").Substring(0, 8)))).PanelsPng(args[1]);
+            }
             bool openSettings = args.Length == 1 && args[0] == "--settings";
             string shotDir = args.Length == 2 && args[0] == "--shot-test" ? args[1] : null;
             if (args.Length > 0 && !openSettings && shotDir == null) { Console.Error.WriteLine("\u2716 unknown switch " + args[0] + "\n" + Usage); return 2; }

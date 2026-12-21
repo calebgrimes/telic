@@ -66,6 +66,7 @@ namespace Telic
         public string DictationEngine;   // "superwhisper" or "wisprflow": the app that hears the person. null: no mic button
         public string DictationKey;      // the key that app listens for (same written form as point_key), pressed by the mic button
         public string CardText;          // "system" (default), "larger" or "largest"
+        public string Appearance;        // "" (System, default), "light" or "dark"
         /// <summary>The mic button shows only when an app and a valid key are both set.</summary>
         public bool MicReady { get { return DictationEngine != null && DictationKey != null && Telic.PointKey.Parse(DictationKey) != null; } }
         public int Wait { get { return Math.Min(Math.Max(DebounceSeconds ?? 20, 1), 600); } }
@@ -83,6 +84,7 @@ namespace Telic
             if (DictationEngine != null) d["dictation_engine"] = DictationEngine; else d.Remove("dictation_engine");
             if (DictationKey != null) d["dictation_key"] = DictationKey; else d.Remove("dictation_key");
             if (CardTextSize.Normalize(CardText) != "system") d["card_text"] = CardTextSize.Normalize(CardText); else d.Remove("card_text");
+            if (AppearanceRule.Normalize(Appearance).Length > 0) d["appearance"] = Appearance; else d.Remove("appearance");
             Store.WriteAtomic(path, Json.Write(d));
         }
 
@@ -100,6 +102,7 @@ namespace Telic
             if (d.TryGetValue("dictation_engine", out v) && (v as string == "superwhisper" || v as string == "wisprflow")) s.DictationEngine = (string)v;
             if (d.TryGetValue("dictation_key", out v)) s.DictationKey = v as string;
             if (d.TryGetValue("card_text", out v)) s.CardText = CardTextSize.Normalize(v as string);
+            if (d.TryGetValue("appearance", out v)) s.Appearance = AppearanceRule.Normalize(v as string);
             return s;
         }
     }

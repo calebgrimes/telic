@@ -14,6 +14,7 @@ if not exist "%CSC%" (
 )
 if not exist "%HERE%build" mkdir "%HERE%build"
 "%CSC%" -nologo -warnaserror -target:winexe -out:"%HERE%build\TelicDesktop.exe" -win32manifest:"%HERE%app.manifest" ^
+  -resource:"%HERE%..\icons.json",icons.json ^
   -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Web.Extensions.dll ^
   -r:"%WPF%\UIAutomationClient.dll" -r:"%WPF%\UIAutomationTypes.dll" -r:"%WPF%\WindowsBase.dll" ^
   "%HERE%src\Core\*.cs" "%HERE%src\App\*.cs"

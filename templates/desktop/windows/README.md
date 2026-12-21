@@ -29,19 +29,20 @@ This is the Windows build of the desktop surface. The design is shared with the 
 - Esc on a card (click it first, so it has the keyboard) moves it to the review list. Esc on the review list or the notes list closes it.
 - The mic button on a card (shown only when Settings has a Dictation app and key) focuses the reply box and presses the dictation key.
 
-Blue is you. Orange is the agent and the wait. The app never pairs red with green. Every state has a glyph and a word, so color is never the only signal.
+Blue is you. Orange is the agent and the wait. The app never pairs red with green. Every state has an icon and a word, so color is never the only signal. The look is "Native frost" (the Mac look B): a soft panel with a hairline edge, in a light or a dark value of every color. Telic's own icons come from `templates/desktop/icons.json`, which the build embeds, and are drawn with GDI+. Every control has hover text.
 
 ## Settings
-Right-click the tray icon and choose **Settings...** (or start `TelicDesktop.exe --settings`). There are 7 rows, with the details in the tooltip of each row:
+Right-click the tray icon and choose **Settings...** (or start `TelicDesktop.exe --settings`). There are 8 rows in two groups, with the details in the tooltip of each row:
 - **Point key**: click the button, then press the new key (Ctrl or Alt with a letter or digit, or F1 to F12). Esc cancels. **Reset** goes back to `Alt+C`. The key goes to `kit.pointKey` in `%USERPROFILE%\.telic\settings.json`, so every Telic page takes it too.
 - **Wait before sending**: 5 to 600 seconds.
 - **Picture of the part**: on or off.
 - **A little of its text**: on or off.
+- **Appearance**: System (follows the Windows app mode, `AppsUseLightTheme`), Light or Dark. It goes to `appearance` (a missing key means System). The panels draw again within a second.
 - **Card text size**: System (the Windows text size), Larger (+3 points), Largest (+6 points). The text, the card and the picture grow together. It goes to `card_text`.
 - **Dictation**: Off, Superwhisper or Wispr Flow. It goes to `dictation_engine`. Off hides the mic button.
 - **Dictation key**: click the button, then press the key the dictation app listens for (Ctrl or Alt with a letter or digit, or F1 to F12). It goes to `dictation_key`. Set the same key in the dictation app.
 
-A change works at once, with no restart. The window also shows what Telic needs on this computer, live: `✔ Ready` (blue) or `✖` with the reason (orange). On Windows that is the Point key (is it registered, or taken by another app) and UI Automation (it needs no permission).
+A change works at once, with no restart. The window also shows what Telic needs on this computer, live: a check icon and "Ready" (blue), or a cross icon with the reason (orange). On Windows that is the Point key (is it registered, or taken by another app) and UI Automation (it needs no permission).
 
 ## Files
 All files sit in `%USERPROFILE%\.config\telic\desktop`. Set `TELIC_DESKTOP_DIR` to use another folder.
@@ -73,10 +74,12 @@ Other switches of `TelicDesktop.exe`:
 - `--write-sample <dir>`: write one note into `<dir>`, then exit.
 - `--pick X,Y`: print the part at a screen pixel as JSON, then exit. It only reads.
 - `--shot-test <dir>`: run the real windows against a test store (set `TELIC_DESKTOP_DIR`, `TELIC_NO_WAKE=1` and `TELIC_SHARED_SETTINGS` first). It hovers a card picture, drags a card with real mouse events, opens the review list, picks with Shift-click and a frame, presses Esc, opens Settings, and writes a picture of each to `<dir>`. It prints PASS or FAIL for each check. It needs an unlocked screen.
+- `--panels-png <dir>`: draw every panel (comment box, chip, notes list, the four cards, review list, Settings) in the light and the dark look with fixed example words, one PNG each. It reads no store and sends nothing. It needs a Windows desktop session.
 - `--version`: print the version (the same number as the Mac build).
 - Test variables: `TELIC_DESKTOP_DIR`, `TELIC_NO_WAKE=1` (no worker ring, no dialog), `TELIC_KIT`.
 
 ## Known gaps
+- The panels use a flat tinted surface. They do not blur what is behind them as the Mac frost does. The number inputs and the drop-down lists keep Windows colors (dark scrollbars where Windows allows).
 - The overlay, the cards, the hover zoom, a mouse drag, the review list, Shift-click, a frame and Esc were run on a real screen with `--shot-test` (1024 x 768 at 100 percent). The test calls the pick and Esc code directly: it sends no real key press and no mouse click on the point-mode overlay (it does send real mouse events for the hover and the drag). Other monitors, other DPI scales and several monitors at once are not checked.
 - The administrator card is unverified. It needs a UAC prompt to test. The app treats "access denied" on the target process as "runs as administrator".
 - The wake (`python <kit>/mcp/server.py --wake`) is not proven on Windows. The selftest rows for it fail here because the fake `claude` is a file with no extension, and `shutil.which` does not find it on Windows.

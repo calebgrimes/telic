@@ -8,23 +8,12 @@ using System.Windows.Forms;
 
 namespace Telic
 {
-    /// <summary>Looks (protocol/desktop.md section 9). Blue is the person, orange is the agent and the wait. Every state has a glyph and a word.</summary>
+    /// <summary>Looks (protocol/desktop.md section 9). Blue is the person and good, orange is the agent and the wait. Every state has an icon and a word.</summary>
     static class Ui
     {
-        // The Okabe-Ito palette: blue and orange, never red with green. Color is the third signal after the glyph and the word.
+        // Point mode paints over other apps, so it keeps its own fixed blue (the Okabe-Ito blue); the panels use Theme.
         public static readonly Color Blue = Color.FromArgb(0, 114, 178);
         public static readonly Color Orange = Color.FromArgb(230, 159, 0);
-        public static readonly Color OrangeDark = Color.FromArgb(150, 90, 0);
-        public static readonly Color Ink = Color.FromArgb(24, 28, 34);
-        public static readonly Color Paper = Color.FromArgb(250, 250, 248);
-        public static readonly Color PaperOrange = Color.FromArgb(255, 243, 214);
-        public static readonly Color PaperBlue = Color.FromArgb(224, 240, 250);
-        // The dark card: Okabe-Ito sky blue reads on dark, orange stays orange.
-        public static readonly Color Sky = Color.FromArgb(86, 180, 233);
-        public static readonly Color CardBack = Color.FromArgb(30, 30, 32);
-        public static readonly Color CardField = Color.FromArgb(52, 52, 56);
-        public static readonly Color CardInk = Color.FromArgb(242, 242, 242);
-        public static readonly Color CardMute = Color.FromArgb(163, 163, 168);
 
         public static Font F(double px, bool bold)
         {
@@ -55,14 +44,81 @@ namespace Telic
             }
         }
 
+        /// <summary>Round the corners of a button or a picture; a radius of half the size makes a disc.</summary>
+        public static void RoundCtl(Control c, int radius)
+        {
+            Action apply = () =>
+            {
+                if (c.Width < 2 || c.Height < 2) return;
+                int d = Math.Min(radius * 2, Math.Min(c.Width, c.Height));
+                using (var gp = new GraphicsPath())
+                {
+                    gp.AddArc(0, 0, d, d, 180, 90); gp.AddArc(c.Width - d, 0, d, d, 270, 90); gp.AddArc(c.Width - d, c.Height - d, d, d, 0, 90); gp.AddArc(0, c.Height - d, d, d, 90, 90); gp.CloseFigure();
+                    c.Region = new Region(gp);
+                }
+            };
+            c.SizeChanged += (s, e) => apply();
+            apply();
+        }
+
         /// <summary>The Escape key on a Telic panel. The controller sets it: it leaves point mode or closes the panel.</summary>
         public static Action<Form> OnEscape;
 
-        public static Button Btn(string text, Color back, Color fore, double scale)
+        static readonly ToolTip tips = new ToolTip { AutoPopDelay = 20000, InitialDelay = 400, ReshowDelay = 100, ShowAlways = true };
+
+        /// <summary>Hover text for one control. ShowAlways: a card never takes the focus, and its tips must still show.</summary>
+        public static void Tip(Control c, string text) { tips.SetToolTip(c, text); }
+
+        /// <summary>The panel colors, the dark title bar and the round corners (Windows 11) for a form with its own title bar.</summary>
+        public static void Skin(Form f)
+        {
+            f.BackColor = Theme.Surface; f.ForeColor = Theme.Ink;
+            f.HandleCreated += (s, e) => { Native.DarkTitle(f.Handle, Theme.Dark); Native.RoundCorners(f.Handle); };
+        }
+
+        /// <summary>Give a field or a list the dark scrollbars and drop-down of Windows when the look is dark.</summary>
+        public static void Field(Control c)
+        {
+            c.BackColor = Theme.Field; c.ForeColor = Theme.Ink;
+            if (Theme.Dark) c.HandleCreated += (s, e) => Native.DarkControl(c.Handle);
+        }
+
+        /// <summary>The words that follow a leading mark such as a check or a cross. The icon now carries the mark.</summary>
+        public static string NoMark(string s)
+        {
+            if (s == null) return "";
+            int i = 0;
+            while (i < s.Length && (s[i] == '✔' || s[i] == '✖' || s[i] == '◐' || s[i] == '✳' || s[i] == ' ')) i++;
+            return s.Substring(i);
+        }
+
+        static Button Make(string ico, string text, Color back, Color fore, Color over, double scale, int px)
         {
             var b = new TelicButton();
-            b.Text = text; b.BackColor = back; b.ForeColor = fore; b.FlatStyle = FlatStyle.Flat;
-            b.FlatAppearance.BorderColor = Blue; b.Font = F(13 * scale, true); b.UseVisualStyleBackColor = false; b.TabStop = true;
+            b.Text = text; b.BackColor = back; b.ForeColor = fore; b.FlatStyle = FlatStyle.Flat; b.UseVisualStyleBackColor = false; b.TabStop = true;
+            b.FlatAppearance.BorderSize = 0; b.FlatAppearance.MouseOverBackColor = over; b.FlatAppearance.MouseDownBackColor = over;
+            b.Font = F(13 * scale, true);
+            if (ico.Length > 0)
+            {
+                b.Image = IconArt.Bitmap(ico, S(px, scale), fore); b.ImageAlign = ContentAlignment.MiddleCenter; b.TextAlign = ContentAlignment.MiddleCenter;
+                b.TextImageRelation = text.Length > 0 ? TextImageRelation.ImageBeforeText : TextImageRelation.Overlay;
+            }
+            RoundCtl(b, S(7, scale));
+            return b;
+        }
+
+        /// <summary>The main action: blue, with an icon.</summary>
+        public static Button Primary(string ico, string text, double scale) { return Make(ico, text, Theme.Accent, Theme.AccentInk, Theme.Over(Theme.Ink, 0.15, Theme.Accent), scale, 15); }
+
+        /// <summary>A quiet button on a soft disc of the surface.</summary>
+        public static Button Soft(string ico, string text, double scale) { return Make(ico, text, Theme.Ghost, Theme.Ink, Theme.Over(Theme.Ink, 0.12, Theme.Surface), scale, 15); }
+
+        /// <summary>A round icon button with no word (its meaning is in the hover text).</summary>
+        public static Button GhostBtn(string ico, double scale, Color tint, int box, int px)
+        {
+            var b = Make(ico, "", Theme.Surface, tint, Theme.Ghost, scale, px);
+            b.Size = new Size(S(box, scale), S(box, scale));
+            RoundCtl(b, S(box, scale));
             return b;
         }
 
@@ -71,6 +127,12 @@ namespace Telic
             var l = new Label();
             l.Text = text; l.Font = F(px, bold); l.ForeColor = fore; l.AutoSize = false; l.BackColor = Color.Transparent;
             return l;
+        }
+
+        /// <summary>An icon beside a word, in one color.</summary>
+        public static IconText Say(string ico, string text, double px, bool bold, Color color, double scale)
+        {
+            return new IconText { Ico = ico, Text = text, Font = F(px, bold), ForeColor = color, IconPx = S(px + 2, 1) };
         }
     }
 
@@ -201,13 +263,15 @@ namespace Telic
 
         void DrawHint(Graphics g)
         {
-            string text = "\u25D0 POINT    Click: one part   Drag: an area   Shift: add or take out   Esc: leave";
+            string text = "POINT    Click: one part   Drag: an area   Shift: add or take out   Esc: leave";
             using (var f = Ui.F(14 * scale, true))
             {
                 var size = g.MeasureString(text, f);
-                var r = new Rectangle((int)((bounds.Width - size.Width) / 2) - Ui.S(14, scale), Ui.S(18, scale), (int)size.Width + Ui.S(28, scale), (int)size.Height + Ui.S(14, scale));
+                int icon = Ui.S(18, scale), gap = Ui.S(8, scale);
+                var r = new Rectangle((int)((bounds.Width - size.Width - icon - gap) / 2) - Ui.S(14, scale), Ui.S(18, scale), (int)size.Width + icon + gap + Ui.S(28, scale), (int)size.Height + Ui.S(14, scale));
                 using (var b = new SolidBrush(Ui.Blue)) g.FillRectangle(b, r);
-                g.DrawString(text, f, Brushes.White, r.X + Ui.S(14, scale), r.Y + Ui.S(7, scale));
+                IconArt.Draw(g, "pick", new RectangleF(r.X + Ui.S(14, scale), r.Y + (r.Height - icon) / 2f, icon, icon), Color.White);
+                g.DrawString(text, f, Brushes.White, r.X + Ui.S(14, scale) + icon + gap, r.Y + Ui.S(7, scale));
             }
         }
     }
@@ -218,7 +282,7 @@ namespace Telic
         public event Action<string> SendRequested;
         public event Action Cancelled;
         public event Action<int> PickRemoved;    // the person took one pick out with its chip
-        readonly TextBox tb; readonly Label head, err; readonly Panel body; readonly FlowLayoutPanel chips;
+        readonly TextBox tb; readonly IconText head, err; readonly Panel body; readonly FlowLayoutPanel chips;
         readonly Button send, cancel; readonly double scale;
         const int ChipRowH = 62;
 
@@ -226,18 +290,23 @@ namespace Telic
         {
             this.scale = scale;
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
-            AutoScaleMode = AutoScaleMode.None; KeyPreview = true; BackColor = Ui.Blue;
-            int w = Ui.S(380, scale), pad = Ui.S(3, scale);
-            body = new Panel { BackColor = Ui.Paper, Location = new Point(pad, pad) };
+            AutoScaleMode = AutoScaleMode.None; KeyPreview = true; BackColor = Theme.Edge;     // the hairline is the form's own color around the body
+            int w = Ui.S(380, scale), pad = 1;
+            body = new Panel { BackColor = Theme.Surface, Location = new Point(pad, pad) };
             Controls.Add(body);
-            int m = Ui.S(10, scale), iw = w - 2 * pad - 2 * m;
-            head = Ui.Lbl("\u25D0 POINT", 13 * scale, true, Ui.Blue); head.SetBounds(m, m, iw, Ui.S(36, scale));
-            chips = new FlowLayoutPanel { AutoScroll = true, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Visible = false };
-            chips.SetBounds(m, m + Ui.S(38, scale), iw, Ui.S(ChipRowH, scale));
+            int m = Ui.S(12, scale), iw = w - 2 * pad - 2 * m;
+            head = Ui.Say("pick", "Point", 15 * scale, true, Theme.Ink, scale); head.Tint = Theme.Accent; head.IconPx = Ui.S(18, scale); head.SetBounds(m, m, iw, Ui.S(28, scale));
+            Ui.Tip(head, "Point mode: you picked a part on the screen. Write what should change.");
+            chips = new FlowLayoutPanel { AutoScroll = true, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Visible = false, BackColor = Theme.Surface };
+            chips.SetBounds(m, m + Ui.S(34, scale), iw, Ui.S(ChipRowH, scale));
             tb = new TextBox { Multiline = true, Font = Ui.F(14 * scale, false), BorderStyle = BorderStyle.FixedSingle, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true };
-            err = Ui.Lbl("", 12 * scale, true, Ui.OrangeDark);
-            send = Ui.Btn("\u2714 Send  (Ctrl+Enter)", Ui.Blue, Color.White, scale);
-            cancel = Ui.Btn("Cancel", Ui.Paper, Ui.Blue, scale);
+            Ui.Field(tb);
+            Ui.Tip(tb, "Write what should change. Enter makes a new line; Ctrl+Enter sends.");
+            err = Ui.Say("", "", 12 * scale, true, Theme.Agent, scale);
+            send = Ui.Primary("send", "Send  (Ctrl+Enter)", scale);
+            Ui.Tip(send, "Send the note (Ctrl+Enter). It waits in the notes list, then goes to Claude when Point ends.");
+            cancel = Ui.Soft("cancel", "Cancel", scale);
+            Ui.Tip(cancel, "Cancel this note (Esc). Nothing is sent.");
             body.Controls.AddRange(new Control[] { head, chips, tb, err, send, cancel });
             Size = new Size(w, 0); Relayout(false);
             send.Click += (s, e) => DoSend();
@@ -249,23 +318,25 @@ namespace Telic
         /// <summary>Lay the rows out again: the chip row takes room only when there are chips.</summary>
         void Relayout(bool showChips)
         {
-            int pad = Ui.S(3, scale), m = Ui.S(10, scale), iw = Width - 2 * pad - 2 * m;
-            int y = m + Ui.S(38, scale);
+            int pad = 1, m = Ui.S(12, scale), iw = Width - 2 * pad - 2 * m;
+            int y = m + Ui.S(34, scale);
             chips.Visible = showChips;
             if (showChips) y += chips.Height + Ui.S(6, scale);
             tb.SetBounds(m, y, iw, Ui.S(80, scale)); y += Ui.S(84, scale);
-            err.SetBounds(m, y, iw, Ui.S(34, scale)); y += Ui.S(38, scale);
+            err.SetBounds(m, y, iw, Ui.S(26, scale)); y += Ui.S(30, scale);
             send.SetBounds(m, y, Ui.S(210, scale), Ui.S(34, scale)); cancel.SetBounds(m + Ui.S(220, scale), y, Ui.S(110, scale), Ui.S(34, scale));
             y += Ui.S(34, scale) + m;
             body.Size = new Size(Width - 2 * pad, y);
             Height = y + 2 * pad;
+            Ui.Round(this, Ui.S(12, scale));
         }
 
         void DoSend() { if (SendRequested != null) SendRequested(tb.Text); }
         public string Words { get { return tb.Text; } }
-        public void SetHead(string text) { head.Text = text; }
-        public void ShowError(string reason) { err.Text = "\u2716 " + reason; }
-        public void ClearError() { err.Text = ""; }
+        /// <summary>The words beside the Point icon: "1 part: Save" or "3 parts".</summary>
+        public void SetHead(string text) { head.Text = "Point   " + Ui.NoMark(text); }
+        public void ShowError(string reason) { err.Ico = "cancel"; err.Text = Ui.NoMark(reason); }
+        public void ClearError() { err.Ico = ""; err.Text = ""; }
         public void FocusWords() { tb.Focus(); }
 
         /// <summary>One numbered chip per pick, each with a cross, when two or more are picked.</summary>
@@ -276,9 +347,10 @@ namespace Telic
             for (int i = 0; show && i < names.Count; i++)
             {
                 int at = i;
-                var chip = Ui.Btn((i + 1) + "  " + Limits.Trim(names[i], 18) + "  \u2716", Ui.PaperBlue, Ui.Ink, scale);
+                var chip = Ui.Soft("cancel", (i + 1) + "  " + Limits.Trim(names[i], 18), scale);
+                chip.TextImageRelation = TextImageRelation.TextBeforeImage;
                 chip.Font = Ui.F(12 * scale, true); chip.AutoSize = true; chip.Margin = new Padding(0, 0, Ui.S(4, scale), Ui.S(4, scale));
-                new ToolTip().SetToolTip(chip, "Take " + names[i] + " out of this note");
+                Ui.Tip(chip, "Take " + names[i] + " out of this note (number " + (i + 1) + ": the same number sits on its outline on the screen)");
                 chip.Click += (s, e) => { if (PickRemoved != null) PickRemoved(at); };
                 chips.Controls.Add(chip);
             }
@@ -301,34 +373,36 @@ namespace Telic
         }
     }
 
-    /// <summary>The chip: glyph, word, count, seconds. Orange while the notes wait. Click it for the list.</summary>
+    /// <summary>The chip: icon, word, count, seconds. Orange while the notes wait, blue when a change is done. Click it for the list.</summary>
     class ChipForm : ToolForm
     {
         public event Action Clicked;
-        readonly Label l;
-        readonly ToolTip tips = new ToolTip();
-        double scale;
+        readonly IconText l;
+        readonly double scale;
         public ChipForm()
         {
             var area = Screen.PrimaryScreen.WorkingArea;
             scale = Ui.ScaleAtRect(area);
-            l = Ui.Lbl("", 14 * scale, true, Ui.Ink); l.TextAlign = ContentAlignment.MiddleCenter; l.Dock = DockStyle.Fill; l.Cursor = Cursors.Hand;
+            BackColor = Theme.Edge; Padding = new Padding(1);
+            l = new IconText { Dock = DockStyle.Fill, BackColor = Theme.Surface, Center = true, Font = Ui.F(14 * scale, true), IconPx = Ui.S(17, scale), Cursor = Cursors.Hand };
             Controls.Add(l);
             l.Click += (s, e) => { if (Clicked != null) Clicked(); };
             Size = new Size(Ui.S(300, scale), Ui.S(36, scale));
             Location = new Point(area.Right - Width - Ui.S(16, scale), area.Bottom - Height - Ui.S(16, scale));
         }
-        public void Set(string text, bool orange, string tip)
+        /// <param name="ico">the state icon: waiting, working, done, send or cancel</param>
+        public void Set(string ico, string text, bool orange, string tip)
         {
-            l.Text = text; BackColor = orange ? Ui.Orange : Ui.PaperBlue; l.ForeColor = Ui.Ink;
-            tips.SetToolTip(l, tip);
+            l.Ico = ico; l.Text = Ui.NoMark(text); l.ForeColor = orange ? Theme.Agent : Theme.Accent;
+            Ui.Tip(l, tip);
             using (var g = CreateGraphics())
             {
-                var w = (int)g.MeasureString(text, l.Font).Width + Ui.S(32, scale);
+                var w = TextRenderer.MeasureText(g, l.Text, l.Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width + l.IconPx + Ui.S(40, scale);
                 Width = Math.Max(Ui.S(200, scale), w);
             }
             var area = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(area.Right - Width - Ui.S(16, scale), area.Bottom - Height - Ui.S(16, scale));
+            Ui.Round(this, Ui.S(10, scale));
             if (!Visible) Show(); else Raise();
         }
     }
@@ -341,27 +415,48 @@ namespace Telic
         public event Action<Row> DeletedOne;
         public event Action DeletedAll;
         public event Action SendNow;
-        readonly ListBox box; readonly TextBox tb; List<Row> rows = new List<Row>();
+        readonly ListBox box; readonly TextBox tb; readonly Button all, now; List<Row> rows = new List<Row>(); readonly double scale;
 
         public ListForm(double scale)
         {
+            this.scale = scale;
             Text = "Telic notes"; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.None; KeyPreview = true;
-            FormBorderStyle = FormBorderStyle.FixedToolWindow; BackColor = Ui.Paper;
+            FormBorderStyle = FormBorderStyle.FixedToolWindow; Ui.Skin(this);
             ClientSize = new Size(Ui.S(520, scale), Ui.S(340, scale));
             int m = Ui.S(10, scale), iw = ClientSize.Width - 2 * m;
-            box = new ListBox { Font = Ui.F(13 * scale, false), IntegralHeight = false }; box.SetBounds(m, m, iw, Ui.S(170, scale));
-            tb = new TextBox { Multiline = true, Font = Ui.F(14 * scale, false), ScrollBars = ScrollBars.Vertical }; tb.SetBounds(m, m + Ui.S(178, scale), iw, Ui.S(70, scale));
+            box = new ListBox { Font = Ui.F(13 * scale, false), IntegralHeight = false, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Ui.S(26, scale), BorderStyle = BorderStyle.FixedSingle };
+            Ui.Field(box); box.SetBounds(m, m, iw, Ui.S(170, scale));
+            box.DrawItem += DrawRow;
+            tb = new TextBox { Multiline = true, Font = Ui.F(14 * scale, false), ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle }; Ui.Field(tb);
+            tb.SetBounds(m, m + Ui.S(178, scale), iw, Ui.S(70, scale));
             int y = m + Ui.S(256, scale), bw = (iw - 3 * m) / 4, bh = Ui.S(34, scale);
-            var save = Ui.Btn("Save words", Ui.Blue, Color.White, scale); save.SetBounds(m, y, bw, bh);
-            var del = Ui.Btn("Delete", Ui.Paper, Ui.Blue, scale); del.SetBounds(m + (bw + m), y, bw, bh);
-            var all = Ui.Btn("Delete all", Ui.Paper, Ui.Blue, scale); all.SetBounds(m + 2 * (bw + m), y, bw, bh);
-            var now = Ui.Btn("\u25D0 Send now", Ui.Orange, Ui.Ink, scale); now.FlatAppearance.BorderColor = Ui.Orange; now.SetBounds(m + 3 * (bw + m), y, bw, bh);
+            var save = Ui.Soft("done", "Save words", scale); save.SetBounds(m, y, bw, bh);
+            var del = Ui.Soft("delete", "Delete", scale); del.SetBounds(m + (bw + m), y, bw, bh);
+            all = Ui.Soft("delete", "Delete all", scale); all.ForeColor = Theme.Agent; all.SetBounds(m + 2 * (bw + m), y, bw, bh);
+            now = Ui.Primary("send", "Send now", scale); now.SetBounds(m + 3 * (bw + m), y, bw, bh);
+            Ui.Tip(box, "The notes that wait to go. Pick one to edit its words.");
+            Ui.Tip(tb, "The words of the picked note. Change them, then Save words.");
+            Ui.Tip(save, "Save the changed words. The note stays in the list.");
+            Ui.Tip(del, "Delete this note. It is not sent.");
             Controls.AddRange(new Control[] { box, tb, save, del, all, now });
+            SetRows(rows);
             box.SelectedIndexChanged += (s, e) => { var r = Current(); tb.Text = r == null ? "" : r.Words; };
             save.Click += (s, e) => { var r = Current(); if (r != null && EditedWords != null) EditedWords(r, tb.Text); };
             del.Click += (s, e) => { var r = Current(); if (r != null && DeletedOne != null) DeletedOne(r); };
             all.Click += (s, e) => { if (DeletedAll != null) DeletedAll(); };
             now.Click += (s, e) => { if (SendNow != null) SendNow(); };
+        }
+
+        /// <summary>One row: the waiting icon in orange, then the words of the note.</summary>
+        void DrawRow(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0 || e.Index >= rows.Count) return;
+            bool sel = (e.State & DrawItemState.Selected) != 0;
+            using (var b = new SolidBrush(sel ? Theme.Ghost : Theme.Field)) e.Graphics.FillRectangle(b, e.Bounds);
+            int px = Ui.S(16, scale), pad = Ui.S(6, scale);
+            IconArt.Draw(e.Graphics, "waiting", new RectangleF(e.Bounds.X + pad, e.Bounds.Y + (e.Bounds.Height - px) / 2f, px, px), Theme.Agent);
+            TextRenderer.DrawText(e.Graphics, rows[e.Index].Label, e.Font, new Rectangle(e.Bounds.X + 2 * pad + px, e.Bounds.Y, e.Bounds.Width - 2 * pad - px - pad, e.Bounds.Height), Theme.Ink,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -378,6 +473,9 @@ namespace Telic
             box.Items.Clear();
             foreach (var x in r) box.Items.Add(x.Label);
             if (sel >= 0 && sel < r.Count) box.SelectedIndex = sel;
+            string n = r.Count + (r.Count == 1 ? " note" : " notes");
+            Ui.Tip(now, r.Count == 0 ? "Send now: no notes are waiting" : "Send the " + n + " now, without the wait");
+            Ui.Tip(all, r.Count == 0 ? "Delete all: no notes are waiting" : "Delete the " + n + " that wait. Sent notes stay.");
         }
     }
 }

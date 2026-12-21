@@ -36,7 +36,7 @@ namespace Telic
         {
             try { Console.OutputEncoding = new System.Text.UTF8Encoding(false); } catch (Exception) { }
             if (args.Length > 0) repoRoot = args[0];
-            Paths(); Parts(); Routing(); Keys(); Waiting(); Geometry(); StoreCases(); Overlay();
+            Paths(); Parts(); Routing(); Keys(); Waiting(); Geometry(); StoreCases(); Overlay(); Look();
             Console.WriteLine((fail == 0 ? "\u2714 " : "\u2716 ") + pass + " passed, " + fail + " failed");
             return fail == 0 ? 0 : 1;
         }
@@ -540,6 +540,75 @@ namespace Telic
                 Check("settings: no mic button without an app", !Settings.FromJson("{\"dictation_key\":\"Ctrl+Alt+D\"}").MicReady);
                 Check("settings: no mic button without a valid key", !Settings.FromJson("{\"dictation_engine\":\"superwhisper\",\"dictation_key\":\"nonsense\"}").MicReady);
                 Check("settings: an unknown dictation app is ignored", Settings.FromJson("{\"dictation_engine\":\"other\"}").DictationEngine == null);
+            }
+            finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
+        }
+
+        // ---- the look of Mac 0.30.18: icons from icons.json, the Appearance setting ----
+        static bool Throws(string d) { try { SvgPath.Parse(d); return false; } catch (FormatException) { return true; } }
+
+        static void Look()
+        {
+            var p = SvgPath.Parse("M3 4 L5 6Q1 2 3 4 Z");
+            Check("icon path: M, L, Q and Z are read", p.Count == 4 && p[0].Op == PathOp.Move && p[1].Op == PathOp.Line && p[2].Op == PathOp.Quad && p[3].Op == PathOp.Close);
+            Check("icon path: the Q control point and end point", p[2].X1 == 1 && p[2].Y1 == 2 && p[2].X2 == 3 && p[2].Y2 == 4);
+            var rep = SvgPath.Parse("M1 1 2 2 3 3");
+            Check("icon path: numbers after M make lines", rep.Count == 3 && rep[0].Op == PathOp.Move && rep[1].Op == PathOp.Line && rep[2].X1 == 3);
+            var neg = SvgPath.Parse("M-1.5 2L3 -4Z");
+            Check("icon path: a minus sign and a Z with no space", neg.Count == 3 && neg[0].X1 == -1.5 && neg[1].Y1 == -4 && neg[2].Op == PathOp.Close);
+            Check("icon path: a relative command is refused", Throws("M1 1 l2 2"));
+            Check("icon path: an arc is refused", Throws("M1 1 A2 2 0 0 1 3 3"));
+            Check("icon path: a missing number is refused", Throws("M1 1 L2"));
+            Check("icon path: numbers on Z are refused", Throws("M1 1 Z 5"));
+            Check("icon path: a path must start with M", Throws("L1 1"));
+
+            var dot = IconSet.ParsePart(".dot(12, 14.5, 1.35)"); var ring = IconSet.ParsePart(".ring(12, 12, 9, 2.05)");
+            var stroke = IconSet.ParsePart(".stroke(\"M12 7 L12 12 L15.5 14\", 2.05)"); var fill = IconSet.ParsePart(".fill(\"M3 3 L7 6 L3 8Z\")");
+            Check("icon part: dot, ring, stroke and fill", dot.Kind == IconKind.Dot && dot.Y == 14.5 && ring.Kind == IconKind.Ring && ring.W == 2.05 && stroke.Kind == IconKind.Stroke && stroke.Path.Count == 3 && fill.Kind == IconKind.Fill);
+            bool bad = false; try { IconSet.ParsePart(".blur(3)"); } catch (FormatException) { bad = true; }
+            Check("icon part: an unknown part is refused", bad);
+
+            string file = Path.Combine(repoRoot, "templates", "desktop", "icons.json");
+            if (!File.Exists(file)) { Check("icons.json is found under the repo root (" + file + ")", false); }
+            else
+            {
+                IconSet set = null; string why = "";
+                try { set = IconSet.Parse(File.ReadAllText(file)); } catch (Exception ex) { why = ex.Message; }
+                Check("icons.json: every part of every icon parses " + why, set != null);
+                if (set != null)
+                {
+                    string[] want = { "waiting", "working", "asks", "done", "noPicture", "pick", "send", "cancel", "delete", "edit", "reply", "mic", "settings", "notes", "back", "next", "pause" };
+                    bool all = true; foreach (var w in want) all &= set.Icons.ContainsKey(w);
+                    Check("icons.json: the 17 icons of the Mac set are there (" + set.Icons.Count + " found)", all && set.Icons.Count >= want.Length);
+                    int paths = 0; bool inside = true;
+                    foreach (var kv in set.Icons)
+                        foreach (var part in kv.Value)
+                        {
+                            if (part.Path != null) { paths++; foreach (var c in part.Path) inside &= c.X1 >= 0 && c.X1 <= set.Grid && c.Y1 >= 0 && c.Y1 <= set.Grid && c.X2 >= 0 && c.X2 <= set.Grid && c.Y2 >= 0 && c.Y2 <= set.Grid; }
+                            else inside &= part.X - part.R >= 0 && part.X + part.R <= set.Grid && part.Y - part.R >= 0 && part.Y + part.R <= set.Grid;
+                        }
+                    Check("icons.json: " + paths + " paths parse and every point is on the 24 grid", paths >= 20 && inside && set.Grid == 24);
+                }
+            }
+
+            Check("appearance: only light and dark are kept", AppearanceRule.Normalize("light") == "light" && AppearanceRule.Normalize("dark") == "dark" && AppearanceRule.Normalize("blue") == "" && AppearanceRule.Normalize(null) == "");
+            Check("appearance: Dark and Light win over the Windows mode", AppearanceRule.IsDark("dark", 1) && !AppearanceRule.IsDark("light", 0));
+            Check("appearance: System follows AppsUseLightTheme (0 is dark)", AppearanceRule.IsDark("", 0) && !AppearanceRule.IsDark("", 1) && !AppearanceRule.IsDark(null, null) && !AppearanceRule.IsDark("", "x"));
+
+            string dir = Path.Combine(Path.GetTempPath(), "telic-tests-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string f = Path.Combine(dir, "settings.json");
+                File.WriteAllText(f, "{\"kit_dir\":\"C:/kit\",\"appearance\":\"dark\"}");
+                var st = Settings.FromJson(File.ReadAllText(f));
+                Check("settings: appearance is read", st.Appearance == "dark");
+                st.Appearance = "light"; st.Save(f);
+                var back = Settings.FromJson(File.ReadAllText(f));
+                Check("settings: a save keeps appearance and kit_dir", back.Appearance == "light" && back.KitDir == "C:/kit");
+                st.Appearance = ""; st.Save(f);
+                Check("settings: System leaves no appearance key", !Json.Obj(Json.Parse(File.ReadAllText(f))).ContainsKey("appearance"));
+                Check("settings: an unknown appearance is ignored", Settings.FromJson("{\"appearance\":\"sepia\"}").Appearance == "");
             }
             finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
         }

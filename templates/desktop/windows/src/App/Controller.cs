@@ -78,6 +78,7 @@ namespace Telic
         {
             Log.Path = Path.Combine(store.Root, "telic-desktop.log");
             settings = Settings.FromJson(ReadOrNull(store.SettingsPath));
+            Theme.Setting = AppearanceRule.Normalize(settings.Appearance); shownDark = Theme.Dark;
             routes = Routes.FromJson(ReadOrNull(store.RoutesPath));
             wait = new Wait(settings.Wait);
             seen = store.AppState();
@@ -96,19 +97,47 @@ namespace Telic
             chip = new ChipForm(); chip.Clicked += ShowList;
             if (keyProblem != null) Say(keyProblem, true, 20);
             tray = new NotifyIcon();
-            tray.Icon = SystemIcons.Application; tray.Text = TrayText(); tray.Visible = true;
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("Point (" + key.Text + ")", null, (s, e) => TogglePoint());
-            reviewMenu = new ToolStripMenuItem("\u2733 Review changes", null, (s, e) => ShowReview()) { Visible = false };
-            menu.Items.Add(reviewMenu);
-            menu.Items.Add("Notes", null, (s, e) => ShowList());
-            menu.Items.Add("Settings\u2026", null, (s, e) => ShowSettings());
-            menu.Items.Add("Quit", null, (s, e) => Quit());
-            tray.ContextMenuStrip = menu;
+            tray.Icon = IconArt.TrayIcon(); tray.Text = TrayText(); tray.Visible = true;
+            BuildMenu();
             timer.Interval = 1000; timer.Tick += (s, e) => Tick(); timer.Start();
             if (OpenSettingsAtStart) ShowSettings();
             if (ShotTestDir != null) ShotStart();
             return 0;
+        }
+
+        /// <summary>The tray menu: an icon and a hover text on every item, in the Theme colors.</summary>
+        void BuildMenu()
+        {
+            double sc = Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea); int px = Ui.S(16, sc);
+            var menu = new ContextMenuStrip { ShowItemToolTips = true, Renderer = new ToolStripProfessionalRenderer(new TelicMenuColors()), BackColor = Theme.Surface, ForeColor = Theme.Ink };
+            Func<string, string, string, Action, ToolStripMenuItem> add = (ico, text, tip, act) =>
+            {
+                var it = new ToolStripMenuItem(text, new Bitmap(IconArt.Bitmap(ico, px, Theme.Ink)), (s, e) => act()) { ToolTipText = tip, ForeColor = Theme.Ink, BackColor = Theme.Surface };
+                menu.Items.Add(it); return it;
+            };
+            add("pick", "Point (" + (key == null ? "no key" : key.Text) + ")", "Turn point mode on or off. Click a part on the screen, or drag an area.", TogglePoint);
+            reviewMenu = add("done", ReviewText(reviewItems.Count), "Open the changes that wait for your review", ShowReview);
+            reviewMenu.Visible = reviewItems.Count > 0;
+            add("notes", "Notes", "The notes that wait to go: edit, delete or send them now", ShowList);
+            add("settings", "Settings\u2026", "Open Settings: the Point key, the wait, the look, dictation", ShowSettings);
+            add("cancel", "Quit", "Quit Telic Desktop", Quit);
+            var old = tray.ContextMenuStrip; tray.ContextMenuStrip = menu;
+            if (old != null) old.Dispose();
+        }
+
+        static string ReviewText(int n) { return n == 0 ? "Review changes" : "Review " + n + (n == 1 ? " change" : " changes"); }
+
+        bool shownDark;
+        /// <summary>The look changed (the Appearance setting, or the Windows app mode under System): the panels are built again in the new look.</summary>
+        void Rethink()
+        {
+            shownDark = Theme.Dark;
+            RedrawCards();
+            if (chip != null) { chip.Close(); chip.Dispose(); }
+            chip = new ChipForm(); chip.Clicked += ShowList;
+            if (list != null) { bool was = list.Visible; list.Close(); list.Dispose(); list = null; if (was) ShowList(); }
+            if (tray != null) BuildMenu();
+            if (setForm != null && !setForm.IsDisposed) { setForm.Close(); ShowSettings(); }
         }
 
         public bool OpenSettingsAtStart;
@@ -130,6 +159,7 @@ namespace Telic
         public int WaitSeconds { get { return settings.Wait; } }
         public bool PictureOn { get { return settings.Picture; } }
         public bool ExcerptOn { get { return settings.TextExcerpt; } }
+        public string Appearance { get { return AppearanceRule.Normalize(settings.Appearance); } }
         public string CardText { get { return CardTextSize.Normalize(settings.CardText); } }
         public string DictationEngine { get { return settings.DictationEngine ?? ""; } }
         public string DictationKeyText { get { var k = settings.DictationKey == null ? null : PointKey.Parse(settings.DictationKey); return k == null ? "none" : k.Text; } }
@@ -155,14 +185,14 @@ namespace Telic
             ApplyKey(false);
         }
 
-        /// <summary>The Point key is "ready" when the wanted key is the registered key. The text has a glyph and a word.</summary>
+        /// <summary>The Point key is "ready" when the wanted key is the registered key. The text is the words; the Settings window draws the icon.</summary>
         public bool KeyStatus(out string text)
         {
-            if (recording) { text = "\u25D0 Waiting for a key"; return false; }
-            if (key == null) { text = "\u2716 No Point key is active"; return false; }
-            if (keyWanted != null && keyWanted.Text != key.Text) { text = "\u2716 Key taken: " + keyWanted.Text + " (" + key.Text + " stays)"; return false; }
-            if (keyProblem != null) { text = "\u2716 Key not valid, " + key.Text + " is used"; return false; }
-            text = "\u2714 Ready: " + key.Text; return true;
+            if (recording) { text = "Waiting for a key"; return false; }
+            if (key == null) { text = "No Point key is active"; return false; }
+            if (keyWanted != null && keyWanted.Text != key.Text) { text = "Key taken: " + keyWanted.Text + " (" + key.Text + " stays)"; return false; }
+            if (keyProblem != null) { text = "Key not valid, " + key.Text + " is used"; return false; }
+            text = "Ready: " + key.Text; return true;
         }
 
         /// <summary>Save a pressed key to the shared file, so every Telic page takes it too. Returns null, or the reason it was not saved.</summary>
@@ -187,10 +217,11 @@ namespace Telic
             return null;
         }
 
-        public string SaveSettings(int waitSeconds, bool picture, bool excerpt, string cardText, string engine)
+        public string SaveSettings(int waitSeconds, bool picture, bool excerpt, string cardText, string engine, string appearance)
         {
             settings.DebounceSeconds = Settings.ClampWait(waitSeconds); settings.Picture = picture; settings.TextExcerpt = excerpt;
             bool redraw = CardTextSize.Normalize(cardText) != CardText || (engine.Length == 0 ? null : engine) != settings.DictationEngine;
+            settings.Appearance = AppearanceRule.Normalize(appearance); Theme.Setting = settings.Appearance;   // the next tick builds the panels again in the new look
             settings.CardText = CardTextSize.Normalize(cardText); settings.DictationEngine = engine.Length == 0 ? null : engine;
             try { settings.Save(store.SettingsPath); }
             catch (Exception ex) { return "Not saved: " + ex.Message; }
@@ -456,7 +487,7 @@ namespace Telic
             comment.SetPicks(PickedParts.Select(q => q.Name).ToList());
             var last = PickedParts[PickedParts.Count - 1];
             comment.PlaceNear(new Rectangle((int)last.Px.X, (int)last.Px.Y, (int)last.Px.W, (int)last.Px.H));
-            comment.SetHead("\u25D0 POINT   " + (PickedParts.Count == 1 ? "1 part: " + PickedParts[0].Name : PickedParts.Count + " parts"));
+            comment.SetHead((PickedParts.Count == 1 ? "1 part: " + PickedParts[0].Name : PickedParts.Count + " parts"));
         }
 
         /// <summary>Take one pick out (its chip, or Shift-click on it). The last one out closes the comment box.</summary>
@@ -529,7 +560,7 @@ namespace Telic
             autoBlocked = false;
             string saved = parts.Count == 1 ? "1 part" : parts.Count + " parts";
             EndPoint("sent");
-            Say(missing > 0 ? "\u25D0 WAIT  note saved (\u25D0 no picture)" : "\u25D0 WAIT  note saved, " + saved, false, 4);
+            Say(missing > 0 ? "WAIT  note saved (no picture)" : "WAIT  note saved, " + saved, false, 4);
             Log.Write("note queued " + note["id"] + " surface " + surface + " parts " + parts.Count);
         }
 
@@ -541,6 +572,7 @@ namespace Telic
             tickCount++;
             try
             {
+                if (Theme.Dark != shownDark) Rethink();
                 ApplyKey(false);
                 var rs = File.GetLastWriteTimeUtc(store.RoutesPath);
                 if (rs != routesStamp) ReadRoutes(rs);   // a new route line works within a second
@@ -633,15 +665,15 @@ namespace Telic
         // ---- the chip and the list ----
         void UpdateChip(List<string> surfaces, int queued, Wait.State w)
         {
-            if (DateTime.UtcNow < statusUntil && status != null) { chip.Set(status, statusError, "Click for the notes list"); return; }
+            if (DateTime.UtcNow < statusUntil && status != null) { chip.Set(statusError ? "cancel" : "waiting", status, statusError, "Click for the notes list"); return; }
             if (queued > 0)
             {
-                string t;
+                string t, ico = "waiting";
                 string count = queued + (queued == 1 ? " note" : " notes");
-                if (autoBlocked) t = "\u2716 not sent: " + count + " kept";
-                else if (w.Kind == Wait.Kind.Counting) t = "\u25D0 WAIT  " + count + "  \u00B7  " + w.Seconds + " s";
-                else t = "\u25D0 WAIT  " + count + "  \u00B7  paused";
-                chip.Set(t, true, "The wait before the notes go. Click to edit, delete or send now.");
+                if (autoBlocked) { ico = "cancel"; t = "NOT SENT  " + count + " kept"; }
+                else if (w.Kind == Wait.Kind.Counting) t = "WAIT  " + count + "  \u00B7  " + w.Seconds + " s";
+                else t = "WAIT  " + count + "  \u00B7  paused";
+                chip.Set(ico, t, true, "The wait before the notes go. Click to edit, delete or send now.");
                 return;
             }
             int sentN = 0, working = 0, done = 0;
@@ -657,9 +689,9 @@ namespace Telic
                     else if (st == "SENT") sentN++;
                 }
             }
-            if (done > 0) chip.Set("\u2714 DONE  " + done, false, "Finished notes");
-            else if (working > 0) chip.Set("\u25D0 WORKING  " + working, true, "The worker is on these notes");
-            else if (sentN > 0) chip.Set("\u25D0 SENT  " + sentN, true, "Sent, waiting for the worker");
+            if (done > 0) chip.Set("done", "DONE  " + done, false, "Finished notes");
+            else if (working > 0) chip.Set("working", "WORKING  " + working, true, "The worker is on these notes");
+            else if (sentN > 0) chip.Set("send", "SENT  " + sentN, true, "Sent, waiting for the worker");
             else if (chip.Visible) chip.Hide();
         }
 
@@ -702,7 +734,7 @@ namespace Telic
                 foreach (var n in store.Queue(s))
                 {
                     string words = Json.Str(n, "text") ?? "";
-                    rows.Add(new ListForm.Row { Surface = s, NoteId = Json.Str(n, "id"), Words = words, Label = "\u25D0 WAIT  [" + s + "]  " + Limits.Trim(words, 70) });
+                    rows.Add(new ListForm.Row { Surface = s, NoteId = Json.Str(n, "id"), Words = words, Label = "WAIT  [" + s + "]  " + Limits.Trim(words, 70) });
                 }
             list.SetRows(rows);
         }
@@ -828,7 +860,7 @@ namespace Telic
                 reviewItems = waiting;
                 if (review != null) review.SetItems(reviewItems, MicKey());
                 if (tray != null) tray.Text = TrayText();
-                if (reviewMenu != null) { reviewMenu.Visible = waiting.Count > 0; reviewMenu.Text = "\u2733 Review " + waiting.Count + (waiting.Count == 1 ? " change" : " changes"); }
+                if (reviewMenu != null) { reviewMenu.Visible = waiting.Count > 0; reviewMenu.Text = ReviewText(waiting.Count); }
             }
         }
 

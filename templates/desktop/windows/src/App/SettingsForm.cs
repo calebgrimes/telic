@@ -5,22 +5,22 @@ using System.Windows.Forms;
 namespace Telic
 {
     /// <summary>
-    /// Settings, in the same plain rows as the Settings panel of a Telic page: a symbol, a short name, the control.
-    /// The details are in the tooltip of each row. The form only draws; Controller keeps the rules and the files.
+    /// Settings, in the same grouped rows as the Settings panel of the Mac build: a short name, the control, the details in the hover text.
+    /// The form only draws; Controller keeps the rules and the files.
     /// </summary>
     class SettingsForm : Form
     {
         readonly Controller ctl;
         readonly double scale;
-        readonly ToolTip tips = new ToolTip { AutoPopDelay = 20000, InitialDelay = 300 };
         readonly Button keyBtn, resetBtn, dictBtn;
-        readonly ComboBox sizeBox, engineBox;
-        static readonly string[] SizeKeys = { "system", "larger", "largest" }, EngineKeys = { "", "superwhisper", "wisprflow" };
+        readonly ComboBox sizeBox, engineBox, lookBox;
+        static readonly string[] SizeKeys = { "system", "larger", "largest" }, EngineKeys = { "", "superwhisper", "wisprflow" }, LookKeys = { "", "light", "dark" };
         bool dictRec;
         readonly NumericUpDown waitBox;
-        readonly CheckBox pictureBox, excerptBox;
-        readonly Label problem, keyStatus, uiaStatus;
+        readonly TelicToggle pictureBox, excerptBox;
+        readonly IconText problem, keyStatus, uiaStatus;
         readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer();
+        Control host; int hostX, hostY;     // rows are drawn inside a group panel; Add takes screen-of-the-form positions
         bool loading;
         int ticks;
 
@@ -28,45 +28,59 @@ namespace Telic
         {
             ctl = c; scale = Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea);
             Text = "Telic settings"; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.None;
-            FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; MinimizeBox = false; BackColor = Ui.Paper;
-            ClientSize = new Size(S(460), S(484));
+            FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; MinimizeBox = false; Ui.Skin(this);
+            ClientSize = new Size(S(460), S(548));
+            host = this;
 
-            Add(Glyph("\uE713", 18), 16, 14, 28, 28);
-            Add(Ui.Lbl("Settings", 17 * scale, true, Ui.Ink), 46, 14, 300, 28);
+            var head = Ui.Say("settings", "Settings", 18 * scale, true, Theme.Ink, scale); head.Tint = Theme.Accent; head.IconPx = S(22);
+            Add(head, 16, 12, 428, 28); Ui.Tip(head, "Telic settings. They save as you change them.");
+            var sub = Ui.Lbl("Telic Desktop \u00B7 hover a row to see what it does", 12 * scale, false, Theme.Mute); Add(sub, 16, 40, 428, 18);
 
+            Group(64, 198);
             string keyWhy = "Press this key over any app to point at a part. It is the same key in every Telic page. Click the button, then press the new key. Esc cancels.";
-            keyBtn = Ui.Btn("", Ui.Paper, Ui.Blue, scale); resetBtn = Ui.Btn("Reset", Ui.Paper, Ui.Blue, scale);
+            keyBtn = Ui.Soft("", "", scale);
             keyBtn.Click += (s, e) => { if (ctl.Recording) StopRecording(); else StartRecording(); };
+            Row("Point key", keyWhy, 64, keyBtn, 250, 130, 30);
+            resetBtn = Ui.GhostBtn("reply", scale, Theme.Mute, 28, 14); resetBtn.BackColor = Theme.Well;
             resetBtn.Click += (s, e) => { Say(ctl.ResetKey()); Refresh(); };
-            Row("\uE765", "Point key", keyWhy, 60, keyBtn, 246, 130, 34);
-            Add(resetBtn, 384, 60, 60, 34);
-            tips.SetToolTip(resetBtn, "Default: Alt+C. It goes back to Alt+C in every Telic page too.");
-            problem = Ui.Lbl("", 12 * scale, false, Ui.OrangeDark);
-            Add(problem, 52, 98, 392, 20);
+            Add(resetBtn, 402, 71, 28, 28);
+            Ui.Tip(resetBtn, "Back to the default key: Alt+C. It goes back to Alt+C in every Telic page too.");
+            problem = Ui.Say("", "", 12 * scale, false, Theme.Agent, scale);
+            Add(problem, 24, 106, 410, 20);
+            Line(24, 128);
 
-            waitBox = new NumericUpDown { Minimum = 5, Maximum = 600, Increment = 5, Font = Ui.F(14 * scale, false) };
+            waitBox = new NumericUpDown { Minimum = 5, Maximum = 600, Increment = 5, Font = Ui.F(14 * scale, false) }; Ui.Field(waitBox);
             waitBox.ValueChanged += (s, e) => Changed();
-            Row("\uE916", "Wait before sending", "After your last note, Telic waits this long, then sends all notes at once. A new note starts the wait again. 5 to 600 seconds.", 124, waitBox, 330, 90, 30);
-            Add(Ui.Lbl("s", 14 * scale, false, Ui.Ink), 424, 128, 20, 24);
+            Row("Wait before sending", "After your last note, Telic waits this long, then sends all notes at once. A new note starts the wait again. 5 to 600 seconds.", 130, waitBox, 322, 90, 30);
+            var sec = Ui.Lbl("s", 14 * scale, false, Theme.Ink); Add(sec, 416, 137, 20, 24); Ui.Tip(sec, "seconds");
+            Line(24, 174);
 
             pictureBox = Toggle(); excerptBox = Toggle();
-            Row("\uE722", "Picture of the part", "A small picture of the part goes with the note. It stays on this computer.", 170, pictureBox, 330, 114, 30);
-            Row("\uE8E9", "A little of its text", "A short piece of the part's own text goes with the note, so the worker can find it.", 216, excerptBox, 330, 114, 30);
+            Row("Picture of the part", "A small picture of the part goes with the note. It stays on this computer.", 174, pictureBox, 330, 100, 30);
+            Line(24, 218);
+            Row("A little of its text", "A short piece of the part's own text goes with the note, so the worker can find it.", 218, excerptBox, 330, 100, 30);
 
+            Group(274, 176);
+            lookBox = Combo("System", "Light", "Dark");
+            Row("Appearance", "Light or dark panels. System follows the Windows app mode (Settings, Personalization, Colors).", 274, lookBox, 330, 100, 30);
+            Line(24, 318);
             sizeBox = Combo("System", "Larger", "Largest");
-            Row("\uE8D2", "Card text size", "The text on the cards that come back. System is the Windows text size. Larger adds 3 points, Largest adds 6. The text, the card and the picture grow together.", 262, sizeBox, 330, 114, 30);
+            Row("Card text size", "The text on the cards that come back. System is the Windows text size. Larger adds 3 points, Largest adds 6. The text, the card and the picture grow together.", 318, sizeBox, 330, 100, 30);
+            Line(24, 362);
             engineBox = Combo("Off", "Superwhisper", "Wispr Flow");
-            Row("\uE720", "Dictation", "A mic button on each card presses your dictation app's key for you. Pick the app, then record the key it listens for (set in that app). Off hides the mic button.", 308, engineBox, 306, 138, 30);
-            dictBtn = Ui.Btn("", Ui.Paper, Ui.Blue, scale);
+            Row("Dictation", "A mic button on each card presses your dictation app's key for you. Pick the app, then record the key it listens for (set in that app). Off hides the mic button.", 362, engineBox, 306, 124, 30);
+            Line(24, 406);
+            dictBtn = Ui.Soft("", "", scale);
             dictBtn.Click += (s, e) => { if (dictRec) StopRecording(); else StartDictRecording(); };
-            Row("\uE765", "Dictation key", "The key your dictation app listens for. Click the button, then press it (Ctrl or Alt with a letter or digit, or F1 to F12). Esc cancels.", 354, dictBtn, 306, 138, 34);
+            Row("Dictation key", "The key your dictation app listens for. Click the button, then press it (Ctrl or Alt with a letter or digit, or F1 to F12). Esc cancels.", 406, dictBtn, 306, 124, 30);
 
-            Add(new Panel { BackColor = Color.FromArgb(200, 204, 210) }, 16, 400, 428, 1);
-            Add(Ui.Lbl("What Telic needs on this computer", 13 * scale, true, Ui.Ink), 16, 410, 428, 22);
-            keyStatus = Ui.Lbl("", 14 * scale, true, Ui.Blue); uiaStatus = Ui.Lbl("", 14 * scale, true, Ui.Blue);
-            Add(keyStatus, 16, 436, 428, 22); Add(uiaStatus, 16, 460, 428, 22);
-            tips.SetToolTip(keyStatus, "Windows gives the Point key to one app. If another app has it, Telic keeps the old key and says so here.");
-            tips.SetToolTip(uiaStatus, "UI Automation is how Telic reads the part under the pointer. Windows asks for no permission. It cannot read an app that runs as administrator, unless Telic runs as administrator too.");
+            host = this; hostX = 0; hostY = 0;
+            var need = Ui.Lbl("What Telic needs on this computer", 13 * scale, true, Theme.Ink); Add(need, 16, 464, 428, 22);
+            keyStatus = Ui.Say("done", "", 14 * scale, true, Theme.Accent, scale); uiaStatus = Ui.Say("done", "", 14 * scale, true, Theme.Accent, scale);
+            Add(keyStatus, 16, 490, 428, 24); Add(uiaStatus, 16, 516, 428, 24);
+            Ui.Tip(need, "Windows gives Telic no permission screens. These two lines show that Telic can use its key and read other apps.");
+            Ui.Tip(keyStatus, "Windows gives the Point key to one app. If another app has it, Telic keeps the old key and says so here.");
+            Ui.Tip(uiaStatus, "UI Automation is how Telic reads the part under the pointer. Windows asks for no permission. It cannot read an app that runs as administrator, unless Telic runs as administrator too.");
 
             Deactivate += (s, e) => StopRecording();
             FormClosing += (s, e) => StopRecording();
@@ -77,45 +91,49 @@ namespace Telic
 
         int S(double v) { return Ui.S(v, scale); }
 
-        void Add(Control c, int x, int y, int w, int h) { c.SetBounds(S(x), S(y), S(w), S(h)); Controls.Add(c); }
+        /// <summary>Add a control at a position given from the top left of the form; inside a group the position is made relative to the group.</summary>
+        void Add(Control c, int x, int y, int w, int h) { c.SetBounds(S(x - hostX), S(y - hostY), S(w), S(h)); host.Controls.Add(c); }
 
-        Label Glyph(string glyph, double px)
+        /// <summary>A soft group panel (the "well"); the rows that follow are drawn inside it.</summary>
+        void Group(int y, int h)
         {
-            var l = Ui.Lbl(glyph, px * scale, false, Ui.Blue);
-            l.Font = new Font("Segoe MDL2 Assets", (float)(px * scale), FontStyle.Regular, GraphicsUnit.Pixel);
-            return l;
+            var g = new Panel { BackColor = Theme.Well };
+            g.SetBounds(S(12), S(y), S(436), S(h)); Controls.Add(g); Ui.RoundCtl(g, S(8));
+            host = g; hostX = 12; hostY = y;
         }
 
-        /// <summary>One row: an icon, a short name, the control. The same tooltip is on all three.</summary>
-        void Row(string glyph, string name, string why, int y, Control control, int x, int w, int h)
+        void Line(int x, int y) { Add(new Panel { BackColor = Theme.Edge }, x, y, 412, 1); }
+
+        /// <summary>One row: a short name, the control. The same hover text is on both.</summary>
+        void Row(string name, string why, int y, Control control, int x, int w, int h)
         {
-            var icon = Glyph(glyph, 18); icon.TextAlign = ContentAlignment.MiddleCenter;
-            var label = Ui.Lbl(name, 14 * scale, false, Ui.Ink); label.TextAlign = ContentAlignment.MiddleLeft;
-            Add(icon, 16, y, 28, 34); Add(label, 52, y, 190, 34); Add(control, x, y + (34 - h) / 2, w, h);
-            tips.SetToolTip(icon, why); tips.SetToolTip(label, why); tips.SetToolTip(control, why);
+            var label = Ui.Lbl(name, 14 * scale, false, Theme.Ink); label.TextAlign = ContentAlignment.MiddleLeft;
+            Add(label, 24, y, 220, 44); Add(control, x, y + (44 - h) / 2, w, h);
+            Ui.Tip(label, why); Ui.Tip(control, why);
         }
 
         ComboBox Combo(params string[] items)
         {
-            var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Font = Ui.F(14 * scale, false), FlatStyle = FlatStyle.Flat, BackColor = Ui.Paper };
+            var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Font = Ui.F(14 * scale, false), FlatStyle = FlatStyle.Flat };
+            Ui.Field(c);
             c.Items.AddRange(items);
             c.SelectedIndexChanged += (s, e) => Changed();
             return c;
         }
 
-        CheckBox Toggle()
+        TelicToggle Toggle()
         {
-            var b = new CheckBox { Font = Ui.F(14 * scale, true), ForeColor = Ui.Ink, BackColor = Color.Transparent, FlatStyle = FlatStyle.System };
-            b.CheckedChanged += (s, e) => { b.Text = b.Checked ? "\u2714 On" : "\u25CB Off"; Changed(); };
+            var b = new TelicToggle { Font = Ui.F(14 * scale, true) };
+            b.CheckedChanged += (s, e) => Changed();
             return b;
         }
 
-        void Say(string error) { problem.Text = error == null ? "" : "\u2716 " + error; }
+        void Say(string error) { problem.Ico = error == null ? "" : "cancel"; problem.Text = error == null ? "" : Ui.NoMark(error); }
 
         void Changed()
         {
             if (loading) return;
-            Say(ctl.SaveSettings((int)waitBox.Value, pictureBox.Checked, excerptBox.Checked, SizeKeys[Math.Max(0, sizeBox.SelectedIndex)], EngineKeys[Math.Max(0, engineBox.SelectedIndex)]));
+            Say(ctl.SaveSettings((int)waitBox.Value, pictureBox.Checked, excerptBox.Checked, SizeKeys[Math.Max(0, sizeBox.SelectedIndex)], EngineKeys[Math.Max(0, engineBox.SelectedIndex)], LookKeys[Math.Max(0, lookBox.SelectedIndex)]));
         }
 
         // ---- the Point key: press the new key ----
@@ -167,23 +185,23 @@ namespace Telic
             {
                 bool rec = ctl.Recording && !dictRec;
                 keyBtn.Text = rec ? "Press a key\u2026" : ctl.KeyText;
-                keyBtn.BackColor = rec ? Ui.Orange : Ui.Paper; keyBtn.ForeColor = Ui.Ink; keyBtn.FlatAppearance.BorderColor = rec ? Ui.Orange : Ui.Blue;
+                keyBtn.ForeColor = rec ? Theme.Agent : Theme.Ink;
                 if (!waitBox.Focused) waitBox.Value = Math.Min(Math.Max(ctl.WaitSeconds, 5), 600);
                 pictureBox.Checked = ctl.PictureOn; excerptBox.Checked = ctl.ExcerptOn;
-                pictureBox.Text = pictureBox.Checked ? "\u2714 On" : "\u25CB Off"; excerptBox.Text = excerptBox.Checked ? "\u2714 On" : "\u25CB Off";
-                int si = Array.IndexOf(SizeKeys, ctl.CardText), ei = Array.IndexOf(EngineKeys, ctl.DictationEngine);
-                sizeBox.SelectedIndex = Math.Max(0, si); engineBox.SelectedIndex = Math.Max(0, ei);
+                int si = Array.IndexOf(SizeKeys, ctl.CardText), ei = Array.IndexOf(EngineKeys, ctl.DictationEngine), li = Array.IndexOf(LookKeys, ctl.Appearance);
+                sizeBox.SelectedIndex = Math.Max(0, si); engineBox.SelectedIndex = Math.Max(0, ei); lookBox.SelectedIndex = Math.Max(0, li);
                 bool engineOn = ctl.DictationEngine.Length > 0;
                 dictBtn.Enabled = engineOn;
-                dictBtn.Text = dictRec ? "Press a key\u2026" : engineOn ? ctl.DictationKeyText : "\u25CB Off";
-                dictBtn.BackColor = dictRec ? Ui.Orange : Ui.Paper; dictBtn.ForeColor = engineOn ? Ui.Ink : Color.Gray; dictBtn.FlatAppearance.BorderColor = dictRec ? Ui.Orange : engineOn ? Ui.Blue : Color.Gray;
+                dictBtn.Text = dictRec ? "Press a key\u2026" : engineOn ? ctl.DictationKeyText : "Off";
+                dictBtn.ForeColor = dictRec ? Theme.Agent : engineOn ? Theme.Ink : Theme.Mute;
                 string t; bool ok = ctl.KeyStatus(out t);
-                keyStatus.Text = "Point key   " + t; keyStatus.ForeColor = ok ? Ui.Blue : Ui.OrangeDark;
+                keyStatus.Ico = ok ? "done" : ctl.Recording ? "waiting" : "cancel"; keyStatus.Text = "Point key   " + t; keyStatus.ForeColor = ok ? Theme.Accent : Theme.Agent;
                 if (ticks % 5 == 0 || uiaStatus.Text.Length == 0)       // the UI Automation probe is a call to another process: not every second
                 {
                     bool uia = Hit.UiaReady();
-                    uiaStatus.Text = "Reading other apps   " + (uia ? "\u2714 Ready (UI Automation)" : "\u2716 UI Automation does not answer");
-                    uiaStatus.ForeColor = uia ? Ui.Blue : Ui.OrangeDark;
+                    uiaStatus.Ico = uia ? "done" : "cancel";
+                    uiaStatus.Text = "Reading other apps   " + (uia ? "Ready (UI Automation)" : "UI Automation does not answer");
+                    uiaStatus.ForeColor = uia ? Theme.Accent : Theme.Agent;
                 }
             }
             finally { loading = false; }
