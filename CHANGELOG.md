@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.9 (2026-12-20)
+The owner's report: "you keep opening it, but not closing it???"
+- **A test click closes itself.** `TelicDesktop --pick X,Y` printed the part, then left a second copy of the overlay in point mode, with its comment box, on the screen until something stopped it. Now it closes as soon as it prints. `--pick` with `--send` still closes after the send.
+
 ## 0.30.8 (2026-12-20)
 The owner's ask: "It works on the desktop icons, but not the widgets. I want it to work on literally everything. Can't we have it default to a screenshot if nothing's detected?"
 - **Desktop widgets are parts.** Web views (Übersicht widgets, Electron apps) often answer a hit test with a part that is not under the pointer, or with one screen-sized backdrop. The overlay now asks each app once to build its full accessibility tree (`AXManualAccessibility`), and in that case searches the window's own tree for the smallest part that holds the point. A widget layer with nothing at the point still passes the click on to Finder's desktop.
