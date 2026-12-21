@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [ctl = self.ctl] in ctl.debugSend(args[j + 1]); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) } }
             } else { NSApp.terminate(nil) }   // a test click closes at once: it must not leave point mode open on the screen
         } else if let i = args.firstIndex(of: "--hover-test"), i + 1 < args.count {
-            ctl.hoverTest(shot: URL(fileURLWithPath: args[i + 1]), inReview: args.contains("--review"))
+            ctl.hoverTest(shot: URL(fileURLWithPath: args[i + 1]), inReview: args.contains("--review"), atEdge: args.contains("--edge"))
         } else if let i = args.firstIndex(of: "--cards-png"), i + 1 < args.count {
             let size = args.firstIndex(of: "--text").flatMap { $0 + 1 < args.count ? CardTextSize(rawValue: args[$0 + 1]) : nil } ?? .system
             ctl.renderCards(to: args[i + 1], size: size); NSApp.terminate(nil)

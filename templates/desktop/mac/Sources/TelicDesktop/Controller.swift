@@ -186,7 +186,7 @@ final class Controller: NSObject, OverlayDelegate {
 
     /// Test for the hover zoom: show one card with a picture, move the real pointer onto the picture, and say if the large panel is on screen.
     /// Prints HOVER-OK or HOVER-FAIL, then quits. `--hover-test FILE.png` (FILE is the sample picture).
-    @MainActor func hoverTest(shot: URL, inReview: Bool = false) {
+    @MainActor func hoverTest(shot: URL, inReview: Bool = false, atEdge: Bool = false) {
         let box = TextBox()
         let item = CardItem(id: "hover", kind: .done, surface: "s", note: "n", text: "Test card.", part: "Test", app: "Test", shot: shot)
         let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -200,7 +200,7 @@ final class Controller: NSObject, OverlayDelegate {
             host = NSHostingView(rootView: AnyView(CardView(item: item, box: box, reply: { _ in }, choose: { _ in }, dismiss: {}, size: cardSize, zoom: zoom)))
         }
         p.contentView = host; p.setContentSize(host.fittingSize); p.appearance = NSAppearance(named: .darkAqua)
-        p.setFrameOrigin(NSPoint(x: 300, y: 300)); p.orderFrontRegardless()
+        p.setFrameOrigin(NSPoint(x: atEdge ? 0 : 900, y: 300)); p.orderFrontRegardless()
         func spot(_ v: NSView) -> NSView? { v.className.contains("HoverSpot") ? v : v.subviews.lazy.compactMap(spot).first }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self, let hs = spot(host) else { print("HOVER-FAIL no picture spot in the card"); NSApp.terminate(nil); return }
@@ -213,8 +213,9 @@ final class Controller: NSObject, OverlayDelegate {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 let on = self?.zoomPanel?.isVisible ?? false
-                let ok = on && (self?.zoomPanel?.frame.width ?? 0) > 100
-                print(ok ? "HOVER-OK" : "HOVER-FAIL panel visible=\(on) pointer=\(NSEvent.mouseLocation) wanted=\(at)")
+                let zf = self?.zoomPanel?.frame ?? .zero, cf = p.frame   // it must sit wholly on screen, left of the card unless the edge is in the way
+                let ok = on && zf.width > 100 && NSScreen.screens.contains { $0.visibleFrame.contains(zf) } && (zf.maxX <= cf.minX || zf.minX >= cf.maxX)
+                print(ok ? "HOVER-OK left=\(zf.maxX <= cf.minX) zoom=\(zf) card=\(cf)" : "HOVER-FAIL panel visible=\(on) zoom=\(zf) pointer=\(NSEvent.mouseLocation) wanted=\(at)")
                 NSApp.terminate(nil)
             }
         }
@@ -824,8 +825,10 @@ final class Controller: NSObject, OverlayDelegate {
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.ignoresMouseEvents = true
             p.floatAbove(level: NSWindow.Level(rawValue: Levels.card.rawValue + 1)); p.appearance = NSAppearance(named: .darkAqua); zoomPanel = p; return p }()
         z.contentView = host; z.setContentSize(host.fittingSize)
-        let cf = card.frame, vis = (card.screen ?? NSScreen.main)?.visibleFrame ?? cf, sz = z.frame.size
-        var x = cf.maxX + 6; if x + sz.width > vis.maxX { x = cf.minX - 6 - sz.width }
+        let cf = card.frame, sz = z.frame.size
+        let mid = NSPoint(x: cf.midX, y: cf.midY)
+        let vis = (NSScreen.screens.first { $0.frame.contains(mid) } ?? card.screen ?? NSScreen.main)?.visibleFrame ?? cf
+        var x = cf.minX - 6 - sz.width; if x < vis.minX { x = cf.maxX + 6 }   // left of the card, like a tool flyout; right only at the screen edge
         x = max(vis.minX, min(x, vis.maxX - sz.width))
         let y = max(vis.minY, min(cf.maxY - sz.height, vis.maxY - sz.height))
         z.setFrameOrigin(NSPoint(x: x, y: y)); z.orderFrontRegardless()
