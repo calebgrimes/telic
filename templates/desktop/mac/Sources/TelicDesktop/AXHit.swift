@@ -46,19 +46,71 @@ enum AXHit {
             let layer = w[kCGWindowLayer as String] as? Int ?? 0
             if layer > 0, ww * hh >= bigArea { continue }
             tried.insert(owner)
+            let app = AXUIElementCreateApplication(owner)
+            wake(app, owner)
             var el: AXUIElement?
-            if AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(owner), Float(p.x), Float(p.y), &el) == .success, let e = el {
-                // A desktop widget layer (Übersicht and the like) can answer with a part that is not under the pointer, or with
-                // one screen-sized backdrop: pass it, so the click reaches Finder's desktop below it.
-                if layer < 0, let f = frame(e), !f.contains(Double(p.x), Double(p.y))
-                    || (f.w * f.h >= bigArea && NSRunningApplication(processIdentifier: owner)?.bundleIdentifier != "com.apple.finder") { continue }
-                return e
+            var hit: AXUIElement? = AXUIElementCopyElementAtPosition(app, Float(p.x), Float(p.y), &el) == .success ? el : nil
+            // Web views (desktop widgets, Electron apps) can answer with a part that is not under the pointer, or with one
+            // screen-sized backdrop. Then search the window's own tree for the smallest part that holds the point.
+            let isFinder = NSRunningApplication(processIdentifier: owner)?.bundleIdentifier == "com.apple.finder"
+            if !isFinder, hit.flatMap(frame).map({ !$0.contains(Double(p.x), Double(p.y)) || $0.w * $0.h >= bigArea }) ?? true {
+                hit = deepest(in: app, at: p, under: bigArea) ?? (layer < 0 ? nil : hit)
             }
+            if let e = hit { return e }   // else a widget layer had nothing here: the click goes on to Finder's desktop below
             if tried.count >= 8 { break }
         }
         var el: AXUIElement?
         guard AXUIElementCopyElementAtPosition(systemWide, Float(p.x), Float(p.y), &el) == .success, let e = el else { return nil }
         return pid(e) == me ? nil : e
+    }
+
+    /// Ask an app to build its full accessibility tree. Chromium, Electron, and some web views build it only when asked.
+    private static var woken = Set<pid_t>()
+    static func wake(_ app: AXUIElement, _ pid: pid_t) {
+        guard !woken.contains(pid) else { return }
+        woken.insert(pid)
+        AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    }
+
+    /// The smallest part in the app's windows whose box holds the point and is smaller than `under`. Walks at most 4000 parts.
+    static func deepest(in app: AXUIElement, at p: CGPoint, under: Double) -> AXUIElement? {
+        var best: (AXUIElement, Double)?, seen = 0
+        func walk(_ e: AXUIElement, _ depth: Int) {
+            seen += 1
+            guard seen < 4000, depth < 30 else { return }
+            let f = frame(e)
+            if let f = f, !f.contains(Double(p.x), Double(p.y)) { return }   // a box that misses the point holds nothing under it
+            if let f = f, f.w * f.h < under, f.w * f.h < (best?.1 ?? .infinity) { best = (e, f.w * f.h) }
+            for k in children(of: e) { walk(k, depth + 1) }
+        }
+        for w in (attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? [] { walk(w, 0) }
+        return best?.0
+    }
+
+    /// The front window under a point that is not ours: its app and title. For a picture-only spot.
+    static func window(at p: CGPoint) -> (pid: pid_t, title: String)? {
+        let me = getpid()
+        let info = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
+        for w in info {
+            guard let owner = w[kCGWindowOwnerPID as String] as? pid_t, owner != me, (w[kCGWindowLayer as String] as? Int ?? 0) <= 0,
+                  let b = w[kCGWindowBounds as String] as? [String: Double], let x = b["X"], let y = b["Y"], let ww = b["Width"], let hh = b["Height"],
+                  Rect(x: x, y: y, w: ww, h: hh).contains(Double(p.x), Double(p.y)) else { continue }
+            return (owner, w[kCGWindowName as String] as? String ?? "")
+        }
+        return nil
+    }
+
+    /// A picture-only part: a box around the point, for a spot where no app names a part.
+    static func spot(at p: CGPoint, in display: Rect) -> Draft {
+        let w = min(260.0, display.w), h = min(170.0, display.h)
+        let x = min(max(Double(p.x) - w / 2, display.x), display.x + display.w - w)
+        let y = min(max(Double(p.y) - h / 2, display.y), display.y + display.h - h)
+        let win = window(at: p)
+        let running = win.flatMap { NSRunningApplication(processIdentifier: $0.pid) }
+        let bundle = running?.bundleIdentifier ?? "screen"
+        return Draft(steps: [AXStep(role: "AXScreenSpot", index: Int(p.x) * 100_000 + Int(p.y), title: nil)], bundle: bundle,
+                     app: running?.localizedName ?? "Screen", window: win?.title ?? "", role: "AXScreenSpot", subrole: nil,
+                     title: nil, desc: nil, value: nil, url: nil, frame: Rect(x: x, y: y, w: w, h: h))
     }
 
     // MARK: describing a part
@@ -122,6 +174,7 @@ enum AXHit {
 
     /// A plain name in human words: the label if there is one, then the kind in words.
     static func plainName(_ d: Draft) -> (name: String, kind: String) {
+        if d.role == "AXScreenSpot" { return (Limits.trim("Spot in \(d.app)", Limits.nameChars), "other") }
         let w = words[d.role]
         let label = [d.title, d.desc, d.value].compactMap { $0 }.map { Limits.trim($0, 40) }.first { !$0.isEmpty } ?? ""
         let word = w?.word ?? "part"

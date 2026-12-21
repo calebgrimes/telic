@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.30.8 (2026-12-20)
+The owner's ask: "It works on the desktop icons, but not the widgets. I want it to work on literally everything. Can't we have it default to a screenshot if nothing's detected?"
+- **Desktop widgets are parts.** Web views (Übersicht widgets, Electron apps) often answer a hit test with a part that is not under the pointer, or with one screen-sized backdrop. The overlay now asks each app once to build its full accessibility tree (`AXManualAccessibility`), and in that case searches the window's own tree for the smallest part that holds the point. A widget layer with nothing at the point still passes the click on to Finder's desktop.
+- **Every click picks something.** Where no app names a part (a canvas, a game, an app with no accessibility tree), the click picks a picture-only "Spot in <app>": a 260 × 170 box around the point, with its picture. The note tells the worker that it is picture only, and to ask the person if the picture is not clear.
+- **Small parts get room in the picture.** A part smaller than 220 × 140 gets a picture of at least that size around it, so the worker sees where it sits. The part's own box does not change.
+- **Checked** on a real Mac: three Übersicht widget rows each gave their own text label or widget group (15 to 180 ms); a bare wallpaper spot under the widget layer gave nothing, so the click goes on to Finder; `--pick` on two apps gave the same kind of parts as before; a spot box stays inside its display.
+
 ## 0.30.7 (2026-12-19)
 The owner's report: "i cant select the desktop."
 - **The desktop is a part.** The overlay left the desktop out of its window list, and skipped every screen-sized window outside the app layer. On a screen with a desktop widget layer (Übersicht and the like, which sits just above the desktop), a click on the desktop fell through to the window behind it, or to nothing. Now the desktop (Finder's icons) is in the list. A window below the apps counts only when the part it gives is under the pointer and is not a screen-sized backdrop (Finder's own desktop excepted).
