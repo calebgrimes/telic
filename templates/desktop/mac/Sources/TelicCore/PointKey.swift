@@ -98,7 +98,21 @@ public struct Settings: Codable, Equatable {
     public var card_text: String?      // "system" (default), "larger" or "largest": the text size on the cards
     public var kit_dir: String?        // the Telic kit folder (the one with mcp/server.py); default: found from the app's own place
     public var appearance: String?     // "light" or "dark"; nil: follow the Mac (System)
+    public var app_default: String?    // AppAccess for apps with no rule; nil: "full"
+    public var app_rules: [AppRule]?   // one rule per app, by bundle id
     public init() {}
+    /// What Telic may take from this app. The global picture and text switches still apply on top.
+    public func access(_ bundle: String?) -> AppAccess {
+        if let b = bundle, let r = app_rules?.first(where: { $0.bundle_id == b }) { return AppAccess(r.level) }
+        return app_default.map(AppAccess.init) ?? .full
+    }
+    /// Set one app's level. nil removes its rule, so the app follows the default again.
+    public mutating func setAccess(_ level: AppAccess?, bundle: String, name: String) {
+        var rules = (app_rules ?? []).filter { $0.bundle_id != bundle }
+        if let l = level { rules.append(AppRule(bundle_id: bundle, name: name, level: l.rawValue)) }
+        rules.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        app_rules = rules.isEmpty ? nil : rules
+    }
     public func save(_ url: URL) throws {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
         try writeAtomic(try e.encode(self), to: url)
@@ -108,4 +122,32 @@ public struct Settings: Codable, Equatable {
         guard let d = try? Data(contentsOf: url), let s = try? JSONDecoder().decode(Settings.self, from: d) else { return Settings() }
         return s
     }
+}
+
+/// Per-app access, lowest to highest. Each level adds to the one before it.
+public enum AppAccess: String, CaseIterable, Comparable {
+    case off    // Telic cannot point at this app
+    case name   // the part's name and the note only
+    case text   // adds a short piece of the part's text
+    case full   // adds a picture of the part
+    /// A level from settings.json. An unknown word is read as off: a typo never gives more access.
+    public init(_ word: String) { self = AppAccess(rawValue: word) ?? .off }
+    public static func < (a: AppAccess, b: AppAccess) -> Bool { allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)! }
+    public var label: String { ["Off", "Name only", "Name and text", "Full"][Self.allCases.firstIndex(of: self)!] }
+    public var symbol: String { ["⊘", "◔", "◑", "●"][Self.allCases.firstIndex(of: self)!] }
+    public var tip: String {
+        switch self {
+        case .off: "Telic cannot point at this app"
+        case .name: "The part's name and your note only: no text from the app, no picture"
+        case .text: "The part's name, your note and a short piece of its text: no picture"
+        case .full: "The part's name, your note, a short piece of its text and a picture"
+        }
+    }
+}
+
+public struct AppRule: Codable, Equatable {
+    public var bundle_id: String
+    public var name: String
+    public var level: String           // an AppAccess raw value, kept as text so one bad word cannot break the whole file
+    public init(bundle_id: String, name: String, level: String) { self.bundle_id = bundle_id; self.name = name; self.level = level }
 }
