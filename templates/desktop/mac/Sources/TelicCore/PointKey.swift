@@ -97,6 +97,7 @@ public struct Settings: Codable, Equatable {
     public var dictation_key: String?      // the key that app listens for (same written form as point_key), pressed by the mic button
     public var card_text: String?      // "system" (default), "larger" or "largest": the text size on the cards
     public var kit_dir: String?        // the Telic kit folder (the one with mcp/server.py); default: found from the app's own place
+    public var appearance: String?     // "light" or "dark"; nil: follow the Mac (System)
     public init() {}
     public func save(_ url: URL) throws {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]

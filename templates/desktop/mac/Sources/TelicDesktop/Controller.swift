@@ -121,7 +121,12 @@ final class Controller: NSObject, OverlayDelegate {
         settings = Settings.load(store.settingsURL)
         routes = Routes.load(store.routesURL)
         routesStamp = Self.modified(store.routesURL)
-        applyKey()
+        applyKey(); applyLook()
+    }
+
+    /// The Appearance setting: light or dark panels, or nil to follow the Mac. Every panel takes it from the app.
+    func applyLook() {
+        NSApp.appearance = settings.appearance == "dark" ? NSAppearance(named: .darkAqua) : settings.appearance == "light" ? NSAppearance(named: .aqua) : nil
     }
 
     private static func modified(_ u: URL) -> Date? { (try? FileManager.default.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date }
@@ -146,7 +151,7 @@ final class Controller: NSObject, OverlayDelegate {
     func showSettings() {
         setModel.key = (PointKey.parse(model.point) ?? .default).symbols
         setModel.wait = settings.wait; setModel.picture = settings.picture != false; setModel.excerpt = settings.text_excerpt != false
-        setModel.cardText = cardSize
+        setModel.cardText = cardSize; setModel.look = settings.appearance ?? ""
         setModel.engine = settings.dictation_engine ?? ""
         setModel.dictKey = settings.dictation_key.flatMap { PointKey.parse($0)?.symbols } ?? "none"
         setModel.problem = keyProblem
@@ -184,6 +189,47 @@ final class Controller: NSObject, OverlayDelegate {
             rep.draw(in: NSRect(origin: .zero, size: v.bounds.size))
             img.unlockFocus()
             if let t = img.tiffRepresentation, let b = NSBitmapImageRep(data: t) { try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
+        }
+    }
+
+    /// `--panels-png DIR`: draw every panel (comment box with one and three picks, chip, notes list, the three cards, review, settings, permissions)
+    /// in light and in dark, as DIR/<name>-light.png and DIR/<name>-dark.png, for the look check. No permission needed.
+    @MainActor func renderPanels(to dir: String) {
+        for look in ["light", "dark"] {
+            let ap = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
+            func snap<V: View>(_ name: String, window: Bool = false, _ view: V) {
+                let back = window ? AnyView(Color(nsColor: .windowBackgroundColor)) : AnyView(Color(red: 0.55, green: 0.62, blue: 0.70))
+                let v = NSHostingView(rootView: view.padding(window ? 0 : 16).background(back))
+                let w = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 500, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+                w.appearance = ap; w.contentView = v; w.setContentSize(v.fittingSize); w.orderFrontRegardless()
+                v.layoutSubtreeIfNeeded(); v.display()
+                if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(name)-\(look).png")) }
+                w.orderOut(nil)
+            }
+            let one = Model(); one.draftNames = ["Usage widget"]; one.draftText = "Put the percent signs on the left of the bars"
+            snap("comment-one", CommentView(m: one, send: {}, cancel: {}))
+            let three = Model(); three.draftNames = ["Report", "Budget.xlsx", "Notes.txt"]; three.pictureNote = "Screen Recording is off"; three.error = "Write a note first."
+            snap("comment-three", CommentView(m: three, send: {}, cancel: {}))
+            let chip = Model(); chip.waiting = 2; chip.seconds = 14; chip.status = StatusLine(glyph: "◐", word: "SENT", good: true)
+            snap("chip", ChipView(m: chip, open: {}))
+            let list = Model(); list.waiting = 1
+            list.rows = [Row(id: "1", surface: "desktop", word: "WAITING", title: "Usage widget · Übersicht", text: "Put the percent signs on the left of the bars", queued: true),
+                         Row(id: "2", surface: "desktop", word: "WORKING", title: "Card picture · Telic", text: "If you hover over the image it should show it bigger", queued: false),
+                         Row(id: "3", surface: "desktop", word: "DONE", title: "Desktop file · Finder", text: "Telic should pick desktop files", queued: false)]
+            snap("list", ListView(m: list, edit: { _ in }, delete: { _ in }, deleteAll: {}, sendNow: {}, close: {}))
+            let sample = [
+                CardItem(id: "1", kind: .reply, surface: "s", note: "n", text: "I'll make the widgets follow the screen size, so they stop overlapping on the laptop screen alone.", part: "Usage widget", app: "Übersicht", you: "the usage widgets are overlapping when my macbook is unplugged"),
+                CardItem(id: "2", kind: .question, surface: "s", note: "n", text: "", choices: ["Below", "Left side"], question: "Move the Duet widget below the usage widget, or to the left side?", part: "Duet widget", app: "Übersicht"),
+                CardItem(id: "3", kind: .done, surface: "s", note: "n", text: "The widgets now stack in one column when only the laptop screen is on.", part: "Usage widget", app: "Übersicht", you: "the usage widgets are overlapping"),
+            ]
+            let tails: [Edge?] = [.leading, .top, nil]
+            snap("cards", VStack(spacing: 4) { ForEach(0..<3, id: \.self) { i in CardView(item: sample[i], box: { let b = TextBox(); b.tail = tails[i]; return b }(), reply: { _ in }, choose: { _ in }, dismiss: {}, mic: {}) } })
+            let rm = ReviewModel(); rm.items = sample; rm.index = 1
+            snap("review", ReviewView(m: rm, box: TextBox(), reply: { _, _ in }, dismiss: { _ in }, close: {}, moved: {}))
+            let pm = PermissionModel(); pm.ax = true; pm.scr = false
+            let sm = SettingsModel(); sm.key = "⌥C"; sm.engine = "superwhisper"; sm.dictKey = "⌥Space"; sm.look = look
+            snap("settings", window: true, SettingsView(s: sm, p: pm, record: {}, reset: {}, changed: {}, permissions: {}))
+            snap("permissions", window: true, PermissionView(p: pm, open: { _ in }, restart: {}, done: {}))
         }
     }
 
@@ -226,7 +272,7 @@ final class Controller: NSObject, OverlayDelegate {
         } else {
             host = NSHostingView(rootView: AnyView(CardView(item: item, box: box, reply: { _ in }, choose: { _ in }, dismiss: {}, size: cardSize, zoom: zoom)))
         }
-        p.contentView = host; p.setContentSize(host.fittingSize); p.appearance = NSAppearance(named: .darkAqua)
+        p.contentView = host; p.setContentSize(host.fittingSize)
         p.setFrameOrigin(NSPoint(x: atEdge ? 0 : 900, y: 300)); p.orderFrontRegardless()
         func spot(_ v: NSView) -> NSView? { v.className.contains("HoverSpot") ? v : v.subviews.lazy.compactMap(spot).first }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -331,6 +377,7 @@ final class Controller: NSObject, OverlayDelegate {
         settings.dictation_engine = setModel.engine.isEmpty ? nil : setModel.engine
         let sizeChanged = cardSize != setModel.cardText || engineChanged
         settings.card_text = setModel.cardText == .system ? nil : setModel.cardText.rawValue
+        if (settings.appearance ?? "") != setModel.look { settings.appearance = setModel.look.isEmpty ? nil : setModel.look; applyLook() }
         do { try settings.save(store.settingsURL) } catch { setModel.problem = "Not saved: \(error.localizedDescription)" }
         wait = Wait(seconds: settings.wait)
         if sizeChanged {   // open cards are drawn again at the new size
@@ -830,7 +877,6 @@ final class Controller: NSObject, OverlayDelegate {
             let host = NSHostingView(rootView: view)
             p.contentView = host
             p.setContentSize(host.fittingSize)
-            p.appearance = NSAppearance(named: .darkAqua)
             p.setFrameOrigin(cardOrigin(item, size: p.frame.size, slot: i, box: box))
             placed[item.id] = p.frame.origin
             p.orderFrontRegardless()
@@ -850,7 +896,7 @@ final class Controller: NSObject, OverlayDelegate {
         let host = NSHostingView(rootView: ZoomPicture(image: img))
         let z = zoomPanel ?? { let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.ignoresMouseEvents = true
-            p.floatAbove(level: NSWindow.Level(rawValue: Levels.card.rawValue + 1)); p.appearance = NSAppearance(named: .darkAqua); zoomPanel = p; return p }()
+            p.floatAbove(level: NSWindow.Level(rawValue: Levels.card.rawValue + 1)); zoomPanel = p; return p }()
         z.contentView = host; z.setContentSize(host.fittingSize)
         let cf = card.frame, sz = z.frame.size
         let mid = NSPoint(x: cf.midX, y: cf.midY)
@@ -914,7 +960,6 @@ final class Controller: NSObject, OverlayDelegate {
         if reviewPanel == nil {
             let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
-            p.appearance = NSAppearance(named: .darkAqua)
             p.contentView = NSHostingView(rootView: ReviewView(m: review, box: reviewBox,
                 reply: { [weak self] i, t in self?.cardReply(i, t) }, dismiss: { [weak self] i in self?.cardDismiss(i) },
                 close: { [weak self] in self?.reviewPanel?.orderOut(nil) }, moved: { [weak self] in self?.fitReview() }, size: cardSize,
