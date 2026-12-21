@@ -113,6 +113,15 @@ enum AXHit {
                      title: nil, desc: nil, value: nil, url: nil, frame: Rect(x: x, y: y, w: w, h: h))
     }
 
+    /// A whole area: the frame a person dragged, as one part. `holds` names the parts inside it.
+    static func area(_ f: Rect, holds: String) -> Draft {
+        let win = window(at: CGPoint(x: f.x + f.w / 2, y: f.y + f.h / 2))
+        let running = win.flatMap { NSRunningApplication(processIdentifier: $0.pid) }
+        return Draft(steps: [AXStep(role: "AXArea", index: Int(f.x) * 100_000 + Int(f.y), title: "\(Int(f.w))x\(Int(f.h))")],
+                     bundle: running?.bundleIdentifier ?? "screen", app: running?.localizedName ?? "Screen", window: win?.title ?? "",
+                     role: "AXArea", subrole: nil, title: nil, desc: nil, value: holds.isEmpty ? nil : holds, url: nil, frame: f)
+    }
+
     // MARK: describing a part
 
     struct Draft {
@@ -175,6 +184,7 @@ enum AXHit {
     /// A plain name in human words: the label if there is one, then the kind in words.
     static func plainName(_ d: Draft) -> (name: String, kind: String) {
         if d.role == "AXScreenSpot" { return (Limits.trim("Spot in \(d.app)", Limits.nameChars), "other") }
+        if d.role == "AXArea" { return (Limits.trim("Area in \(d.app)", Limits.nameChars), "region") }
         let w = words[d.role]
         let label = [d.title, d.desc, d.value].compactMap { $0 }.map { Limits.trim($0, 40) }.first { !$0.isEmpty } ?? ""
         let word = w?.word ?? "part"

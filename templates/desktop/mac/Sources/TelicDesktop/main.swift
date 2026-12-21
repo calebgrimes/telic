@@ -5,6 +5,7 @@ import TelicCore
 //   TelicDesktop            run, and wait for the Point key
 //   TelicDesktop --point    start with point mode on
 //   TelicDesktop --pick X,Y  click once at a point (CG space, top-left origin) and print the part as JSON; for tests
+//   ... --pick X,Y,W,H       the same for a drag over that frame
 //   ... --send "words"       with --pick: write the note and send it at once (the wake is skipped with TELIC_NO_WAKE=1)
 //   TelicDesktop --settings  start with the Settings window open
 //   TelicDesktop --settings-png FILE [--dark]  draw the Settings window to a PNG and quit; for checks, no permission needed
@@ -28,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = args.firstIndex(of: "--pick"), i + 1 < args.count {
             let xy = args[i + 1].split(separator: ",").compactMap { Double($0) }
             if xy.count == 2 { ctl.debugPick(CGPoint(x: xy[0], y: xy[1])) }
+            if xy.count == 4 { ctl.debugPick(frame: Rect(x: xy[0], y: xy[1], w: xy[2], h: xy[3])) }   // X,Y,W,H: a drag
             if let j = args.firstIndex(of: "--send"), j + 1 < args.count {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [ctl = self.ctl] in ctl.debugSend(args[j + 1]); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) } }
             } else { NSApp.terminate(nil) }   // a test click closes at once: it must not leave point mode open on the screen
