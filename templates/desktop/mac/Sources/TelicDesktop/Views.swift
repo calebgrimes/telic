@@ -18,7 +18,6 @@ struct Row: Identifiable, Equatable {
 
 struct StatusLine: Equatable { var glyph: String; var word: String; var good: Bool }
 
-enum CardKind { case reply, question, done }
 struct CardItem: Identifiable, Equatable {
     var id: String; var kind: CardKind; var surface: String; var note: String
     var text: String; var choices: [String] = []; var question: String = ""
@@ -161,6 +160,7 @@ final class TextBox: ObservableObject { @Published var text = ""; @Published var
 
 /// The Telic mark: the logo's two open triangles, white over orange, for a dark card.
 struct TelicMark: View {
+    var scale: CGFloat = 1
     static let up: [(Double, Double)] = [(490, 487.73), (260.5, 487.73), (422, 208), (583.5, 487.73), (562.14, 487.73), (422, 245), (292.54, 469.23), (490, 469.23)]
     static let down: [(Double, Double)] = [(534, 355.27), (763.5, 355.27), (602, 635), (440.5, 355.27), (461.86, 355.27), (602, 598), (731.46, 373.77), (534, 373.77)]
     var body: some View {
@@ -173,7 +173,7 @@ struct TelicMark: View {
             }
             ctx.fill(path(Self.up), with: .color(.white)); ctx.fill(path(Self.down), with: .color(Palette.orange))
         }
-        .frame(width: 19, height: 16).accessibilityLabel("Claude")
+        .frame(width: 19 * scale, height: 16 * scale).accessibilityLabel("Claude")
     }
 }
 
@@ -185,9 +185,13 @@ struct CardView: View {
     var reply: (String) -> Void       // the person's words: a reply, or the text answer
     var choose: (String) -> Void      // a choice button
     var dismiss: () -> Void
+    var size = CardTextSize.system     // the person's text size choice: every font, the width and the picture grow with it
     static let sky = Color(red: 0.337, green: 0.706, blue: 0.914)   // Okabe-Ito sky blue: the blue that reads on a dark card
     let mute = Color(white: 0.64)
     var word: String { item.word }
+    var p: CGFloat { NSFont.systemFontSize + size.bump }   // the main text: the system size, or more
+    var s: CGFloat { p - 1 }                               // the small lines
+    var k: CGFloat { size.scale(base: Double(NSFont.systemFontSize)) }
     var badge: (glyph: String, word: String, color: Color) {
         switch item.kind { case .done: ("✔", "done", Self.sky); case .question: ("?", "asks", Palette.orange); case .reply: word == "DONE" ? ("✔", "done", Self.sky) : ("◐", "working", Palette.orange) }
     }
@@ -196,33 +200,33 @@ struct CardView: View {
             HStack(spacing: 10) {
                 thumb
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.part.isEmpty ? "Your note" : item.part).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
-                    if !item.app.isEmpty { Text(item.app).font(.system(size: 11.5)).foregroundStyle(mute).lineLimit(1) }
+                    Text(item.part.isEmpty ? "Your note" : item.part).font(.system(size: p, weight: .semibold)).lineLimit(1)
+                    if !item.app.isEmpty { Text(item.app).font(.system(size: s)).foregroundStyle(mute).lineLimit(1) }
                 }
                 Spacer(minLength: 4)
-                Text("\(badge.glyph) \(badge.word)").font(.system(size: 11, weight: .bold)).foregroundStyle(badge.color)
+                Text("\(badge.glyph) \(badge.word)").font(.system(size: s, weight: .bold)).foregroundStyle(badge.color)
                     .padding(.horizontal, 8).padding(.vertical, 2).background(Capsule().fill(badge.color.opacity(0.18)))
                     .accessibilityLabel(badge.word == "done" ? "Done" : item.kind == .question ? "Claude asks" : "Claude is working")
                 if item.kind != .done {
-                    Button(action: dismiss) { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(mute) }
+                    Button(action: dismiss) { Image(systemName: "xmark").font(.system(size: s, weight: .semibold)).foregroundStyle(mute) }
                         .buttonStyle(.borderless).help("Hide").accessibilityLabel("Hide")
                 }
             }
             if !item.you.isEmpty, item.kind != .question {
-                Text(item.you).font(.system(size: 12)).foregroundStyle(mute).lineLimit(2)
+                Text(item.you).font(.system(size: s)).foregroundStyle(mute).lineLimit(2)
                     .padding(.leading, 8).overlay(Rectangle().fill(Self.sky).frame(width: 3), alignment: .leading)
                     .help("Your note").accessibilityLabel("Your note: \(item.you)")
             }
             HStack(alignment: .top, spacing: 8) {
-                TelicMark().padding(.top, 2)
-                ScrollView { Text(item.kind == .question ? item.question : item.text).font(.system(size: 13.5)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
-                    .frame(maxHeight: 150).fixedSize(horizontal: false, vertical: true)
+                TelicMark(scale: k).padding(.top, 2)
+                ScrollView { Text(item.kind == .question ? item.question : item.text).font(.system(size: p)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(maxHeight: 150 * k).fixedSize(horizontal: false, vertical: true)
             }
             if item.kind == .question, !item.choices.isEmpty {
                 HStack(spacing: 6) {
                     ForEach(item.choices, id: \.self) { c in
                         Button { choose(c) } label: {
-                            Text(c).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Self.sky)
+                            Text(c).font(.system(size: p, weight: .semibold)).foregroundStyle(Self.sky)
                                 .padding(.horizontal, 11).padding(.vertical, 4).background(Capsule().fill(Self.sky.opacity(0.18))).contentShape(Capsule())
                         }.buttonStyle(.plain)
                     }
@@ -230,7 +234,7 @@ struct CardView: View {
             }
             bar
         }
-        .padding(12).frame(width: 340)
+        .padding(12).frame(width: 340 * k)
         .foregroundStyle(Color(white: 0.95))
         .background(Bubble(tail: box.tail).fill(Color(white: 0.115).opacity(0.97)))
         .overlay(Bubble(tail: box.tail).stroke(Color.white.opacity(0.10), lineWidth: 1))
@@ -240,24 +244,24 @@ struct CardView: View {
 
     @ViewBuilder var thumb: some View {
         if let u = item.shot, let img = NSImage(contentsOf: u) {
-            Image(nsImage: img).resizable().aspectRatio(contentMode: .fill).frame(width: 56, height: 38).clipShape(RoundedRectangle(cornerRadius: 6))
+            Image(nsImage: img).resizable().aspectRatio(contentMode: .fill).frame(width: 56 * k, height: 38 * k).clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.15))).help("The spot you picked").accessibilityLabel("Picture of the part")
         } else {
-            RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.08)).frame(width: 56, height: 38)
-                .overlay(Text("◎").font(.system(size: 16)).foregroundStyle(mute)).accessibilityHidden(true)
+            RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.08)).frame(width: 56 * k, height: 38 * k)
+                .overlay(Text("◎").font(.system(size: 16 * k)).foregroundStyle(mute)).accessibilityHidden(true)
         }
     }
 
     var bar: some View {
         HStack(spacing: 8) {
-            Image(systemName: "arrowshape.turn.up.left").font(.system(size: 11)).foregroundStyle(mute)
+            Image(systemName: "arrowshape.turn.up.left").font(.system(size: s)).foregroundStyle(mute)
             TextField(item.kind == .question ? (item.choices.isEmpty ? "Your answer" : "Or type an answer") : item.kind == .done ? "Not right? Reply" : "Reply",
-                      text: $box.text).textFieldStyle(.plain).font(.system(size: 13)).onSubmit(go)
+                      text: $box.text).textFieldStyle(.plain).font(.system(size: p)).onSubmit(go)
             if !box.text.trimmingCharacters(in: .whitespaces).isEmpty {
-                Button(action: go) { Image(systemName: "arrow.up.circle.fill").font(.system(size: 17)).foregroundStyle(Self.sky) }
+                Button(action: go) { Image(systemName: "arrow.up.circle.fill").font(.system(size: p + 4)).foregroundStyle(Self.sky) }
                     .buttonStyle(.borderless).help("Send").accessibilityLabel("Send")
             } else if item.kind == .done {
-                Button(action: dismiss) { Text("✔ Got it").font(.system(size: 12.5, weight: .bold)).foregroundStyle(Self.sky) }
+                Button(action: dismiss) { Text("✔ Got it").font(.system(size: p, weight: .bold)).foregroundStyle(Self.sky) }
                     .buttonStyle(.borderless).help("Got it").accessibilityLabel("Got it")
             }
         }
@@ -281,21 +285,22 @@ struct ReviewView: View {
     var dismiss: (CardItem) -> Void
     var close: () -> Void
     var moved: () -> Void
+    var size = CardTextSize.system
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 step("chevron.left", "Back", -1)
-                Text(m.items.isEmpty ? "" : "\(min(m.index, m.items.count - 1) + 1) / \(m.items.count)").font(.system(size: 12, weight: .semibold).monospacedDigit())
+                Text(m.items.isEmpty ? "" : "\(min(m.index, m.items.count - 1) + 1) / \(m.items.count)").font(.system(size: NSFont.systemFontSize - 1 + size.bump, weight: .semibold).monospacedDigit())
                     .foregroundStyle(Color(white: 0.75)).accessibilityLabel("Change \(m.index + 1) of \(m.items.count)")
                 step("chevron.right", "Next", 1)
                 Spacer()
-                Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(white: 0.64)) }
+                Button(action: close) { Image(systemName: "xmark").font(.system(size: NSFont.systemFontSize - 2 + size.bump, weight: .semibold)).foregroundStyle(Color(white: 0.64)) }
                     .buttonStyle(.borderless).help("Close the review; the count stays in the menu bar").accessibilityLabel("Close")
             }
             .padding(.horizontal, 20).padding(.top, 10)
             if m.items.indices.contains(m.index) {
                 let item = m.items[m.index]
-                CardView(item: item, box: box, reply: { reply(item, $0) }, choose: { reply(item, $0) }, dismiss: { dismiss(item) }).id(item.id)
+                CardView(item: item, box: box, reply: { reply(item, $0) }, choose: { reply(item, $0) }, dismiss: { dismiss(item) }, size: size).id(item.id)
             }
         }
         .background(RoundedRectangle(cornerRadius: 18).fill(Color(white: 0.07).opacity(0.94)))
@@ -303,7 +308,7 @@ struct ReviewView: View {
     }
     func step(_ icon: String, _ word: String, _ d: Int) -> some View {
         Button { m.index = (m.index + d + m.items.count) % max(1, m.items.count); box.text = ""; moved() } label: {
-            Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(Color(white: 0.8))
+            Image(systemName: icon).font(.system(size: NSFont.systemFontSize - 1 + size.bump, weight: .bold)).foregroundStyle(Color(white: 0.8))
         }.buttonStyle(.borderless).disabled(m.items.count < 2).help(word).accessibilityLabel(word)
     }
 }
@@ -333,6 +338,7 @@ final class SettingsModel: ObservableObject {
     @Published var wait = 20
     @Published var picture = true
     @Published var excerpt = true
+    @Published var cardText = CardTextSize.system
 }
 
 /// Settings, in the same plain rows as the Settings panel in a Telic page: a symbol, a short name, the control. Details are in the hover text.
@@ -369,6 +375,11 @@ struct SettingsView: View {
             }
             row("text.quote", "A little of its text", "A short piece of the part's own text goes with the note, so the worker can find it.") {
                 Toggle("", isOn: $s.excerpt).labelsHidden().toggleStyle(.switch).tint(Palette.blue).onChange(of: s.excerpt) { changed() }
+            }
+            row("textformat.size", "Card text size", "The text on the cards that come back. System is the Mac's own text size. Larger and Largest grow the text and the card together.") {
+                Picker("", selection: $s.cardText) { ForEach(CardTextSize.allCases, id: \.self) { Text($0.label).tag($0) } }
+                    .labelsHidden().pickerStyle(.menu).frame(width: 110).onChange(of: s.cardText) { changed() }
+                    .accessibilityLabel("Card text size, \(s.cardText.label)")
             }
             Divider()
             HStack(spacing: 10) {

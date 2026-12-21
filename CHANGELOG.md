@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.30.13 (2026-12-20)
+The owner's report: 14 old Mac notifications stayed in Notification Center, the cards were small and too many popped up, and a new route line needed a restart.
+- **Notifications clear themselves.** Each Mac notification now carries its card's id. When the card is seen (✔ Got it, hide, reply, an answer, or a change made in another window), its notification goes. At start, notifications of cards that are no longer open go too. The app asks for notification permission once.
+- **Drag a card.** A card, and the review list, moves by its background. Once you move a card it stays there while it is open; the app no longer pulls it back beside the part.
+- **Card text size.** The text on the cards starts at the Mac's system text size. Settings has a new "Card text size": System, Larger (+3 points), Largest (+6). The title, app line, your note, Claude's words, the choices, the reply field, the picture and the card width all grow together. It is saved in `settings.json` as `card_text`.
+- **Fewer pop-ups.** Only a question and a finished change float a card and send a notification. A progress reply ("◐ working") goes quietly to the review list: the count in the menu bar, no float, no notification. A finished change shows one card, not two (its done card and its last message). With no memory file yet, old answers are not shown as new.
+- **New route lines work at once.** `routes.json` is read again within a second of a change, as the Point key is. "Reload" is no longer needed.
+- **Checks.** New tests for which cards float and for the text size setting (30 tests pass). `TelicDesktop --cards-png FILE --text largest` draws the cards at a size; the cards and the review list were looked at at the System and Largest sizes. A real notification removal needs the installed app.
+
 ## 0.30.12 (2026-12-20)
 The owner's picks: look "A, but dark mode" for the cards; and "if I don't have the application ... open when it finishes, I want it to go into a notification ... in the top menu bar ... a number ... pending", to walk through the changes, add a thought, or approve them as done.
 - **New card look: a dark speech bubble.** Each card that comes back on a note (a reply, a question, a done) shows the picture of the picked spot, the part's name and app, a state badge (◐ working, ? asks, ✔ done), your own note under a blue bar, and Claude's words beside the Telic mark. A reply bar sits at the bottom; a question shows its choices as pills over the bar; a done card has ✔ Got it. A small pointer faces the part. The card is dark in light and dark mode.
