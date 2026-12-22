@@ -4,6 +4,10 @@
 
 **Point at any part of what you are making, say what you want, and an AI worker changes it there, asks there, and marks it done.**
 
+https://github.com/user-attachments/assets/7fc4ad2b-f765-4dd8-8b0a-62a632fdaea0
+
+The 30-second film. The apps in it are made up. The loop below shows the real panels:
+
 ![Telic Desktop on a sample app: point at the Book button, write "make it wider and say Book trip", the note waits, Claude answers on a card at the button, and the button changes](docs/images/desktop-loop.gif)
 
 Telic was called `ai-feedback-loops`, and before that `artifact-app-kit`. Old links to the GitHub repo still work. If you installed the plugin under an old name, see [Moved from ai-feedback-loops](#moved-from-ai-feedback-loops).
