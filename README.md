@@ -124,6 +124,19 @@ A page you publish as a Claude artifact (a report, a doc, a one-off page) can ca
 ## Point at anything on your screen (Mac)
 Telic Desktop is a small menu bar app that puts a see-through layer over your screens, so you can point at any app, not only a review page.
 
+### Get the Mac app
+**[Download Telic Desktop for the Mac](https://github.com/calebgrimes/telic/releases/latest/download/Telic-Desktop-mac.zip)** (macOS 14 or newer, Apple silicon and Intel)
+
+The app takes your notes. An AI worker on your Mac answers them, so you also need Claude Code and the Telic plugin.
+
+1. **Install the plugin.** See [Install](#install). The app finds it by itself.
+2. **Give the notes a worker.** Open Claude Code in the folder that holds your project. Accept the trust question. Then type: `Add this folder as the "desktop" surface in ~/.config/telic/surfaces.json, as the Telic README says`. If you prefer to do it by hand, see [Set up the worker by hand](#set-up-the-worker-by-hand). Without this step the app keeps your notes, but no one answers them.
+3. **Open the app.** Open the zip and move Telic Desktop to your Applications folder. Double-click it.
+4. **Let it past the first-open block.** Apple has not checked (notarized) this app, so macOS stops it the first time. Click Done on the warning, not Move to Trash. Open System Settings > Privacy & Security, scroll down, and click Open Anyway next to Telic Desktop. If you do not want to do this, [build it yourself](#build-it-yourself): the source is all here.
+5. **Turn on Accessibility.** Telic shows one card with a button that opens the right pane. Screen Recording is optional: it adds a picture of the part.
+6. Press Option+C and click something.
+
+### How it works
 1. **Point.** Press the Point key (Option+C). Click a part of any app: a button, a window, a file on the desktop. Drag a frame to pick one whole area (a widget, a panel), with its picture and the names of the parts inside it. Hold Shift to add more parts; each one gets a number. Shift-click a picked part, or its ✕ in the comment box, to take it out.
 2. **Write.** Type what should change and press Command+Return. The note waits 20 seconds in the notes list, so you can make several notes in one pass, edit them, or send now.
 ![Claude answers on a card next to the button it is changing](docs/images/desktop-answer-light.gif)
@@ -160,16 +173,32 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 | Spec | Telic Desktop for the Mac |
 |---|---|
 | Version | 0.30.22 |
-| Runs on | macOS 14 (Sonoma) or newer. The app is built on the Mac that runs it |
-| Size | About 2.4 MB, one menu bar app, no Dock icon |
+| Runs on | macOS 14 (Sonoma) or newer, Apple silicon and Intel. The Intel part was tested only through Rosetta on an Apple silicon Mac |
+| Signature | Signed with the project's own key, not notarized by Apple. macOS blocks the first open |
+| Size | About 6 MB, one menu bar app, no Dock icon |
 | Built with | Swift, SwiftUI and AppKit. Command Line Tools are enough; no Xcode |
 | Permissions | Accessibility (required). Screen Recording (optional: a picture of the part). The app never asks by itself; it shows one card that names the pane. Per app: Off, Name only, Name and text, or Full |
 | Point key | Option+C by default. Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. The same key as the Point key in every Telic page |
 | Wait before sending | 20 s by default, 5 to 600 s |
 | Settings | Point key, wait, picture, text excerpt, Appearance (System, Light, Dark), card text size, dictation app (Superwhisper or Wispr Flow) and its key, a level for each app |
 | Network | None: no listener, no telemetry. The app rings the worker with `python3 mcp/server.py --wake` |
-| Tests | `swift test`: 42 tests (geometry, AX paths, routes, the Point key, the wait, the store, the icon path reader, the app levels) |
+| Tests | `swift test`: 43 tests (geometry, AX paths, routes, the Point key, the wait, the store, the icon path reader, the app levels) |
 
+### Set up the worker by hand
+Write `~/.config/telic/surfaces.json`. Set `project` to the folder where the worker works. If the file exists, add only the `desktop` entry to its list.
+
+```json
+{
+  "surfaces": [
+    { "id": "desktop", "name": "Desktop", "adapter": "desktop", "agent": "claude",
+      "worker": "Desktop change", "model": "sonnet", "project": "~/code/my-project" }
+  ]
+}
+```
+
+Run `claude` once in that folder and accept the trust question. The app also needs a working `python3`. If the Mac has none, `xcode-select --install` adds it.
+
+### Build it yourself
 - **Build it:** `cd templates/desktop/mac && swift build`. `scripts/make-app.sh` makes `.build/Telic Desktop.app`. It installs nothing and adds no login item. Run `scripts/make-signing-key.sh` once per Mac, so a rebuild keeps the permission switches.
 - **Routes:** `~/.config/telic/desktop/routes.json` says which app goes to which surface (by bundle id, window title or localhost port). An app with no route goes to the surface `desktop`. Add a surface with adapter `desktop` to `~/.config/telic/surfaces.json` (see `mcp/surfaces.example.json`).
 - **Pictures for a review:** `TelicDesktop --panels-png DIR` draws every panel in light and dark, with sample data and no permission.
@@ -299,7 +328,7 @@ Artifact:
 - Each person publishes their own copy of their app. The "full access" permission works only on an artifact from the person's own organization.
 
 Telic Desktop (the screen overlay):
-- macOS 14 or newer, and the Xcode Command Line Tools to build it.
+- macOS 14 or newer, `python3`, Claude Code, and the Telic plugin. You need the Xcode Command Line Tools only to build the app yourself.
 
 Mac app:
 - `npm`. `npm install` fetches Electron (about 250 MB) from the npm registry. The versions are pinned exactly: `electron` 45.5.0 and `@electron/packager` 20.3.1.
