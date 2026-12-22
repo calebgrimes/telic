@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.22 (2026-12-21)
+The owner's words: "I get duplicate menu items sometimes, like the icons showing up twice in the menu bar."
+- **One Telic icon in the menu bar (Mac).** Nothing stopped a second copy of Telic Desktop, and each copy added its own icon. Now one copy holds a lock and shows the icon. A second start passes its request (`--settings`, `--review`, `--point`) to the running copy and quits. The lock ends with the app, also after a crash.
+- **Checks and test copies show no icon.** The daily checks and the drawings started the full app, so the icon showed twice for a moment. A copy with `TELIC_DESKTOP_DIR` set still runs beside the real one, with no icon.
+
 ## 0.30.21 (2026-12-21)
 The owner's words: "it wouldn't let me paste from Superwhisper. It failed to paste automatically into the text block, and I also couldn't paste into it myself."
 - **Paste works in Telic's boxes.** Telic Desktop is a menu bar app with no Edit menu, so ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z reached no one. A dictation app that pastes with ⌘V (Superwhisper) failed the same way. Each Telic panel now sends those keys to the text box itself. Gemini wrote the fix.

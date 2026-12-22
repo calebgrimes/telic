@@ -155,7 +155,7 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 
 | Spec | Telic Desktop for the Mac |
 |---|---|
-| Version | 0.30.21 |
+| Version | 0.30.22 |
 | Runs on | macOS 14 (Sonoma) or newer. The app is built on the Mac that runs it |
 | Size | About 2.4 MB, one menu bar app, no Dock icon |
 | Built with | Swift, SwiftUI and AppKit. Command Line Tools are enough; no Xcode |
