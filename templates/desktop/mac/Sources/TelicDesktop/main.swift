@@ -18,27 +18,19 @@ import TelicCore
 //   TelicDesktop --demo     start with a made-up part and the comment box open (shows the look; needs no permission)
 // Test variables: TELIC_DESKTOP_DIR (the folder for all files), TELIC_NO_WAKE=1 (never ring a worker), TELIC_KIT (the kit folder).
 
+// One copy: only the copy that holds the lock (TelicCore/OneCopy.swift) shows the menu bar icon. A second start passes its
+// request (--settings, --review, --point) to the running copy and quits. Checks, drawings and test copies show no icon.
+let testFlags: Set = ["--pick", "--hover-test", "--cards-png", "--panels-png", "--hero-png", "--settings-png", "--access-check", "--paste-check"]
+let isTestCopy = !testFlags.isDisjoint(with: CommandLine.arguments) || !(ProcessInfo.processInfo.environment["TELIC_DESKTOP_DIR"] ?? "").isEmpty
+let openRequest = Notification.Name("app.telic.desktop.open")
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let ctl = Controller()
     var item: NSStatusItem?
 
     func applicationDidFinishLaunching(_ n: Notification) {
         ctl.start()
-        // Variable length: room for the review count. A fixed autosave name keeps the icon's place across updates,
-        // so a menu bar tidy-up app (Hidden Bar, Ice, Bartender) does not treat each new build as a new icon to hide.
-        let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        bar.autosaveName = "telic-desktop"
-        bar.isVisible = true
-        if let b = bar.button {
-            b.image = telicMark()
-            b.toolTip = "Telic: point at anything on the screen"
-        }
-        bar.menu = menu()
-        item = bar
-        // Changes whose app is closed wait here: the menu bar shows how many, and the menu opens the review.
-        ctl.onInbox = { [weak bar] n in bar?.button?.title = n > 0 ? " \(n)" : ""; bar?.button?.imagePosition = .imageLeft
-            bar?.button?.toolTip = n > 0 ? "Telic: \(n) change\(n == 1 ? "" : "s") to review" : "Telic: point at anything on the screen" }
-        ctl.onInbox?(ctl.review.items.count)   // the count from the first look, before the bar existed
+        if !isTestCopy { showIcon() }
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--pick"), i + 1 < args.count {
             let xy = args[i + 1].split(separator: ",").compactMap { Double($0) }
@@ -65,6 +57,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if args.contains("--settings") { ctl.showSettings()
         } else if args.contains("--review") { ctl.showReview()
         } else if args.contains("--demo") { ctl.demo() } else if args.contains("--point") { ctl.enterPoint() }
+    }
+
+    func showIcon() {
+        // Variable length: room for the review count. A fixed autosave name keeps the icon's place across updates,
+        // so a menu bar tidy-up app (Hidden Bar, Ice, Bartender) does not treat each new build as a new icon to hide.
+        let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        bar.autosaveName = "telic-desktop"
+        bar.isVisible = true
+        if let b = bar.button {
+            b.image = telicMark()
+            b.toolTip = "Telic: point at anything on the screen"
+        }
+        bar.menu = menu()
+        item = bar
+        // Changes whose app is closed wait here: the menu bar shows how many, and the menu opens the review.
+        ctl.onInbox = { [weak bar] n in bar?.button?.title = n > 0 ? " \(n)" : ""; bar?.button?.imagePosition = .imageLeft
+            bar?.button?.toolTip = n > 0 ? "Telic: \(n) change\(n == 1 ? "" : "s") to review" : "Telic: point at anything on the screen" }
+        ctl.onInbox?(ctl.review.items.count)   // the count from the first look, before the bar existed
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(openFor(_:)), name: openRequest, object: nil, suspensionBehavior: .deliverImmediately)
+    }
+
+    /// A second start asked for this and quit.
+    @objc func openFor(_ n: Notification) {
+        switch n.object as? String {
+        case "--settings": ctl.showSettings()
+        case "--review": ctl.showReview()
+        case "--point": ctl.enterPoint()
+        default: break
+        }
     }
 
     /// Open the app again (Finder, Spotlight, Launchpad) while it runs: show Settings. A way in if the menu bar icon is hidden.
@@ -123,6 +144,14 @@ extension AppDelegate: NSMenuDelegate {
         menu.addItem(.separator())
         add("Quit", #selector(quit), "q", tip: "Quit Telic. Notes that wait are kept.")
     }
+}
+
+if !isTestCopy, OneCopy.claim(wait: 3) == .taken {
+    if let ask = ["--settings", "--review", "--point"].first(where: CommandLine.arguments.contains) {
+        DistributedNotificationCenter.default().postNotificationName(openRequest, object: ask, userInfo: nil, deliverImmediately: true)
+    }
+    print("Telic is already running. This second copy quits.")
+    exit(0)
 }
 
 let app = NSApplication.shared

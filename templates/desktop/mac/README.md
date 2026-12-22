@@ -21,7 +21,7 @@ The app does not ask. If Accessibility is off, it shows one card with the pane n
 **Settings…** in the menu bar menu (⌘,) sets the Point key (click, then press the new key), the wait before sending, the picture, and the text piece. No file to edit. The Point key is the one in the Telic pages' Settings (`kit.pointKey` in `~/.telic/settings.json`, read every second). If no page set one, `point_key` here counts. `~/.config/telic/desktop/settings.json`: `point_key` (default `Alt+C`), `debounce_seconds` (20), `picture`, `text_excerpt`, `kit_dir`. `routes.json` sends an app to a surface: see `../routes.example.json`. Add a surface with adapter `desktop` to `~/.config/telic/surfaces.json`.
 
 ## Test options (no real files, no real worker)
-- `TELIC_DESKTOP_DIR=<folder>`: use this folder instead of `~/.config/telic/desktop`.
+- `TELIC_DESKTOP_DIR=<folder>`: use this folder instead of `~/.config/telic/desktop`. Such a copy runs beside the real one and shows no menu bar icon; without it, a second start quits.
 - `TELIC_NO_WAKE=1`: never ring a worker.
 - `--demo`: show point mode with a made-up part and the comment box (needs no permission).
 - `--pick X,Y [--send "words"]`: click once at a screen point (top-left origin), print the part as JSON, and optionally send a note at once.
