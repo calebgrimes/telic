@@ -1,5 +1,10 @@
 # Changelog
 
+## Mac download (2026-12-22)
+- **Telic Desktop is a download.** The GitHub release has a ready-made Mac app for Apple silicon and Intel, so no one has to build it in Terminal. It is the 0.30.22 app with no change in what it does. Apple has not notarized it; the README has the first-open steps.
+- **`scripts/make-app.sh --zip`** makes the release file. It stops if the signing key is missing.
+- **The README says how to give the notes a worker.** Before, a new user's first note failed with "No surfaces config", and no install step said why.
+
 ## 0.30.22 (2026-12-21)
 The owner's words: "I get duplicate menu items sometimes, like the icons showing up twice in the menu bar."
 - **One Telic icon in the menu bar (Mac).** Nothing stopped a second copy of Telic Desktop, and each copy added its own icon. Now one copy holds a lock and shows the icon. A second start passes its request (`--settings`, `--review`, `--point`) to the running copy and quits. The lock ends with the app, also after a crash.
