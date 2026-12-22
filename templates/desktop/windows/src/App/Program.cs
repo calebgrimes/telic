@@ -20,7 +20,7 @@ namespace Telic
             "  TelicDesktop.exe --version             print the version\n" +
             "Test variables: TELIC_DESKTOP_DIR (the store folder), TELIC_NO_WAKE=1 (no worker ring, no dialog), TELIC_KIT.";
 
-        /// <summary>The same number as the Mac build and the plugin. Change it with them.</summary>
+        /// <summary>The Mac version that this build matches. It can be lower than the plugin version.</summary>
         public const string Version = "0.30.18";
 
         [STAThread]

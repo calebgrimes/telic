@@ -16,7 +16,7 @@ Telic is an AI feedback loop for any surface: a website, an app, a TV screen, a 
 
 The loop is a small protocol, not a product tied to one tool. Each kind of surface gets an adapter that speaks the protocol. Each kind of AI gets a setting that says which command to run. Today the kit ships these:
 
-- **Surfaces:** any app on your Mac screen (Telic Desktop, a menu bar overlay), a Claude artifact app, a Mac app of its own, a static website (Site Review), a TV home screen through the doorbell, and Blender (an add-on in the 3D viewport; see [templates/blender/README.md](templates/blender/README.md)). A new kind of surface needs one adapter ([protocol/surface-contract.md](protocol/surface-contract.md)).
+- **Surfaces:** any app on your Mac screen (Telic Desktop, a menu bar overlay; also a [Windows build](templates/desktop/windows/README.md) with limits), a Claude artifact app, a Mac app of its own, a static website (Site Review), a TV home screen through the doorbell, and Blender (an add-on in the 3D viewport; see [templates/blender/README.md](templates/blender/README.md)). A new kind of surface needs one adapter ([protocol/surface-contract.md](protocol/surface-contract.md)).
 - **Agents:** Claude Code is the first supported agent. Any agent that speaks MCP can use the same tools through `mcp/server.py`. Codex and Gemini are picked in the gear's AI row (Gemini already runs the quick step); neither is tested end to end as the worker yet ([docs/help-wanted-agents.md](docs/help-wanted-agents.md)).
 
 Three surfaces are ready to use today:
@@ -173,7 +173,7 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 - **Build it:** `cd templates/desktop/mac && swift build`. `scripts/make-app.sh` makes `.build/Telic Desktop.app`. It installs nothing and adds no login item. Run `scripts/make-signing-key.sh` once per Mac, so a rebuild keeps the permission switches.
 - **Routes:** `~/.config/telic/desktop/routes.json` says which app goes to which surface (by bundle id, window title or localhost port). An app with no route goes to the surface `desktop`. Add a surface with adapter `desktop` to `~/.config/telic/surfaces.json` (see `mcp/surfaces.example.json`).
 - **Pictures for a review:** `TelicDesktop --panels-png DIR` draws every panel in light and dark, with sample data and no permission.
-- **Windows:** a Windows build with the same look and icons is in progress (draft pull request #68). The design is in `protocol/desktop.md` (UI Automation and a topmost layered window).
+- **Windows:** a Windows build exists. See [templates/desktop/windows/README.md](templates/desktop/windows/README.md). In `templates/desktop/windows`, run `build.cmd`. It writes `build\TelicDesktop.exe`. Limits: it matches the Mac build at 0.30.18. It does not have the levels for each app (0.30.19) yet. The automatic start of the AI worker is not proven on Windows (see "Known gaps" in the Windows README). The design is in `protocol/desktop.md` (UI Automation and a topmost layered window).
 - **Check it:** `cd templates/desktop/mac && swift test`, `python3 mcp/selftest.py`, `python3 protocol/conformance.py protocol/examples/desktop`.
 
 ## Artifact or Mac app?
@@ -299,7 +299,8 @@ Artifact:
 - Each person publishes their own copy of their app. The "full access" permission works only on an artifact from the person's own organization.
 
 Telic Desktop (the screen overlay):
-- macOS 14 or newer, and the Xcode Command Line Tools to build it.
+- Mac: macOS 14 or newer, and the Xcode Command Line Tools to build it.
+- Windows: Windows 10 or 11, and Python 3.9 or newer on the PATH. Build it with the C# compiler that ships with Windows. See the [Windows build](templates/desktop/windows/README.md) and its limits.
 
 Mac app:
 - `npm`. `npm install` fetches Electron (about 250 MB) from the npm registry. The versions are pinned exactly: `electron` 45.5.0 and `@electron/packager` 20.3.1.
