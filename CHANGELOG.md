@@ -11,6 +11,7 @@ The owner's words: "lets also adjust teh queue to auto archive completed items i
 - **The worker talks back.** The brief of both pages tells it to answer in the note's thread, and to set FAILED with the reason when it cannot do a note.
 - **Notes no longer wait behind a worker that is finished** on these two pages too (see 0.31.1).
 - The notes chip opens Requests. The number on Requests counts what needs you, not every open row. In the app, a note keeps one number from the pin to Cleared.
+- **After a cold review:** two windows of one page no longer write old lists over each other's requests. A reply that you type stays with its request, also while another reply goes out or comes in. A reply on a Done request opens it again, also when it has an old question. "Only when I press Send" stops the other windows too. The keyboard focus stays in Requests, and Escape gives it back to the button.
 - Checks: `templates/qa/queue_steps.mjs` holds the queue checks and their breaks; both click suites run them.
 
 ## 0.31.2 (2026-12-22)

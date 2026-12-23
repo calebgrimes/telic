@@ -153,7 +153,7 @@ def c_queue(html):
     fn = block(js, "function largeRule(", "\nfunction addNote(")
     out = node('const nid = (x) => x.uid || String(x.id);\n' + fn + 'console.log(queueBrief([{text: "a", where: "w", size: "small"}, {text: "b", size: "large"}]))')
     ok = (out.startswith("Batch of 2 change requests, large changes first") and out.index("(large) b") < out.index("(small) Pointed at: w")
-          and "ask the person one question in the app" in out and "Ledger rule" in out and 'save("queue"' in js)
+          and "ask the person one question in the app" in out and "Ledger rule" in out and 'const KS = ["queue", ' in js and "save(k, mem()[k])" in js)
     return ok, out[:200]
 
 

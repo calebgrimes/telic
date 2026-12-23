@@ -44,6 +44,7 @@
     fs: {
       exists: async (p) => p === HOME + "/.local/bin/claude" || p in window.__mem || String(p).split("/").pop() in (window.__files || {}),
       readFile: async (p) => {
+        const slow = String(p).includes("/threads/") && Number(localStorage.getItem("fake.threadDelay")); if (slow) await new Promise((r) => setTimeout(r, slow)); // ms: the first read of a thread is late
         if (p in window.__mem) return window.__mem[p];
         if (String(p).endsWith("/changes.md")) return window.__ledger || "# Change ledger\n\n## Rows\n| # | Request | Status | Where |\n|---|---|---|---|\n";
         if (String(p).includes("/.claude/sessions/")) { if (window.__sess === null) throw new Error("ENOENT: " + p); return JSON.stringify({ status: window.__sess || (window.__waiting ? "waiting" : "busy") }); }

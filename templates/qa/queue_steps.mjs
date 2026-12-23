@@ -61,9 +61,24 @@ export const Q_NAMES = {
   setNow: "Only when I press Send acts at once on a note that waits: it leaves notes.json; Reset starts the wait again",
   lines: "Outlines off hides the outlines and numbers of the open requests at once and after a reload; Show the part still works",
   linesOn: "Outlines back on, or Reset, shows them again at once",
-  tidy: "a Done request goes to Cleared by itself after the wait, only when its reply was read; Done with an unread reply, Failed and an unseen Done stay",
+  tidy: "a Done request goes to Cleared by itself after the wait, only when its reply was read after it ended; Done with an unread reply, Failed and an unseen Done stay",
   tidyOpen: "nothing moves while Requests is open; a Done request that was in the open list goes after Requests closes",
   keep: "a Done request that was brought back stays in the list, also after Undo of a clear; a reply lets it go again",
+  typed: "a reply that is typed in the card stays with its request when a reply on another request comes",
+  cross: "a reply sent in one conversation while another one still goes out is saved, and later typed words stay",
+  backErr: "a reply that could not be saved comes back in the field with the reason",
+  askDone: "a reply on a Done request with an old open question opens the request again and does not answer the question",
+  winKeep: "a save from a window with an old list keeps the new note that another window saved",
+  winGone: "a note that another window deleted, sent or cleared does not come back through a save of this window",
+  winHold: "Only when I press Send, set in another window, stops the send of this window, also with Requests open",
+  winSet: "a setting that another window changed shows here at once, and the countdown ends",
+  tidyOld: "a reply that was read before the end does not count as seen: a new Done stays until the person saw it",
+  tidyLate: "a reply that comes right before the move keeps the Done request in the list",
+  tidyFirst: "after a reload, nothing moves before the threads are read: an unread reply keeps the request",
+  trash2: "a delete after a reload does not undo an earlier delete whose Undo is still open: both go, and the worker hears each one",
+  focus: "the keyboard stays in Requests after Undo ends, Send picked, Send now, Undo, Bring back and an answer",
+  focusOut: "Escape gives the focus back to the Requests button",
+  failPick: "after a picked send fails, the others say that they wait for a press on Send, and no timer runs",
   fit: "Requests, a conversation and Settings fit in the window",
   tips: "every control in Requests has a tooltip and a name",
 };
@@ -77,6 +92,10 @@ export function queueRuns(check, c) {
   const said = (u, text, k = 1) => js(`(() => { const f = ${file(`threads/${u}.json`)}, o = ${thr(u)}; __mem[f] = JSON.stringify({ note: "${u}", messages: [...o, { id: "b${k}", from: "agent", text: ${JSON.stringify(text)}, at: new Date().toISOString() }] }); })()`), poll = [js(`${c.api}.rq.poll()`), "wait=400"];
   const send = [js(`${c.send}`), "wait=1200"], cvSt = `${n("rqCvSt")}.querySelector(".tq-st").dataset.st`, listed = `[...document.querySelectorAll("#rqList .tq-row")].map((x) => x.dataset.uid).sort().join()`, live = js(`window.__agents = [{ id: "f0f0f0f0", pid: 4242, name: ${c.name}, state: "working", status: "busy" }]`);
   const fits = (id) => `(() => { const r = ${n(id)}.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`, marks = `${c.doc}.querySelectorAll("${c.pins}, ${c.lines}").length`, gear = `click=#${c.gear}`;
+  // What a second window of the page does to the store; this page does not hear of it before event().
+  const P = `Object.keys(localStorage).find((k) => k.endsWith("-queue")).replace(/queue$/, "")`, stored = (k) => `JSON.parse(localStorage.getItem(${P} + "${k}")).map((x) => x.uid).join()`;
+  const other = (edit) => `((P) => { const L = {}; for (const k of ["queue", "sent", "ended", "gone"]) L[k] = JSON.parse(localStorage.getItem(P + k)); ${edit}; for (const k in L) localStorage.setItem(P + k, JSON.stringify(L[k])); })(${P})`;
+  const set = (v) => `localStorage.setItem("kit.sendAfter", "${v}")`, event = (k) => `dispatchEvent(new StorageEvent("storage", { key: "${k}" }))`;
   return [
     // 0: select, send some, hold, delete, undo, stop
     [...some(), js(`${c.api}.undoWait = 1500`), "click=#reqBtn", "wait=300", "click=#rqAll", "wait=100",
@@ -148,27 +167,80 @@ export function queueRuns(check, c) {
       check(Q_NAMES.linesOn, `__m3 >= 4 && __m4 === 0 && ${marks} === __m3 && ${n("rqLines")}.checked`), check(Q_NAMES.set, `${n("rqWait")}.value === "" && ${n("rqPops")}.checked && localStorage.getItem("kit.popReplies") === "1"`)],
     // 6: the fit in small windows
     [...some(), ...["833x573", "390x800"].flatMap((z) => [`size=${z}`, "click=#reqBtn", "wait=300", check(`${Q_NAMES.fit}: ${z}`, `${fits("reqPop")} && ${fits("rqNow")} && ${fits("rqX")}`), open("n-2"), "wait=150", check(`${Q_NAMES.fit}: ${z}, a conversation`, `${fits("reqPop")} && ${fits("rqCvNow")}`), "click=#rqBack", "click=#rqX", gear, "wait=300", check(`${Q_NAMES.fit}: ${z}, Settings`, fits("gearPop")), "key=Escape"])],
-    // 7: Done requests go to Cleared by themselves. 1: Done, read. 2: Done, unread. 3: Failed, read. 4: Done, no reply
-    [...some(), js(`(${c.api}.tidyWait = 1500, localStorage.setItem("kit.popReplies", "0"))`), ...send, said("n-1", "Made shorter."), said("n-2", "Made it blue."), said("n-3", "No such file."), ...poll,
-      "click=#reqBtn", "wait=200", open("n-1"), "click=#rqBack", open("n-3"), "click=#rqBack", "click=#rqX", rows("n-1 | a | DONE | abc1234", "n-2 | b | DONE | abc1234", "n-3 | c | FAILED | ", "n-4 | d | DONE | abc1234"), "wait=6500",
-      check(Q_NAMES.tidy, `${uids("gone")} === "n-1" && ${L}.ended.length === 3`),
+    // 7: Done requests go to Cleared by themselves. 1: Done, then read in the card. 2: Done, unread. 3: Failed, read. 4: Done, no reply
+    [...some(), js(`${c.api}.tidyWait = 1500`), ...send, said("n-1", "Made shorter."), said("n-2", "Made it blue."), said("n-3", "No such file."), ...poll,
+      rows("n-1 | a | DONE | abc1234", "n-2 | b | DONE | abc1234", "n-3 | c | FAILED | ", "n-4 | d | DONE | abc1234"), "wait=4500", js(`window.__c = ${n("rqRep")}.dataset.uid`), "click=#rqRepOk", "wait=3500",
+      check(Q_NAMES.tidy, `__c === "n-1" && ${uids("gone")} === "n-1" && ${L}.ended.length === 3`),
       "click=#reqBtn", "wait=4000", js(`window.__o = ${uids("gone")}`), "click=#rqX", "wait=2500", check(Q_NAMES.tidyOpen, `__o === "n-1" && ${uids("gone")} === "n-1,n-4"`),
       "click=#reqBtn", "wait=200", tab("cleared"), "wait=100", "click=#rqAll", "wait=100", "click=#rqBackSel", "wait=100", tab("all"), "wait=100", js(`${c.api}.undoWait = 9000`), box("n-3"), "wait=100", "click=#rqClrSel", "wait=100", "click=#rqUndo", "click=#rqX", "wait=4000",
       js(`window.__k1 = ${uids("gone")} + "|" + ${L}.ended.length`), live, "click=#reqBtn", "wait=200", open("n-1"), "type=#rqCvIn::Shorter still", "key=Enter", "wait=4000", rows("n-1 | a | WORKING | "), "wait=2500", rows("n-1 | a | DONE | abc1234"), said("n-1", "Shorter now.", 2), ...poll, "wait=3000", "key=Escape", "wait=3500",
       check(Q_NAMES.keep, `__k1 === "|4" && ${uids("gone")} === "n-1"`)],
+    // 8: replies that cross
+    [...some(2), ...send, said("n-2", "Blue now."), ...poll, "type=#rqRepIn::Half a rep", said("n-1", "Larger now.", 3), js(`document.activeElement.blur()`), ...poll, js(`${c.api}.rq.refresh()`),
+      check(Q_NAMES.typed, `${n("rqRep")}.dataset.uid === "n-2" && ${n("rqRepIn")}.value === "Half a rep" && ${n("rqRep")}.getClientRects().length > 0`),
+      js(`${n("rqRepIn")}.value = ""`), live, "click=#reqBtn", "wait=200", open("n-1"), "type=#rqCvIn::One", "key=Enter", "click=#rqBack", open("n-2"), "type=#rqCvIn::Two", "key=Enter", "type=#rqCvIn::Three", "wait=9000",
+      check(Q_NAMES.cross, `${thr("n-1")}.at(-1).text === "One" && ${thr("n-2")}.at(-1).text === "Two" && ${n("rqCvIn")}.value === "Three"`),
+      js(`(window.__wf = __deskFake.fs.writeFile, __deskFake.fs.writeFile = async () => { throw new Error("disk full"); })`), "key=Enter", "wait=500", js(`__deskFake.fs.writeFile = __wf`),
+      check(Q_NAMES.backErr, `${n("rqCvIn")}.value === "Three" && ${n("rqCvErr")}.textContent.startsWith("✖ Not saved")`)],
+    // 9: a Done request with an old open question
+    [...some(1), ...send, js(`__put(${c.api}.askDir() + "/q-1.json", JSON.stringify({ id: "q-1", request: "n-1", text: "Which blue?", choices: ["Light", "Dark"], created: "2026-01-01T00:00:00Z" }))`), rows("n-1 | a | DONE | abc1234"), "wait=4500", "click=#reqBtn", "wait=300", open("n-1"), "wait=200", js(`window.__q0 = ${n("rqAsk")}.hidden`), "type=#rqCvIn::Make it darker", "key=Enter", "wait=3000",
+      check(Q_NAMES.askDone, `__q0 && JSON.parse(__mem[${c.api}.askDir() + "/q-1.json"]).answer === undefined && ${thr("n-1")}.at(-1).text === "Make it darker" && ${uids("sent")} === "n-1" && ${cvSt} === "working"`)],
+    // 10: a second window of the same page
+    [...some(3), js(other(`L.queue.push({ ...L.queue[0], uid: "w-1", id: 91, no: 91, text: "From window two" })`)), js(`${c.api}.rq.lists().queue[0].size = "small"`), js(`${c.api}.rq.save()`),
+      check(Q_NAMES.winKeep, `${uids("queue")} === "n-1,n-2,n-3,w-1" && ${stored("queue")} === "n-1,n-2,n-3,w-1"`),
+      js(other(`L.queue = L.queue.filter((x) => x.uid !== "n-1"); L.sent.push(...L.queue.filter((x) => x.uid === "n-2")); L.gone.push(...L.queue.filter((x) => x.uid === "n-3")); L.queue = L.queue.filter((x) => x.uid === "w-1")`)), js(`${c.api}.rq.lists().queue.forEach((x) => { x.size = "large"; })`), js(`${c.api}.rq.save()`),
+      check(Q_NAMES.winGone, `${uids("queue")} === "w-1" && ${uids("sent")} === "n-2" && ${uids("gone")} === "n-3" && ${stored("queue")} === "w-1" && ${stored("sent")} === "n-2" && ${stored("gone")} === "n-3"`),
+      js(set("5")), js(event("kit.sendAfter")), "wait=300", js(`window.__s1 = /send in/.test(${n("qSend")}.title)`), js(set("0")), "click=#reqBtn", "wait=2500", check(Q_NAMES.winHold, `__s1 && !__bg.length && ${uids("queue")} === "w-1"`), "key=Escape",
+      js(set("30")), js(event("kit.sendAfter")), "wait=300", js(`window.__s2 = /send in/.test(${n("qSend")}.title) + ${n("rqWait")}.value`), js(set("0")), js(event("kit.sendAfter")), "wait=300", check(Q_NAMES.winSet, `__s2 === "true30" && ${n("rqWait")}.value === "0" && !/send in/.test(${n("qSend")}.title)`)],
+    // 11: what counts as seen
+    [...some(2), js(`(${c.api}.tidyWait = 1000, localStorage.setItem("kit.popReplies", "0"))`), ...send, said("n-1", "I start now."), ...poll, "click=#reqBtn", "wait=200", open("n-1"), "click=#rqBack", "click=#rqX", rows("n-1 | a | DONE | abc1234", "n-2 | b | DONE | abc1234"), "wait=5000",
+      check(Q_NAMES.tidyOld, `!${L}.gone.length && ${L}.ended.length === 2`),
+      js(`${c.api}.tidyWait = 1e9`), "click=#reqBtn", "wait=1500", "click=#rqX", ...poll, js(`(${c.api}.tidyWait = 0, localStorage.setItem("fake.threadDelay", "1500"))`), said("n-1", "I also changed the footer.", 2), "wait=7000",
+      check(Q_NAMES.tidyLate, `${uids("gone")} === "n-2" && ${uids("ended")} === "n-1" && ${n("reqBadge")}.textContent === "1"`)],
+    // 12: two deletes, with a reload between them
+    [...some(3), ...send, js(`${c.api}.undoWait = 5000`), "click=#reqBtn", "wait=200", box("n-1"), "click=#rqDelSel", "reload", quick, live, rows("n-1 | a | WORKING | ", "n-2 | b | WORKING | "), js(`${c.api}.undoWait = 800`), "click=#reqBtn", "wait=200", box("n-2"), "click=#rqDelSel", "wait=14000",
+      check(Q_NAMES.trash2, `${uids("sent")} === "n-3" && ${listed} === "n-3" && ["n-1", "n-2"].every((u) => (JSON.parse(__mem[${c.api}.rq.file("threads/" + u + ".json")] || '{"messages":[]}').messages[0]?.text || "").startsWith("The person deleted this request"))`)],
+    // 13: the focus
+    [...some(5), js(`(${c.api}.undoWait = 700, window.__f = [], window.__in = (k) => { const a = document.activeElement; __f.push(k + ":" + (${n("reqPop")}.contains(a) && a.getClientRects().length > 0 && !a.disabled)); })`), "click=#reqBtn", "wait=200",
+      box("n-5"), "click=#rqDelSel", "wait=1500", js(`__in("undo ends")`), box("n-1"), "click=#rqSendSel", "wait=300", js(`__in("send picked")`), "wait=1500", open("n-2"), "click=#rqCvNow", "wait=300", js(`__in("send now")`), "wait=1500", "click=#rqBack",
+      rows("n-1 | a | DONE | abc1234"), "wait=4500", js(`${c.api}.undoWait = 9000`), "click=#rqClr", "click=#rqUndo", "wait=200", js(`__in("undo")`), "click=#rqClr", tab("cleared"), box("n-1"), "click=#rqBackSel", "wait=200", js(`__in("bring back")`), tab("all"),
+      js(`__put(${c.api}.askDir() + "/q-1.json", JSON.stringify({ id: "q-1", request: "n-2", text: "Which blue?", choices: ["Light", "Dark"], created: new Date(Date.now() + 1000).toISOString() }))`), "wait=1500", open("n-2"), "wait=200", "click=#rqAsk .tq-btn", "wait=900", js(`__in("answer")`),
+      check(Q_NAMES.focus, `__f.length === 6 && __f.every((x) => x.endsWith(":true"))`), js(`${n("rqBack")}.focus()`), "key=Escape", check(Q_NAMES.focusOut, `${n("reqPop")}.hidden && document.activeElement.id === "reqBtn"`)],
+    // 14: a picked send that fails
+    [...some(2), js(`window.__agents = [{ id: "f0f0f0f0", pid: 4242, name: ${c.name}, state: "working", status: "waiting" }]`), "click=#reqBtn", "wait=200", box("n-1"), "click=#rqSendSel", "wait=1500", js(`${c.api}.sendWait = 300`), js(`window.__tt = (u) => document.querySelector('#rqList [data-uid="' + u + '"] .tq-st')`),
+      js(`window.__p1 = [__tt("n-1").dataset.st, __tt("n-2").dataset.st, __tt("n-2").title, ${n("rqWaitTx")}.textContent].join("|")`), "key=Escape", "wait=1500",
+      check(Q_NAMES.failPick, `__p1 === "held|waiting|Not sent yet. It waits for you: press Send.|They wait for you" && !/send in/.test(${n("qSend")}.title) && ${uids("queue")} === "n-1,n-2" && !__bg.length`)],
+    // 15: the first read of the threads is late
+    [...some(1), ...send, rows("n-1 | a | DONE | abc1234"), "wait=2500", said("n-1", "Look at the footer too."),
+      js(`(${L}.ended[0].seen = true, ${L}.ended[0].endAt = 1, ${c.api}.rq.save(), localStorage.setItem("fake.threadDelay", "3000"), localStorage.setItem("fake.mem", JSON.stringify(Object.fromEntries(Object.entries(__mem).filter(([k]) => k.includes("/threads/")).map(([k, v]) => [k, v.replace(/"at":"[^"]*"/g, '"at":"2026-01-01T00:00:00Z"')])))))`), "reload", "wait=7000",
+      check(Q_NAMES.tidyFirst, `!${L}.gone.length && ${uids("ended")} === "n-1" && ${n("reqBadge")}.textContent === "1"`)],
   ];
 }
 // [find, replace, the check that must fail, its run]. The text is in the block that both pages share.
 export const Q_BREAKS = [
+  ["typed = inp.value.trim() && ", "typed = false && ", Q_NAMES.typed, 8],
+  ["if (here && !$(inId).value) $(inId).value = text; else lost[uid] = text; }", "}", Q_NAMES.backErr, 8],
+  ['if (!text.trim()) return; $(inId).value = ""; setText(errId, "");', 'if (!text.trim() || $(goId).disabled) return; $(goId).disabled = true; setTimeout(() => { $(goId).disabled = false; $(inId).value = ""; }, 3000);', Q_NAMES.cross, 8],
+  ["const q = askOf(byId(uid)); if (!text)", "const q = openAsk(uid); if (!text)", Q_NAMES.askDone, 9],
+  ["if (KS.every((k) => raw(k) === wasText[k])) return false;", "return false;", Q_NAMES.winKeep, 10],
+  ["r = same(t, wasStored.get(id)) ? m : same(m, wasMine.get(id)) ? t :", "r = m ? m : same(m, wasMine.get(id)) ? t :", Q_NAMES.winGone, 10],
+  ["if (!RQ.waitMs()) due = 0;", "", Q_NAMES.winHold, 10],
+  ['if (!ev.key || ev.key.startsWith("kit.")) {', "if (false) {", Q_NAMES.winSet, 10],
+  ["x.seen = false; x.endAt = Date.now();", "x.seen = true; x.endAt = Date.now();", Q_NAMES.tidyOld, 11],
+  ["&& x.seen && !unread(nid(x)).length) : [];", ") : [];", Q_NAMES.tidyLate, 11],
+  ["&& x.seen && !unread(nid(x)).length) : [];", ") : [];", Q_NAMES.tidyFirst, 15],
+  ["const l = savedTrash().filter((o) => o.until !== (t || drop).until);", "const l = [];", Q_NAMES.trash2, 12],
+  ["if (had && !$(\"reqPop\").hidden", "if (false", Q_NAMES.focus, 13],
+  ["if (back) btn?.focus({ preventScroll: true });", "", Q_NAMES.focusOut, 13, "if (b && p.contains(document.activeElement)) $(b).focus({ preventScroll: true });"],
+  ['(k === "waiting" && (held || !waitMs()) ?', "(false ?", Q_NAMES.failPick, 14],
   ["  setInterval(tidy, 1000);", "", Q_NAMES.tidy, 7],
-  ['kindOf(x) === "done" && !unread(nid(x)).length);', 'kindOf(x) === "done");', Q_NAMES.tidy, 7],
   ['if (!$("reqPop").hidden) { const now = done', "if (false) { const now = done", Q_NAMES.tidyOpen, 7],
   ["for (const x of xs) { x.keep = true; if", "for (const x of xs) { if", Q_NAMES.keep, 7],
   ['sel = new Set($("rqAll").checked ? inTab(tab)', 'sel = new Set($("rqAll").checked ? inTab(tab).slice(1)', Q_NAMES.all, 0],
   ["held = false; sel.clear(); sendAll(q); };", "held = false; sel.clear(); sendAll(); };", Q_NAMES.pick, 0],
   ["queue.filter((x) => !x.hold && waitMs())", "queue.filter((x) => waitMs())", Q_NAMES.held, 0],
   ['if (!$("reqPop").hidden) $("rqUndo").focus(); };', "};", Q_NAMES.focus, 0],
-  ['put(trash.items); trash = null; save("trash", null);', 'trash = null; save("trash", null);', Q_NAMES.del, 0],
+  ['put(trash.items); keepTrash(null, trash);', "keepTrash(null, trash);", Q_NAMES.del, 0],
   ["if (run) tellStop(x", "if (false) tellStop(x", Q_NAMES.stop, 0],
   ["if (!ids.map(String).includes(uid)) return; }", "}", Q_NAMES.quiet, 0],
   ["Math.max(0, (t.until || 0) - Date.now()) + 1000", "1e9", Q_NAMES.late, 0],
@@ -185,14 +257,14 @@ export const Q_BREAKS = [
   ["known.has(u) && !dead.has(u) && r.ask)", "known.has(u) && !dead.has(u) && false)", Q_NAMES.old, 3],
   ["(!!x.done || hid.has(x.uid))", "true", Q_NAMES.open, 3],
   ["(!!x.done || hid.has(x.uid))", "(!!x.done)", Q_NAMES.hidden, 3],
-  ["re: Date.now(), base, at:", 're: Date.now(), base: "", at:', Q_NAMES.again, 3],
+  ["opened: Date.now(), base, at:", 'opened: Date.now(), base: "", at:', Q_NAMES.again, 3],
   ["if (r.raw === x.base || (x.done", "if (x.re || (x.done", Q_NAMES.anew, 3],
   ['m && m.from === "agent") return "answered";', 'false) return "answered";', Q_NAMES.words, 3],
   ["...[...gone, ...ended, ...sent].filter", "...[...ended, ...sent].filter", Q_NAMES.file, 3],
   ["if (t.edit) RQ.replaceNote(t.edit);", "", Q_NAMES.edit, 3, "if (target.edit) RQ.replaceNote(target.edit);"],
   ['i.append(s); e.append(i, el("span", null, text)); return e;', 'i.append(s); e.append(i); e.insertAdjacentHTML("beforeend", text); return e;', Q_NAMES.text, 3],
   ["body:has(:is(#reqPop,#gearPop,#wnCard):not([hidden])) #rqRep,", "", Q_NAMES.card, 4],
-  ["const inp = $(\"rqRepIn\"), uid = popsOn() ?", "const inp = $(\"rqRepIn\"), uid = true ?", Q_NAMES.pops, 4],
+  ["uid = typed ? on : popsOn() ?", "uid = typed ? on : true ?", Q_NAMES.pops, 4],
   ["c.disabled = ask;", "", Q_NAMES.askOwn, 4],
   ["if (x) askBy.set(", "if (false) askBy.set(", Q_NAMES.ask, 4],
   ["if (!(await askAnswer(q.id, String(c))))", "if (false)", Q_NAMES.askGo, 4],
