@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.2 (2026-12-22)
+The owner's words: "lets also adjust teh queue to auto archive completed items in telic."
+- **Done requests go to Cleared by themselves.** This happens two minutes after the result, and only after you saw it: you read the reply, or the request was in the open list. Nothing moves while Requests is open. A reply in Cleared opens the request again, as before.
+- **These stay in the list:** a Done one with a reply that you did not read, Failed, Dropped, Asks you, Answered, and one that you brought back.
+- The embed block is v14. The app page and Site Review get this in a later version.
+
 ## 0.31.1 (2026-12-22)
 The owner's words: "i want to be able to toggle the pending outline things on and off, so I don't have to see them if I don't want to."
 - **Settings > Outlines.** Off hides the outlines and numbers on the parts that have an open request. Requests still lists them, and Point still frames the part under the pointer. The choice is shared with the other Telic apps on the computer.

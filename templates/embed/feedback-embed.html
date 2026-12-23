@@ -1,4 +1,4 @@
-<!-- telic:embed v13 -->
+<!-- telic:embed v14 -->
 <style id="aflKitStyle">
 /* telic embed: every rule starts with #aflKit, so the page's own styles are never touched. */
 #aflKit{--ink:#1d1d1f;--muted:#56565d;--surf:rgba(250,250,252,.96);--on:#fff;--accent:#0072B2;--accentt:#0072B21f;--bad:#8f5400;--wait:#8f5400;--waitt:#9A5B0026;--hair:rgba(0,0,0,.13);--line:rgba(0,0,0,.08);--ghost:rgba(0,0,0,.06);--well:rgba(0,0,0,.045);--raise:#fff;--off:#77777e;--field:#fff;--shp:0 14px 38px rgba(10,20,35,.3);--ag:#D97757;--ks:1;--ui:-apple-system,"SF Pro Text",Inter,system-ui,"Segoe UI",sans-serif;
@@ -158,7 +158,7 @@
         <button id="aflNow" class="afl-btn go" type="button" title="Send all waiting requests now, without the wait" data-ic="send" hidden><span></span></button>
         <button id="aflPost" class="afl-btn" type="button" title="Post the waiting requests as a normal comment" hidden>Post as comment</button><button id="aflCopyAll" class="afl-btn" type="button" title="Copy the waiting requests" hidden>Copy</button>
         <span id="aflWaitTx"></span>
-        <button id="aflClr" class="afl-btn" type="button" title="Move all finished requests to Cleared. You can open them again there." data-ic="archive" hidden><span></span></button>
+        <button id="aflClr" class="afl-btn" type="button" title="Move all finished requests to Cleared now. Done ones that you have seen go there by themselves after two minutes." data-ic="archive" hidden><span></span></button>
       </div>
     </div>
     <div id="aflCv" class="afl-view" hidden>
@@ -496,7 +496,7 @@ let queue = notesIn("queue"), sent = notesIn("sent"), gone = notesIn("gone"), ol
 let dead = new Set(load("dead", [])), trash = null; // dead: deleted ids, so an old row does not come back. trash: a delete that Undo can still take back, saved with its end time
 const savedTrash = () => { const t = load("trash", null); return t && Array.isArray(t.items) ? t : null; };
 let due = 0, last = 0, sending = false, held = false, ready = false, flash = null, threadId = ""; // ready: the wait is over on the comments route, a click must send
-const API = (window.__afl = { sendWait: window.__afl_wait || 15000, undoWait: 10000 });
+const API = (window.__afl = { sendWait: window.__afl_wait || 15000, undoWait: 10000, tidyWait: 120000 });
 const persist = () => { save("queue", queue); save("sent", sent); save("gone", (gone = gone.slice(-200))); save("dead", [...dead].slice(-500)); notesDirty(); };
 // Settings > Send after: "" is the page's own wait, "0" means only a press on Send. Settings > Pop up replies.
 const sendAfter = () => { const v = SH.get("kit.sendAfter"); return ["5", "15", "30", "60", "0"].includes(v) ? v : ""; };
@@ -598,9 +598,16 @@ function clearThem(xs) { // cleared, not deleted: the conversation stays in Clea
   if (!xs.length) return; flushTrash();
   for (const x of xs) if (kindOf(x) === "answered") { x.done = true; x.end = rows[x.uid].st; }
   sent = sent.filter((x) => !xs.includes(x)); gone.push(...xs); for (const x of xs) for (const m of unread(x.uid)) read.add(x.uid + "/" + m.id); save("read", [...read]);
-  offer(`✔ Cleared ${xs.length}`, () => { gone = gone.filter((x) => !xs.includes(x)); sent.push(...xs); });
+  offer(`✔ Cleared ${xs.length}`, () => { gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) x.keep = true; sent.push(...xs); });
 }
-function putBack(xs) { gone = gone.filter((x) => !xs.includes(x)); old = old.filter((x) => !xs.includes(x)); sent.push(...xs); sel.clear(); endUndo(); after(); }
+// A Done request goes to Cleared by itself, two minutes after its result, once the person saw it: every reply is read, or it was in the open list with no reply.
+// It never moves while Requests is open. One that the person brought back (keep) stays until they clear it. Failed, Dropped, Asks you and Answered always stay.
+function tidy() {
+  if (!$("aflReqPop").hidden) { for (const x of sent) if (kindOf(x) === "done" && !unread(x.uid).length) x.seen = true; return; }
+  const now = Date.now(), xs = sent.filter((x) => { const m = lastMsg(x); return !x.keep && x.done && kindOf(x) === "done" && !unread(x.uid).length && (x.seen || (threads[x.uid] || []).some((a) => a.from === "agent")) && now - Math.max(x.endAt || 0, Date.parse(m?.at) || 0) > API.tidyWait; });
+  if (!xs.length) return; sent = sent.filter((x) => !xs.includes(x)); gone.push(...xs); persist(); renderList(); drawPins();
+}
+function putBack(xs) { for (const x of xs) x.keep = true; gone = gone.filter((x) => !xs.includes(x)); old = old.filter((x) => !xs.includes(x)); sent.push(...xs); sel.clear(); endUndo(); after(); }
 function deleteThem(xs) { // the worker hears of it when Undo is over
   if (!xs.length) return; flushTrash();
   const L = { queue, sent, gone, old }; trash = { items: xs.map((x) => ({ x, l: Object.keys(L).find((k) => L[k].includes(x)), run: !isAway(x) && !fin(x) })), until: Date.now() + API.undoWait }; save("trash", trash);
@@ -854,10 +861,11 @@ setInterval(async () => { // a sent note is finished when the row with ITS id sa
       const r = rows[x.uid]; if (x.via || !r) continue;
       if (!ENDS.includes(r.st)) { if (x.base || x.done) { x.base = ""; x.done = false; x.end = null; hit ||= "open"; } continue; } // the worker opened it again
       if (r.raw === x.base || (x.done && (x.end || "DONE") === r.st)) continue;
-      x.done = true; x.end = hit = r.st; x.endAt = Date.now(); x.commit = r.commit; x.base = "";
+      x.done = true; x.end = hit = r.st; x.endAt = Date.now(); x.commit = r.commit; x.base = ""; x.seen = false;
     }
     if (hit) { persist(); drawPins(); if (hit !== "open") say(hit === "DONE" ? "✔ DONE: a change is made." : `${hit === "FAILED" ? "✖" : "○"} ${hit}: open Requests to see it.`, hit === "FAILED"); }
     if (hit || was !== JSON.stringify(rows)) renderList();
+    tidy();
   } catch {}
 }, 2000);
 const copyText = async (t) => { try { await navigator.clipboard.writeText(t); return true; } catch { const a = el("textarea"); a.value = t; a.style.cssText = "position:fixed;left:-999px"; ROOT.append(a); a.select(); let ok = false; try { ok = document.execCommand("copy"); } catch {} a.remove(); return ok; } };
@@ -971,7 +979,7 @@ async function sendReply(uid, text) {
   const base = (await ledger())[uid]?.raw || "", again = isAway(x) || fin(x);
   try { await putMsg(uid, text); } catch { return "✖ Not saved. Try again."; }
   if (isAway(x)) { gone = gone.filter((q) => q !== x); old = old.filter((q) => q !== x); sent.push(x); }
-  if (again) { x.done = false; x.end = null; x.endAt = 0; x.re = Date.now(); x.base = base; x.at ||= new Date().toISOString(); tab = "all"; }
+  if (again) { x.done = false; x.end = null; x.endAt = 0; x.re = Date.now(); x.base = base; x.keep = x.seen = false; x.at ||= new Date().toISOString(); tab = "all"; }
   for (const m of unread(uid)) read.add(uid + "/" + m.id); save("read", [...read]); persist(); await writeNotes(); await pollThreads(); drawReplies(true);
   if (RINGS || queue.includes(x)) return "";
   try { await tell([{ ...x, text: `${x.text}\n\nThe person's new reply on this note: ${text}` }], `The person replied on note ${uid} of the page "${TITLE}" (the note: ${x.text.slice(0, 200)}):\n\n${text}\n\nSet its row in ${DIR}/changes.md to WORKING first. Then do what the reply asks, answer in the note's thread, and set the row again when you end.`); return ""; }
@@ -1021,4 +1029,4 @@ setPaint(); paintLook(); if (load("open", false)) setOpen(true, true); else { $(
 detect().then(() => { if (queue.length) arm(); lateTrash(); notesDirty(); pollThreads(); paintGo(); });
 })();
 </script>
-<!-- telic:embed v13 -->
+<!-- telic:embed v14 -->
