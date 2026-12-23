@@ -16,7 +16,7 @@ Telic is an AI feedback loop for any surface: a website, an app, a TV screen, a 
 
 The loop is a small protocol, not a product tied to one tool. Each kind of surface gets an adapter that speaks the protocol. Each kind of AI gets a setting that says which command to run. Today the kit ships these:
 
-- **Surfaces:** any app on your Mac screen (Telic Desktop, a menu bar overlay), a Claude artifact app, a Mac app of its own, a static website (Site Review), a TV home screen through the doorbell, and Blender (an add-on in the 3D viewport; see [templates/blender/README.md](templates/blender/README.md)). A new kind of surface needs one adapter ([protocol/surface-contract.md](protocol/surface-contract.md)).
+- **Surfaces:** any app on your Mac screen (Telic Desktop, a menu bar overlay; also a [Windows build](templates/desktop/windows/README.md) with limits), a Claude artifact app, a Mac app of its own, a static website (Site Review), a TV home screen through the doorbell, and Blender (an add-on in the 3D viewport; see [templates/blender/README.md](templates/blender/README.md)). A new kind of surface needs one adapter ([protocol/surface-contract.md](protocol/surface-contract.md)).
 - **Agents:** Claude Code is the first supported agent. Any agent that speaks MCP can use the same tools through `mcp/server.py`. Codex and Gemini are picked in the gear's AI row (Gemini already runs the quick step); neither is tested end to end as the worker yet ([docs/help-wanted-agents.md](docs/help-wanted-agents.md)).
 
 Three surfaces are ready to use today:
@@ -202,7 +202,7 @@ Run `claude` once in that folder and accept the trust question. The app also nee
 - **Build it:** `cd templates/desktop/mac && swift build`. `scripts/make-app.sh` makes `.build/Telic Desktop.app`. It installs nothing and adds no login item. Run `scripts/make-signing-key.sh` once per Mac, so a rebuild keeps the permission switches.
 - **Routes:** `~/.config/telic/desktop/routes.json` says which app goes to which surface (by bundle id, window title or localhost port). An app with no route goes to the surface `desktop`. Add a surface with adapter `desktop` to `~/.config/telic/surfaces.json` (see `mcp/surfaces.example.json`).
 - **Pictures for a review:** `TelicDesktop --panels-png DIR` draws every panel in light and dark, with sample data and no permission.
-- **Windows:** a Windows build with the same look and icons is in progress (draft pull request #68). The design is in `protocol/desktop.md` (UI Automation and a topmost layered window).
+- **Windows:** a Windows build exists. See [templates/desktop/windows/README.md](templates/desktop/windows/README.md). In `templates/desktop/windows`, run `build.cmd`. It writes `build\TelicDesktop.exe`. Limits: it matches the Mac build at 0.30.18. It does not have the levels for each app (0.30.19) yet. The automatic start of the AI worker is not proven on Windows (see "Known gaps" in the Windows README). The design is in `protocol/desktop.md` (UI Automation and a topmost layered window).
 - **Check it:** `cd templates/desktop/mac && swift test`, `python3 mcp/selftest.py`, `python3 protocol/conformance.py protocol/examples/desktop`.
 
 ## Artifact or Mac app?
@@ -321,14 +321,15 @@ Both targets:
 - An AI agent on the same computer to run the worker. Claude Code (the `claude` command) is the only one that your app, Site Review and the desktop app can start today. The embedded block can also start another AI that you linked ([docs/link-an-agent.md](docs/link-an-agent.md)); it still needs Claude Code to publish the page.
 - `python3` and `node` 22 or newer for the checks. Google Chrome for screenshots.
 - Before the first change, run `claude` once in the app's folder and accept the trust question. Otherwise Claude Code refuses to start the worker there ("Workspace not trusted").
-- macOS first. The starter app runs its commands through `/bin/zsh`, so it does not work on Windows as is. On Windows, the MCP server, the Blender add-on, and the doorbell work (0.27.2; see Doorbell > Install on Windows), and `python3` must be a real Python (not the Microsoft Store alias).
+- macOS first. The starter app runs its commands through `/bin/zsh`, so it does not work on Windows as is. On Windows, the MCP server, the Blender add-on, and the doorbell work (0.27.2; see Doorbell > Install on Windows), and `python3` must be a real Python (not the Microsoft Store alias). Telic Desktop also has a Windows build, with limits (see below).
 
 Artifact:
 - The Claude desktop app, with "Install as app" for artifacts.
 - Each person publishes their own copy of their app. The "full access" permission works only on an artifact from the person's own organization.
 
 Telic Desktop (the screen overlay):
-- macOS 14 or newer, `python3`, Claude Code, and the Telic plugin. You need the Xcode Command Line Tools only to build the app yourself.
+- Mac: macOS 14 or newer, `python3`, Claude Code, and the Telic plugin. You need the Xcode Command Line Tools only to build the app yourself.
+- Windows: Windows 10 or 11, and Python 3.9 or newer on the PATH. Build it with the C# compiler that ships with Windows. See the [Windows build](templates/desktop/windows/README.md) and its limits.
 
 Mac app:
 - `npm`. `npm install` fetches Electron (about 250 MB) from the npm registry. The versions are pinned exactly: `electron` 45.5.0 and `@electron/packager` 20.3.1.
