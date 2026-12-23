@@ -290,6 +290,7 @@ struct TalkView: View {
 
     func choices(_ q: Store.Question) -> some View {
         VStack(alignment: .leading, spacing: 6) {
+            if r.state != .asks { Text(q.text).font(.system(size: 13)).foregroundStyle(.secondary) }   // a late one: its words are higher up, above the result
             ForEach(q.choices, id: \.self) { o in
                 Button { if let why = c?.choose(r.id, q, o) { box.error = why } } label: {
                     Text(o).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent).multilineTextAlignment(.leading)

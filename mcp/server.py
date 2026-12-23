@@ -484,7 +484,7 @@ def main(argv=None):
             if a.if_running and not doorbell.can_hear(doorbell.find_claude(), s):
                 print(json.dumps({"action": "not-running"}))
                 return
-            line = f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes."
+            line = f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes, then call answers: the person can have answered a question."
             print(json.dumps(call_tool(a.config, "wake", {"surface": s["id"], "message": line}), ensure_ascii=False))
         except ToolError as e:
             print(json.dumps({"error": str(e)}, ensure_ascii=False))
