@@ -75,7 +75,8 @@ import TelicCore
         { key(36, "\r"); check("Return sends the reply and opens the request again", c.book.request(total)?.state == .working && c.store.thread("desktop", note: String(total.split(separator: "/")[1])).last?.text == "half typed") },
         { check("the field is empty and keeps the keyboard", c.box(total).text.isEmpty && p.firstResponder is NSTextView && !breakIt); key(53, "\u{1b}") },
         { check("the rows on the screen are measured", m.sight.visible.count >= 4 && m.sight.visible.count < n || breakIt); key(124, ""); key(124, ""); check("the right arrow goes to Waiting", m.tab == .waiting) },
-        { key(36, "\r", .command); check("Command-Return sends the waiting requests", c.store.queue("desktop").isEmpty) },
+        // A click in another app during the run takes the keyboard too: take it back first, so the next check tests only Send.
+        { p.makeKey(); key(36, "\r", .command); check("Command-Return sends the waiting requests", c.store.queue("desktop").isEmpty) },
         { check("the keyboard is still in the panel after Send", p.isKeyWindow && c.store.queue("desktop").isEmpty); key(53, "\u{1b}"); check("Escape closes the list", !p.isVisible) },
     ]
     func next(_ i: Int) {
