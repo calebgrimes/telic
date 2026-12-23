@@ -67,10 +67,7 @@ main{position:relative;flex:1;min-height:0}
 .pop ul{list-style:none;margin:0;padding:0;max-height:50vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
 .pop li{display:flex;gap:8px;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--line);padding-bottom:6px}
 .pop li > span{min-width:0;flex:1;overflow-wrap:anywhere}
-.pop li textarea{min-height:60px;width:100%;box-sizing:border-box}
-.pickup{font:500 calc(12px*var(--ks)) var(--mono);margin:0 0 6px}.pickup.good{color:var(--good)}.pickup.bad{color:var(--bad)}
-.qsz{display:block;font:500 calc(12px*var(--ks)) var(--mono);color:var(--muted)}
-.qacts{display:flex;gap:6px;flex:none}
+.pickup.good{color:var(--good)}.pickup.bad{color:var(--bad)}
 .linkbtn{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;white-space:nowrap}
 .err{color:var(--bad);margin:0}
 .mark{font:500 calc(12px*var(--ks)) var(--mono);white-space:nowrap}.mark.good{color:var(--good)}.mark.bad{color:var(--bad)}
@@ -127,12 +124,13 @@ body.labels .bar :is(#pointBtn,#toolBtn,#askBtn,#reqBtn,#gearBtn){width:auto;asp
 :root[data-ko="1"]{--kbd:1px solid rgb(var(--ink-rgb)/.35)}
 :root[data-km="0"] :is(.bar,.pop,.bar *,.pop *,#ripple,#claude-cursor,.bump){transition:none!important;animation:none!important}
 /* Settings: a compact inspector. One label column, one value column, quiet section headers. */
-#gearPop,#reqPop{box-sizing:border-box;font-size:calc(14px*var(--ks));line-height:1.33;padding:.33em 0;gap:0;border:1px solid var(--hair);border-radius:8px;background:var(--kcard);box-shadow:var(--shp)}
+#gearPop{box-sizing:border-box;font-size:calc(14px*var(--ks));line-height:1.33;padding:.33em 0;gap:0;border:1px solid var(--hair);border-radius:8px;background:var(--kcard);box-shadow:var(--shp)}
 #gearPop{width:min(calc(430px*var(--ks)),calc(100vw - 32px));max-width:none;max-height:calc(100vh - 80px);overflow-y:auto;overscroll-behavior:contain}
 .look{border:0;margin:0;padding:0;display:flex;flex-direction:column}
 .look .ks{padding:.17em 0;border-top:1px solid var(--hair)}.look .ks:first-child{border-top:0;padding-top:0}
 .look .ks h4{margin:0;padding:.5em 1em .17em;font-size:1em;font-weight:600;line-height:1.33;color:var(--muted)}
 .look .zm{display:flex;align-items:center;gap:.5em}
+.look select{justify-self:start;height:2em;padding:0 .5em;border:1px solid rgb(var(--ink-rgb)/.2);border-radius:5px;background:var(--ksurf);color:var(--ink);font-size:.96em}
 .look .kr{display:grid;grid-template-columns:9.4em minmax(0,1fr);column-gap:.67em;align-items:center;min-height:2.33em;padding:0 1em}
 .look .agl{font-weight:400;color:var(--muted);white-space:nowrap}
 .look .kr:hover .agl,.look .tg:hover .tl{color:var(--ink)}
@@ -182,22 +180,74 @@ body.labels .bar :is(#pointBtn,#toolBtn,#askBtn,#reqBtn,#gearBtn){width:auto;asp
 .look #lookReset{display:block;width:100%;margin:.17em 0 0;padding:.67em 1em;border-top:1px solid var(--hair);color:var(--muted);text-align:left;text-decoration:none}
 .look #lookReset{font-size:1em}
 .look #lookReset:hover{background:rgb(var(--ink-rgb)/.04);color:var(--ink)}
-/* Requests: one line for each request, a status mark at the end (a shape and a word; blue = good, orange = needs you) */
-#reqPop{width:min(calc(460px*var(--ks)),calc(100vw - 32px));max-width:none}
-#reqPop ul{gap:0;max-height:50vh;overflow:auto}
-#reqPop li{align-items:center;justify-content:flex-start;gap:.67em;min-height:2.33em;padding:0 1em;border:0;border-top:1px solid rgb(var(--ink-rgb)/.06)}
-#reqPop li:first-child{border-top:0}#reqPop li:hover{background:rgb(var(--ink-rgb)/.04)}
-#reqPop li .n{flex:none;min-width:1.4em;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
-#reqPop li .tx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#reqPop li .mark{flex:none;display:inline-flex;align-items:center;height:1.7em;padding:0 .5em;border:0;border-radius:4px;background:transparent;font-family:inherit;font-size:.84em;font-weight:700;letter-spacing:.03em;box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb)/.25);color:var(--muted)}
-#reqPop li .mark.good{color:var(--good);background:color-mix(in srgb,var(--accent) 12%,transparent);box-shadow:none}
-#reqPop li .mark.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent);box-shadow:inset 0 0 0 1px var(--bad)}
+/* ticket queue css: start (the same text is in templates/index.html and templates/site-review/review.html) */
+.pop.tq{--tk:calc(var(--ks)*15/13);--tqb:color-mix(in srgb,var(--accent) 13%,transparent);--tqo:color-mix(in srgb,var(--bad) 15%,transparent);--tqg:rgb(var(--ink-rgb)/.07);--tql:rgb(var(--ink-rgb)/.09);box-sizing:border-box;display:flex;flex-direction:column;gap:0;max-width:none;overflow:hidden;padding:0;border:1px solid var(--hair);border-radius:14px;background:var(--kcard);color:var(--ink);box-shadow:var(--shp);font-size:calc(13.5px*var(--tk));line-height:1.4}
+#reqPop{width:min(calc(392px*var(--tk)),calc(100vw - 16px));height:556px}
+.tq *{box-sizing:border-box}
+.tq button{all:unset;box-sizing:border-box;cursor:pointer;color:var(--ink)}
+.tq :is(button,input,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tq .tq-open:focus-visible,.tq .tq-msgs:focus-visible{outline-offset:-2px}
+.tq button:disabled{opacity:.5;cursor:default}
+.tq svg{display:block;flex:none;pointer-events:none}.tq .tq-ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tq .tq-mk{width:14px;height:14px}
+.tq .tq-view{display:flex;flex-direction:column;flex:1;min-height:0}
+.tq .tq-hd{flex:none;display:flex;align-items:center;gap:8px;padding:10px 10px 8px 14px}
+.tq #rqLv .tq-hd{gap:4px;padding-left:6px}
+.tq .tq-hd h2{margin:0;flex:1;min-width:0;font-size:calc(16px*var(--tk));font-weight:700;line-height:1.3;letter-spacing:-.01em}
+.tq .tq-ck{flex:none;display:flex;align-items:center;justify-content:center;width:32px;height:36px;cursor:pointer}
+.tq .tq-ck input{width:17px;height:17px;margin:0;accent-color:var(--accent);cursor:pointer}
+.tq .tq-rb{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--tqg);color:var(--muted)}
+.tq .tq-rb:hover,.tq .tq-btn:hover{background:rgb(var(--ink-rgb)/.13)}
+.tq .tq-rb.del,.tq .tq-btn.del svg{color:var(--bad)}
+.tq .tq-tabs{flex:none;display:flex;gap:4px;padding:0 10px 10px;overflow-x:auto}
+.tq .tq-tab{flex:none;display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 9px;border-radius:8px;color:var(--muted);font-size:calc(12.5px*var(--tk));font-weight:600;line-height:1;white-space:nowrap}
+.tq .tq-tab:hover{background:var(--tqg)}.tq .tq-tab[aria-pressed="true"]{background:var(--tqb);color:var(--accent)}
+.tq .tq-err{flex:none;margin:0;padding:0 14px 8px;color:var(--bad);font-weight:600;overflow-wrap:anywhere}
+.tq .pickup{flex:none;margin:0;padding:0 14px 8px;font-family:inherit;font-size:calc(12px*var(--tk));font-weight:600;line-height:1.3}
+.tq .tq-list{flex:1;display:block;min-height:60px;max-height:none;overflow:auto;list-style:none;margin:0;padding:0}
+.tq .tq-row{display:flex;align-items:center;justify-content:flex-start;gap:4px;margin:0;padding:0 8px 0 6px;border:0;border-top:1px solid var(--tql)}
+.tq .tq-row.on{background:var(--tqb)}
+.tq .tq-row .tq-open{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:9px 0}
+.tq .tq-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.tq .tq-t1{font-weight:500;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tq .tq-row.new .tq-t1{font-weight:700}
+.tq .tq-t2{display:flex;align-items:center;gap:7px;min-width:0;color:var(--muted);font-size:calc(12px*var(--tk))}
+.tq .tq-t2>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tq .tq-st{flex:none;display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 6px;border-radius:999px;background:var(--tqg);color:var(--muted);font-size:calc(11px*var(--tk));font-weight:700;line-height:1.3;white-space:nowrap}
+.tq .tq-st svg{width:12px;height:12px;stroke-width:2.5}
+.tq .tq-st[data-c="bl"]{background:var(--tqb);color:var(--accent)}.tq .tq-st[data-c="or"]{background:var(--tqo);color:var(--bad)}
+.tq .tq-un{flex:none;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--kon);font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.tq .tq-open>svg{color:var(--muted)}
+.tq .tq-none{display:flex;flex-direction:column;align-items:center;gap:8px;margin:0;padding:34px 20px;border:0;color:var(--muted);font-weight:500;text-align:center}
+.tq .tq-none svg{width:26px;height:26px}
+.tq .tq-ft{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:54px;padding:10px;border-top:1px solid var(--tql)}
+.tq .tq-ft>span{flex:1;min-width:max-content;font-weight:600}.tq .tq-ft>#rqClr{margin-left:auto}.tq .tq-ft>#rqWaitTx{min-width:0;color:var(--muted);font-weight:500;font-size:calc(12px*var(--tk))}
+.tq .tq-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;max-width:100%;padding:4px 13px;border-radius:8px;background:var(--tqg);color:var(--ink);font-size:calc(13px*var(--tk));font-weight:600;line-height:1.2}
+.tq .tq-btn.go,.tq .tq-rb.go{background:var(--accent);color:var(--kon)}
+.tq .tq-wh{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.tq .tq-wh>:first-child{max-width:100%;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tq .tq-msgs{flex:1;min-height:60px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:14px 12px;border-top:1px solid var(--tql)}
+.tq .tq-you{align-self:flex-end;max-width:82%;padding:8px 12px;border-radius:14px 14px 4px 14px;background:var(--accent);color:var(--kon);white-space:pre-wrap;overflow-wrap:anywhere}
+.tq .tq-ai{align-self:flex-start;max-width:88%;display:flex;gap:8px;align-items:flex-end}
+.tq .tq-ai>i{flex:none;display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--tqg)}
+.tq .tq-ai>span{min-width:0;padding:8px 12px;border-radius:14px 14px 14px 4px;background:rgb(var(--ink-rgb)/.055);white-space:pre-wrap;overflow-wrap:anywhere}
+.tq .tq-ev{align-self:center;display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:calc(11.5px*var(--tk));font-weight:500}.tq .tq-ev svg{width:11px;height:11px}
+.tq #rqAsk{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px}.tq #rqAsk .tq-btn{flex:1;box-shadow:inset 0 0 0 1.5px var(--bad)}.tq #rqAsk .tq-btn.ok{background:var(--accent);color:var(--kon);box-shadow:none}
+.tq .tq-in{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:4px 4px 4px 12px;border-radius:10px;background:rgb(var(--ink-rgb)/.03);border:1px solid rgb(var(--ink-rgb)/.2)}
+.tq .tq-in:focus-within{border-color:var(--accent)}
+.tq .tq-in input{flex:1;min-width:0;height:28px;margin:0;padding:0;border:0;outline:0;background:transparent;color:var(--ink);font-size:calc(13.5px*var(--tk))}.tq .tq-in input::placeholder{color:var(--muted);opacity:1}
+.tq .tq-in .tq-rb{width:28px;height:28px}
+.tq .tq-sub{color:var(--muted);font-size:calc(12px*var(--tk))}
+/* the reply card: the worker's answer to a note. It waits while a panel is open, so it never covers a button. */
+#rqRep{z-index:31;top:auto;left:auto;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(calc(360px*var(--tk)),calc(100vw - 32px));max-height:min(60vh,calc(100vh - 80px));border:1.5px solid var(--accent)}
+#rqRep .tq-msgs{padding:10px 12px;border-top:0}#rqRep .tq-in{flex:none;margin:0 12px 12px}
+body:has(:is(#reqPop,#gearPop,#wnCard):not([hidden])) #rqRep,body.touring #rqRep{display:none}
+@media (max-width:760px){body:has(#askPanel:not([hidden])) #rqRep,body:has(#reqPop:not([hidden])) #askPanel{display:none}}
+/* ticket queue css: end */
 /* the tool notes list: the same borderless buttons as the bar */
 #tPop .btn{border:0;border-radius:999px;background:rgb(var(--ink-rgb)/.07);color:var(--ink);font-weight:500;transition:background-color .08s,transform .08s}
 #tPop .btn:hover{background:rgb(var(--ink-rgb)/.12)}#tPop .btn:active{background:rgb(var(--ink-rgb)/.16);transform:scale(.97)}
 #tPop .btn.primary{background:var(--accent);color:var(--kon)}#tPop .btn.primary:hover{filter:brightness(1.12)}
-#reqPop .err{min-height:0;padding:0 1em}#reqPop .err:empty{display:none}
-#reqPop #reqRes{margin:0;padding:.33em 1em 0;min-height:0}#reqPop #reqRes:empty{display:none}#reqPop .row{padding:.5em 1em;gap:.5em;flex-wrap:wrap;align-items:center}
 </style>
 
 <header class="bar">
@@ -207,7 +257,7 @@ body.labels .bar :is(#pointBtn,#toolBtn,#askBtn,#reqBtn,#gearBtn){width:auto;asp
   <button class="btn ibtn" id="pointBtn" type="button" aria-pressed="false" aria-label="Point and comment" title="Point and comment"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="lb">Point and comment</span></button>
   <button class="btn ibtn" id="toolBtn" type="button" aria-pressed="false" aria-label="Comment on this tool" title="Comment on this tool"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 11h10M7 15h6M7 7h8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lb">Tool note</span></button>
   <button class="btn ibtn" id="tChip" type="button" aria-expanded="false" aria-controls="tPop" hidden></button>
-  <button class="btn primary ibtn" id="qSend" type="button" aria-expanded="false" aria-controls="qPop" aria-label="Notes" title="Notes" hidden></button>
+  <button class="btn primary ibtn" id="qSend" type="button" aria-expanded="false" aria-controls="reqPop" aria-label="Notes" title="Notes" hidden></button>
   <span class="sp"></span>
   <button class="btn ibtn" id="askBtn" type="button" aria-expanded="false" aria-controls="askPanel" aria-label="Claude asks" title="Claude asks: questions from the change worker" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lb">Questions</span><span class="badge" id="askBadge" hidden>0</span></button>
   <button class="btn ibtn" id="reqBtn" type="button" aria-expanded="false" aria-controls="reqPop" aria-label="Requests" title="Requests"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lb">Requests</span><span class="badge" id="reqBadge" hidden>0</span></button>
@@ -221,12 +271,6 @@ body.labels .bar :is(#pointBtn,#toolBtn,#askBtn,#reqBtn,#gearBtn){width:auto;asp
   <textarea id="popText" rows="1" maxlength="4000" aria-label="Your comment" placeholder="What should change? (⌘↩ to send)"></textarea>
   <p class="err" id="popErr"></p>
   <div class="row"><button class="btn rnd" id="popCancel" type="button" aria-label="Cancel" title="Cancel (Esc)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="lb">Cancel</span></button><button class="btn primary rnd" id="popGo" type="button" aria-label="Send" title="Send (⌘↩ or Ctrl+Enter)" aria-keyshortcuts="Meta+Enter Control+Enter"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lb">Send</span></button></div>
-</div>
-<div class="pop" id="qPop" hidden role="dialog" aria-label="Notes waiting to send">
-  <p class="pickup" id="pickup" role="status" hidden></p>
-  <ul id="qList"></ul>
-  <p class="err" id="qErr"></p>
-  <div class="row"><button class="btn" id="qCopy" type="button">Copy all</button><button class="btn" id="qClear" type="button">Delete all</button><button class="btn primary" id="qNow" type="button">Send now</button></div>
 </div>
 <div class="pop" id="tPop" hidden role="dialog" aria-label="Tool notes">
   <ul id="tList"></ul>
@@ -257,17 +301,58 @@ body.labels .bar :is(#pointBtn,#toolBtn,#askBtn,#reqBtn,#gearBtn){width:auto;asp
     </section>
     <section class="ks" aria-labelledby="khBehavior"><h4 id="khBehavior">Behavior</h4>
       <label class="tg"><input type="checkbox" role="switch" id="kMotion" aria-label="Motion and animations" autocomplete="off"><span class="trk" aria-hidden="true"></span><span class="tl">Motion</span><span class="tv" aria-hidden="true"></span></label>
+      <div class="kr" title="Telic waits this long after your last request, then sends them all"><label class="agl" for="rqWait">Send after</label><select id="rqWait" autocomplete="off" aria-label="Send after" title="Telic waits this long after your last request, then sends them all"><option value="">Normal</option><option value="5">5 s</option><option value="15">15 s</option><option value="30">30 s</option><option value="60">60 s</option><option value="0">Only when I press Send</option></select></div>
+      <label class="tg" title="A small card opens when a reply comes. Off: only the number on Requests changes."><input type="checkbox" role="switch" id="rqPops" aria-label="Pop up replies" autocomplete="off"><span class="trk" aria-hidden="true"></span><span class="tl">Pop up replies</span><span class="tv" aria-hidden="true"></span></label>
+      <label class="tg" title="Outlines and numbers on the parts that have an open request"><input type="checkbox" role="switch" id="rqLines" aria-label="Outlines" autocomplete="off"><span class="trk" aria-hidden="true"></span><span class="tl">Outlines</span><span class="tv" aria-hidden="true"></span></label>
       <div class="kr"><span class="agl">Point key</span><div class="zm"><button class="linkbtn" id="pkBtn" type="button" aria-pressed="false" aria-label="Point key. Click, then press the new key." title="Click, then press the new key. Esc cancels."></button><button class="linkbtn" id="pkReset" type="button">Default</button></div></div>
     </section>
     <button class="linkbtn" id="lookReset" type="button">Reset look</button>
   </div>
 </div>
-<div class="pop" id="reqPop" hidden role="dialog" aria-label="Requests">
-  <ul id="reqList"></ul>
-  <p class="err" id="reqErr"></p>
-  <p id="reqRes" role="status"></p>
-  <div class="row" id="reqAct"><button class="btn" id="reqClear" type="button">Clear finished</button><button class="btn" id="reqCancel" type="button">Cancel waiting</button><button class="btn" id="reqSure" type="button" hidden>Yes, cancel them</button><button class="btn" id="reqNo" type="button" hidden>No</button><button class="linkbtn" id="reqShow" type="button" hidden>Show cleared</button></div>
+<!-- ticket queue html: start (the same text is in templates/index.html and templates/site-review/review.html) -->
+<div class="pop tq" id="reqPop" role="dialog" aria-label="Requests" hidden>
+  <div id="rqLv" class="tq-view">
+    <div class="tq-hd"><label class="tq-ck" title="Select all in this view"><input id="rqAll" type="checkbox" autocomplete="off" aria-label="Select all in this view"></label><h2>Requests</h2><button id="rqX" class="tq-rb" type="button" title="Close (Esc). Nothing is lost." aria-label="Close" data-tq="cancel"></button></div>
+    <div id="rqTabs" class="tq-tabs" role="group" aria-label="Show"></div>
+    <p class="pickup" id="pickup" role="status" title="When the worker last asked for your notes" hidden></p>
+    <p id="rqErr" class="tq-err" role="status" hidden></p>
+    <ul id="rqList" class="tq-list"></ul>
+    <div class="tq-ft">
+      <span id="rqRes" role="status" hidden></span><button id="rqUndo" class="tq-btn" type="button" title="Bring them back" data-tq="undo" hidden>Undo</button>
+      <span id="rqNsel" hidden></span>
+      <button id="rqSendSel" class="tq-btn go" type="button" title="Send the selected waiting requests now" data-tq="send" hidden><span></span></button>
+      <button id="rqClrSel" class="tq-btn" type="button" title="Move the selected finished or stuck requests to Cleared" data-tq="archive" hidden><span></span></button>
+      <button id="rqBackSel" class="tq-btn" type="button" title="Bring the selected requests back to the list" data-tq="undo" hidden><span></span></button>
+      <button id="rqDelSel" class="tq-btn del" type="button" title="Delete the selected requests. You can undo." data-tq="delete" hidden>Delete</button>
+      <button id="rqNow" class="tq-btn go" type="button" title="Send all waiting requests now, without the wait" data-tq="send" hidden><span></span></button>
+      <button id="rqCopy" class="tq-btn" type="button" title="Copy the waiting requests as text" hidden>Copy all</button>
+      <span id="rqWaitTx"></span>
+      <button id="rqClr" class="tq-btn" type="button" title="Move all finished requests to Cleared. You can open them again there." data-tq="archive" hidden><span></span></button>
+    </div>
+  </div>
+  <div id="rqCv" class="tq-view" hidden>
+    <div class="tq-hd"><button id="rqBack" class="tq-rb" type="button" title="Back to the list" aria-label="Back to the list" data-tq="back"></button>
+      <div class="tq-wh"><span id="rqCvPart"></span><span id="rqCvSt"></span></div>
+      <button id="rqFind" class="tq-rb" type="button" title="Show the part on the page" aria-label="Show the part on the page" data-tq="find"></button>
+      <button id="rqCvClr" class="tq-rb" type="button" title="Clear: move it to Cleared. You can open it again there." aria-label="Clear" data-tq="archive"></button>
+      <button id="rqCvPut" class="tq-rb" type="button" title="Bring it back to the list" aria-label="Bring it back to the list" data-tq="undo"></button>
+      <button id="rqCvDel" class="tq-rb del" type="button" title="Delete this request. If the AI has it, it stops. You can undo." aria-label="Delete this request" data-tq="delete"></button></div>
+    <div id="rqMsgs" class="tq-msgs" role="log" aria-label="Conversation" tabindex="0"></div>
+    <p id="rqCvErr" class="tq-err" role="status" hidden></p>
+    <div class="tq-ft">
+      <div id="rqAsk" role="group" aria-label="Answers" hidden></div>
+      <button id="rqCvNow" class="tq-btn go" type="button" title="Send this request now, without the wait" data-tq="send">Send now</button><button id="rqCvEdit" class="tq-btn" type="button" title="Change the words before it goes" data-tq="edit">Edit</button>
+      <div id="rqCvBox" class="tq-in"><input id="rqCvIn" type="text" maxlength="1000" autocomplete="off" aria-label="Reply" title="Return sends your reply"><button id="rqCvGo" class="tq-rb go" type="button" title="Send your reply (Return)" aria-label="Send your reply" data-tq="send"></button></div>
+    </div>
+  </div>
 </div>
+<div class="pop tq" id="rqRep" role="dialog" aria-label="Reply from the AI" hidden>
+  <div class="tq-hd"><button id="rqRepOpen" class="tq-wh" type="button" title="Open the whole conversation"><span id="rqRepWho"></span><span id="rqRepNote" class="tq-sub"></span></button><button id="rqRepOk" class="tq-rb" type="button" title="Got it: close this card. The conversation stays in Requests." aria-label="Got it" data-tq="done"></button></div>
+  <div id="rqRepMsgs" class="tq-msgs"></div>
+  <p id="rqRepErr" class="tq-err" role="status" hidden></p>
+  <div class="tq-in"><input id="rqRepIn" type="text" maxlength="1000" autocomplete="off" aria-label="Reply to the AI" placeholder="Reply" title="Return sends your reply"><button id="rqRepGo" class="tq-rb go" type="button" title="Send your reply (Return)" aria-label="Send your reply" data-tq="send"></button></div>
+</div>
+<!-- ticket queue html: end -->
 <div class="pop" id="wnCard" hidden role="dialog" aria-label="What's new from the worker">
   <h3>What's new from the worker</h3>
   <div id="wnList"></div>
@@ -327,7 +412,7 @@ const SH = (() => {
   return { get, set, start, pull, flush };
 })();
 const SHARED = ["pointKey", "labels"]; // these Settings are the same in every Telic page; kit.look and kit.agent are shared too
-const SH_KEYS = [...SHARED.map((k) => "kit." + k), "kit.look", "kit.agent"];
+const SH_KEYS = [...SHARED.map((k) => "kit." + k), "kit.look", "kit.agent", "kit.sendAfter", "kit.popReplies", "kit.outlines"]; // the last three are raw strings, as in the embed block
 const shk = (k) => (SHARED.includes(k) ? "kit." + k : null);
 function load(k, d) { try { const s = shk(k), v = (s && SH.get(s)) ?? localStorage.getItem(KEY + k); return v == null ? d : JSON.parse(v); } catch { return d; } } // an older page-only value still loads
 for (const k of SHARED) if (SH.get("kit." + k) == null) try { const v = localStorage.getItem(KEY + k); if (v != null) SH.set("kit." + k, v); } catch {} // a value saved for this page before 0.30 joins the shared Settings; the file still wins
@@ -374,17 +459,17 @@ function pkKey(ev) {
   ev.preventDefault(); setPointing(!pointing);
 }
 function toast(text) { const t = el("div", "toast", text); document.body.append(t); setTimeout(() => t.remove(), 5000); }
-const POPS = [["qPop", "qSend"], ["reqPop", "reqBtn"], ["gearPop", "gearBtn"], ["askPanel", "askBtn"], ["tPop", "tChip"]];
-function syncAria() { for (const [p, b] of POPS) $(b).setAttribute("aria-expanded", String(!$(p).hidden)); }
+const POPS = [["reqPop", "reqBtn"], ["gearPop", "gearBtn"], ["askPanel", "askBtn"], ["tPop", "tChip"]];
+function syncAria() { for (const [p, b] of POPS) $(b).setAttribute("aria-expanded", String(!$(p).hidden)); $("qSend").setAttribute("aria-expanded", String(!$("reqPop").hidden)); } // the notes chip opens Requests too
 // Keyboard: a popover opened by a click takes the focus (its first control, or the card itself); closing it gives the focus back to its bar button.
 function focusIn(p) {
-  const c = [...p.querySelectorAll("button, input, textarea, select")].filter((x) => x.offsetParent && !x.closest(".ah"));
+  const c = [...p.querySelectorAll("button, input, textarea, select")].filter((x) => x.offsetParent && !x.disabled && !x.closest(".ah"));
   if (!c.length) p.tabIndex = -1;
   (c[0] || p).focus({ preventScroll: true });
 }
 function shut(p) { const b = POPS.find(([id]) => id === p.id)?.[1]; if (b && p.contains(document.activeElement)) $(b).focus({ preventScroll: true }); p.hidden = true; }
 function show(pop, on, anchor) {
-  for (const p of ["pop", "qPop", "reqPop", "gearPop", "askPanel", "tPop"]) $(p).hidden = true;
+  for (const p of ["pop", "reqPop", "gearPop", "askPanel", "tPop"]) $(p).hidden = true;
   pop.hidden = !on; syncAria();
   if (on && anchor) { const r = anchor.getBoundingClientRect(); pop.style.top = r.bottom + 8 + "px"; pop.style.left = Math.max(16, Math.min(r.left, innerWidth - pop.offsetWidth - 16)) + "px"; if (pop.id === "gearPop") fitGear(); }
 }
@@ -484,6 +569,7 @@ const DOC_CSS = `
 .__rv-out rect{fill:none}.__rv-out .halo{stroke:#fff;stroke-opacity:.85;stroke-width:5.5}
 .__rv-out .dash{stroke:#0A84FF;stroke-width:3;stroke-dasharray:12 7.5;fill:rgba(10,132,255,.10);animation:rvMarch .67s linear infinite}
 .__rv-out.claude .dash{stroke:#FF9F0A;stroke-dasharray:19 6 3.4 6;fill:rgba(255,159,10,.16);animation-name:rvMarchC;animation-duration:1.2s}
+.__rv-out.look .dash{stroke-width:5;stroke-dasharray:none;animation:none}
 .__rv-out.fade,.__rv-pin.fade{animation:rvFade .15s forwards}
 .__rv-sel{position:absolute;pointer-events:none;box-sizing:border-box;border:2.5px solid #0A84FF;border-radius:3px;background:rgba(10,132,255,.07);box-shadow:0 0 0 1.5px rgba(255,255,255,.8),inset 0 0 0 1.5px rgba(255,255,255,.8);animation:rvSnapS .2s cubic-bezier(.34,1.56,.64,1) both}
 .__rv-sel i{position:absolute;width:10px;height:10px;margin:-6.5px 0 0 -6.5px;background:#fff;border:2px solid #0A84FF;border-radius:2.5px;box-sizing:border-box}
@@ -579,7 +665,6 @@ function drawPill() {
 }
 const clearGroup = () => { group = []; drawBoxes(); $("hl").style.display = "none"; };
 function escapeAll() {
-  $("qList").querySelector("li textarea")?.closest("li").querySelector(".qacts .linkbtn").click(); // a note being edited is saved, never sent with its old text
   setTool(false); setPointing(false); for (const [p] of POPS) shut($(p)); syncAria(); paintChip();
 }
 // Keep the open comment box inside the window (it grows as you type, and the window can change size).
@@ -596,6 +681,7 @@ function follow() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0
 addEventListener("resize", follow);
 function setPointing(on) {
   if (on) setTool(false);
+  if (on && !$("reqPop").hidden) TQ.show(false); // it covers the page, and it holds the wait
   pointing = on; $("pointBtn").setAttribute("aria-pressed", String(on));
   $("pointBtn").title = on ? "✔ Click or drag over parts (Esc ends)" : `Point and comment (${PK.show(pointKey())})`; $("pointBtn").setAttribute("aria-label", on ? "Pointing (Esc ends)" : "Point and comment"); $("pointBtn").querySelector(".lb").textContent = on ? "✔ Pointing" : "Point and comment";
   if (doc?.body) { doc.body.style.cursor = on ? "crosshair" : ""; doc.body.style.userSelect = on ? "none" : ""; }
@@ -660,10 +746,19 @@ function openPop(ev) {
   target = { where: names.join(" + "), page, pins: group.map((g) => [g.x, g.y]), sels: es.map(selOf), parts: es.map(partOf) };
   $("pop").dataset.what = target.where; // the code names, for the brief and the tests
   $("popWhat").textContent = es.length === 1 ? humanName(es[0]) : `${es.length} ${same ? roleOf(es[0]) + "s" : "parts"}`;
-  $("popErr").textContent = ""; $("popText").value = ""; $("popLead").textContent = "Comment on"; $("pop").classList.remove("tool");
+  showPop(f.left + ev.clientX, f.top + ev.clientY + 14, "");
+}
+// Edit a waiting note: the same box, with its words. Send puts a new note in its place, on the note's own page.
+function editNote(x) {
+  const f = $("view").getBoundingClientRect(), e = x.page === page ? x.sels.map((c) => { try { return doc.querySelector(c); } catch { return null; } }).find((n) => n?.getBoundingClientRect().width) : null, r = e?.getBoundingClientRect();
+  target = { where: x.where, page: x.page, pins: x.pins, sels: x.sels, parts: x.parts, edit: x }; $("pop").dataset.what = x.where; $("popWhat").textContent = x.where ? plainParts(x) : "your request";
+  showPop(r ? f.left + r.left : innerWidth / 2 - 170, r ? f.top + r.bottom + 8 : innerHeight / 3, x.text);
+}
+function showPop(x, y, text) {
+  $("popErr").textContent = ""; $("popText").value = text; $("popLead").textContent = "Comment on"; $("pop").classList.remove("tool");
   const pop = $("pop"); pop.hidden = false;
-  pop.style.left = Math.max(16, Math.min(f.left + ev.clientX, innerWidth - pop.offsetWidth - 16)) + "px";
-  pop.style.top = Math.max(16, Math.min(f.top + ev.clientY + 14, innerHeight - pop.offsetHeight - 16)) + "px";
+  pop.style.left = Math.max(16, Math.min(x, innerWidth - pop.offsetWidth - 16)) + "px";
+  pop.style.top = Math.max(16, Math.min(y, innerHeight - pop.offsetHeight - 16)) + "px";
   grow($("popText")); clampBox(); $("popText").focus();
 }
 // Send: the box shows ◐ SENT for about 1 s, then closes. The note is already in the list; this copy of the box is only a picture.
@@ -678,7 +773,8 @@ function flashSent(text) {
 // The marks of every note that has not finished (the waiting notes, then the sent ones with ◐): an outline and a pin on each part, on the page they belong to.
 function drawPins() {
   if (!doc?.body) return;
-  doc.querySelectorAll(".__rv-pin:not(.__rv-pick), .__rv-out:not(.__rv-pick):not(.claude)").forEach((p) => p.remove());
+  doc.querySelectorAll(".__rv-pin:not(.__rv-pick), .__rv-out:not(.__rv-pick):not(.claude):not(.look)").forEach((p) => p.remove());
+  if (SH.get("kit.outlines") === "0") return; // Settings > Outlines
   const w = doc.defaultView;
   const paint = (q, n, wait) => {
     if (q.page !== page) return;
@@ -690,29 +786,26 @@ function drawPins() {
       if (at) pinIn(n, at[0], at[1], wait, true);
     });
   };
-  sent.filter((x) => !x.done).forEach((x) => paint(x, x.no, true));
+  sent.forEach((x) => paint(x, x.no, true));
   queue.forEach((q) => paint(q, q.no, false));
 }
-// Notes that were sent wait here (saved) until THEIR row in changes.md says DONE. The row is found by the note id in its # column (the brief gives each note its id).
-// A row with no id marks no note. A note saved by an older kit has no uid: its id is its number, and it has no stale-row guard (pre is empty).
+// Notes that were sent wait here (saved) until THEIR row in changes.md says DONE, FAILED or DROPPED. The row is found by the note id in its # column (the brief gives each note its id).
+// A row with no id marks no note. A note saved by an older kit has no uid: its id is its number, and base is its row as it was at the send, so an old DONE row marks nothing.
 // A saved note may come from an older kit or be damaged: keep what is usable, and give every note ONE number for its life.
 const cleanNote = (x) => x && typeof x.text === "string" ? { ...x, where: x.where == null ? "" : String(x.where), page: typeof x.page === "string" ? x.page : "",
   sels: Array.isArray(x.sels) ? x.sels.filter((c) => typeof c === "string") : [], pins: Array.isArray(x.pins) ? x.pins.filter((a) => Array.isArray(a) && isFinite(a[0]) && isFinite(a[1])) : x.x != null && isFinite(x.x) && isFinite(x.y) ? [[x.x, x.y]] : [],
   b: Number(x.b) || 0, pre: Array.isArray(x.pre) ? x.pre.map(String) : [], ...(typeof x.uid === "string" && x.uid ? { uid: x.uid } : {}) } : null;
 const nid = (x) => x.uid || String(x.no); // the note id: a UUID for a new note, the number for a note from an older kit
 let sent = load("sent", []); sent = Array.isArray(sent) ? sent.map(cleanNote).filter(Boolean) : [];
+let ended = load("ended", []); ended = Array.isArray(ended) ? ended.map(cleanNote).filter(Boolean) : []; // the finished notes, until the person clears them. stamp: its DONE stamp waits for its page
+for (const x of sent.filter((y) => y.done)) { sent = sent.filter((y) => y !== x); ended.push({ ...x, end: x.end || "DONE", stamp: true }); } // saved by a kit before 0.32
 // The number is the note id in notes.json and collected.json, so a number is never used twice, even after its note is gone (seq).
-const nextNo = () => { const n = Math.max(Number(load("seq", 0)) || 0, ...sent.map((x) => x.no || 0), ...queue.map((x) => x.no || 0)) + 1; return n; }; // the pick pin shows it before the note exists; the note saves it as seq
+const nextNo = () => { const n = Math.max(Number(load("seq", 0)) || 0, ...sent.map((x) => x.no || 0), ...ended.map((x) => x.no || 0), ...queue.map((x) => x.no || 0)) + 1; return n; }; // the pick pin shows it before the note exists; the note saves it as seq
 function numberAll() { const seen = new Set(); for (const x of [...sent, ...queue]) { if (!Number.isInteger(x.no) || x.no < 1 || seen.has(x.no)) x.no = Math.max(0, ...seen, ...sent.map((y) => y.no || 0), ...queue.map((y) => y.no || 0)) + 1; seen.add(x.no); } }
-const ROWID = /^\S{1,80}$/; let lastRows = new Set();
-async function ledgerStat() {
-  const rows = parseLedger(await D.fs.readFile(abs(SITE.dir) + "/changes.md", "utf8").catch(() => ""));
-  lastRows = new Set(rows.filter((r) => ROWID.test(r.n)).map((r) => r.n)); // rows that carry an id: a note with a row was picked up
-  return { ids: rows.filter((r) => /^DONE/i.test(r.status) && ROWID.test(r.n)).map((r) => r.n), open: rows.filter((r) => !/^(DONE|FAIL|DROPPED)/i.test(r.status)).length };
-}
+const ROWID = /^\S{1,80}$/; // an id that can mark a note: no spaces
 // The DONE stamp lands on the changed part (2.2 to 1 in 0.3 s), then the marks fade. A note on another page lands when that page shows.
 function landPending() {
-  const mine = sent.filter((x) => x.done && x.page === page);
+  const mine = ended.filter((x) => x.stamp && x.page === page);
   if (!mine.length || !doc?.body) return;
   const w = doc.defaultView; let k = 0;
   for (const x of mine.slice(0, 1)) { // one stamp for the batch, on the first note's part, as in the film
@@ -724,26 +817,17 @@ function landPending() {
     setTimeout(() => { st.classList.add("fade"); st.style.animationDelay = "0s"; setTimeout(() => st.remove(), 320); }, calm() ? 1800 : 2000 + k * 150);
   }
   setTimeout(() => doc?.querySelectorAll(".__rv-pin, .__rv-out:not(.claude)").forEach((m) => m.classList.add("fade")), calm() ? 0 : 300);
-  sent = sent.filter((x) => !mine.includes(x)); save("sent", sent);
+  mine.forEach((x) => { x.stamp = false; }); save("ended", ended);
   setTimeout(() => drawPins(), calm() ? 50 : 500);
 }
 let sentBusy = false;
-async function sentTick() {
-  if (sentBusy || !sent.length || !D?.fs || !ready) return;
-  sentBusy = true;
-  try {
-    const st = await ledgerStat();
-    sent.forEach((x) => { if (!x.done && st.ids.includes(nid(x)) && !x.pre.includes(nid(x))) x.done = true; }); // by id, never by count
-    save("sent", sent); landPending();
-  } catch {} finally { sentBusy = false; }
-}
-setInterval(sentTick, 1000);
+setInterval(() => RQ.sentTick(), 1000);
 // ---- Last pickup (kit 0.18): the real signal is .kit/pickup.json. The MCP server writes it ({at, ok, error}) on EVERY collect_notes call, so it shows when the worker last really asked for notes, also when it found none.
 // A sent note the worker has not collected, with no ledger row of its own, is waiting. Waiting 3 minutes with no pickup since: ◐ Delayed. A failed pickup: ✖ Pickup failed, until a newer good pickup replaces it.
 let pk = null; const PICK_LATE = 180000;
 function pickupView(now = Date.now()) {
   if (pk && !pk.ok) return { text: "✖ Pickup failed", bad: true };
-  const wait = waiting().filter((x) => !isCollected(x) && !lastRows.has(nid(x))), ref = Math.max(pk ? pk.at : 0, ...wait.map((x) => x.b));
+  const wait = sent.filter((x) => !isCollected(x) && !RQ.row(x)), ref = Math.max(pk ? pk.at : 0, ...wait.map(RQ.since));
   if (wait.length && now - ref > PICK_LATE) return { text: pk ? `◐ Delayed — last pickup ${Math.max(1, Math.round((now - pk.at) / 60000))} min ago` : "◐ Delayed — no pickup yet", bad: true };
   if (pk) { const s = Math.max(0, Math.round((now - pk.at) / 1000)); return { text: `✔ Picked up ${s < 60 ? s + " s" : Math.round(s / 60) + " min"} ago` }; }
   return null;
@@ -783,7 +867,7 @@ async function writeNotes() {
   try {
     const f = kitFile("notes.json");
     await D.fs.mkdir(abs(SITE.dir) + "/.kit", { recursive: true });
-    await D.fs.writeFile(f + ".page.tmp", JSON.stringify({ surface: surfaceId(), updated: new Date().toISOString(), notes: [...queue.map((x) => protoNote(x, "waiting")), ...sent.filter((x) => !x.done).map((x) => protoNote(x, "sent"))] }, null, 1), "utf8");
+    await D.fs.writeFile(f + ".page.tmp", JSON.stringify({ surface: surfaceId(), updated: new Date().toISOString(), notes: RQ.fileNotes() }, null, 1), "utf8");
     await D.fs.rename(f + ".page.tmp", f); nwFailed = false; // a reader never sees half a file
   } catch (e) { if (!nwFailed) toast("✖ The notes file .kit/notes.json was not saved: " + String(e.message || e) + ". The worker still gets the brief."); nwFailed = true; }
 }
@@ -811,12 +895,12 @@ async function collectTick() {
   if (!Array.isArray(ids)) return;
   collected = new Set(ids.map(String));
   const mv = queue.filter(isCollected); // the worker already has these: they are with the worker, and the page's own push skips them
-  if (mv.length) { const st = await ledgerStat().catch(() => ({ ids: [] })), b = Date.now(); sent.push(...mv.map((x) => ({ ...x, b, pre: st.ids }))); save("sent", sent); queue = queue.filter((x) => !mv.includes(x)); saveQueue(); }
-  const k = [...collected].join(); if (k !== collectedKey) { collectedKey = k; renderQueue(); }
+  if (mv.length) { const led = (await RQ.ledger()) || {}, b = Date.now(), now = mv.filter((x) => queue.includes(x)); for (const x of now) { x.b = b; x.base = led[nid(x)]?.raw || ""; } sent.push(...now); queue = queue.filter((x) => !now.includes(x)); saveQueue(); }
+  const k = [...collected].join(); if (k !== collectedKey) { collectedKey = k; RQ.renderList(); paintChip(); }
 }
 // ---- the waiting notes ------------------------------------------------------------
 // There is no queue button. Send puts a note here; 15 s after the last note the list goes as ONE batch.
-// The wait stops while Point is on, the comment box or the list is open, or a note is in edit; the full wait starts again when the person stops. A page may start Claude Code only after a click gave it
+// The wait stops while Point is on, or the comment box or Requests is open; the full wait starts again when the person stops. A page may start Claude Code only after a click gave it
 // full access, so until then the chip asks for that one click ("● Click to send"). After that, notes go by themselves.
 window.__review = { sendWait: 15000, stuckAfter: 600000, quickWait: 8000 }; // tests make them shorter
 let queue = load("queue", []); queue = Array.isArray(queue) ? queue.map(cleanNote).filter(Boolean) : [];
@@ -836,17 +920,16 @@ function queueText(q, plan) { // plan (from the quick step) groups the notes; wi
   return `${head}, in groups, large groups first:\n\n` + gs.map((g, i) => `Group ${i < 26 ? String.fromCharCode(65 + i) : i + 1}${big(g) ? " (large)" : ""}: `
     + (g.length > 1 ? `notes ${g.slice(0, -1).map(idOf).join(", ")} and ${idOf(g.at(-1))} belong together; make one change.` : `note ${idOf(g[0])}.`) + "\n\n" + g.map((n) => noteLine(q[n - 1])).join("\n\n")).join("\n\n") + largeRule(q) + LEDGER_RULE;
 }
-function saveQueue() { save("queue", queue); renderQueue(); drawPins(); }
-const arm = () => { due = queue.length ? Date.now() + window.__review.sendWait : 0; needClick = false; paintChip(); };
-const waitStops = () => pointing || !$("qPop").hidden || !$("pop").hidden || !!$("qList").querySelector("textarea"); // an open edit holds the timer, so the old text never goes
-const waiting = () => sent.filter((x) => !x.done); // sent notes that wait for DONE (the popover lists them, each with ✕ Clear)
+function saveQueue() { RQ.persist(); RQ.refresh(); }
+const arm = () => { due = queue.length && RQ.waitMs() ? Date.now() + RQ.waitMs() : 0; needClick = false; paintChip(); };
+const waitStops = () => pointing || !$("reqPop").hidden || !$("pop").hidden;
 function paintChip() {
-  const n = queue.length, c = $("qSend"), notes = `${n} note${n === 1 ? "" : "s"}`, stuck = waiting().filter((x) => Date.now() - x.b > window.__review.stuckAfter).length;
-  const wk = waiting().filter(isCollected).length; // notes the worker already collected (0.10): the chip stays so the list can be opened
-  paintPickup(); const pv = pickupView(), pb = !!pv?.bad && waiting().length > 0; // a delayed or failed pickup keeps the chip, so its line can be reached
+  const n = queue.length, c = $("qSend"), notes = `${n} note${n === 1 ? "" : "s"}`, stuck = sent.filter((x) => Date.now() - RQ.since(x) > window.__review.stuckAfter).length;
+  const wk = sent.filter(isCollected).length; // notes the worker already collected (0.10): the chip stays so the list can be opened
+  paintPickup(); const pv = pickupView(), pb = !!pv?.bad && sent.length > 0; // a delayed or failed pickup keeps the chip, so its line can be reached
   c.hidden = !n && !stuck && !wk && !pb; if (c.hidden) return;
   // a failure always shows; a delay waits for the older stuck and with-the-worker texts
-  if (!n && pb && (pv.text[0] === "✖" || (!wk && !stuck))) { const t = pv.text; if (c.title !== t) { c.title = c.ariaLabel = t; const qt = el("span", "qt"); qt.append(el("b", null, t[0]), ` ${waiting().length}`); c.replaceChildren(qt, el("span", "lb", "Notes")); } return; }
+  if (!n && pb && (pv.text[0] === "✖" || (!wk && !stuck))) { const t = pv.text; if (c.title !== t) { c.title = c.ariaLabel = t; const qt = el("span", "qt"); qt.append(el("b", null, t[0]), ` ${sent.length}`); c.replaceChildren(qt, el("span", "lb", "Notes")); } return; }
   if (!n) { const t = wk ? `◐ ${wk} note${wk === 1 ? "" : "s"} with the worker` : `◐ ${stuck} sent note${stuck === 1 ? "" : "s"} wait for DONE`; if (c.title !== t) { c.title = c.ariaLabel = t; const qt = el("span", "qt"); qt.append(el("b", null, "◐"), ` ${wk || stuck}`); c.replaceChildren(qt, el("span", "lb", "Notes")); } return; } // a note that waited too long shows the chip, so ✕ Clear can be reached
   const s = Math.max(0, Math.ceil((due - Date.now()) / 1000)), t = sending ? `◐ Sending ${notes}` : held ? `✖ ${notes} not sent` : needClick ? `● Click to send ${notes}` : waitStops() || !due ? `⏸ ${notes} wait` : `◐ ${notes} · send in ${Math.max(0, Math.ceil((due - Date.now()) / 1000))} s`;
   const short = sending ? `◐ ${n} …` : held ? `✖ ${n}` : needClick ? `● ${n}` : waitStops() || !due ? `⏸ ${n}` : `◐ ${n}`; // the bar shows only the shape and the numbers; the words are the title
@@ -854,43 +937,8 @@ function paintChip() {
   if (c.title !== t) { c.title = t; const qt = el("span", "qt"); qt.append(...(short[0] === "◐" ? [el("b", null, "◐"), short.slice(1)] : [short])); c.replaceChildren(qt, el("span", "lb", "Notes")); } // the ◐ is orange
 }
 function sendTick() {
-  if (due && !sending && waitStops()) due = Date.now() + window.__review.sendWait;
-  if (due && !sending && Date.now() >= due) { if (ready) sendAll(); else { due = 0; needClick = true; } }
-  paintChip();
-}
-async function sendAll() { // 0.8: one quick call sizes and groups the batch just before it goes // one send at a time; a failed send holds the notes and does not try again by itself
-  if (sending || !queue.length) return;
-  sending = true; due = 0; needClick = false; $("qErr").textContent = ""; paintChip();
-  try {
-    await connect(); await collectTick(); const q = queue.slice(); if (!q.length) return; const plan = await quickStep(q); if (plan) q.forEach((x, i) => { x.size = plan.size[i]; }); const st = await ledgerStat().catch(() => ({ ids: [] })); const id = await startChange(queueText(q, plan));
-    const b = Date.now(); sent.push(...q.map((x) => ({ ...x, b, pre: st.ids }))); save("sent", sent); // the pins keep ◐ until DONE
-    queue = queue.filter((x) => !q.includes(x)); held = false; saveQueue(); if (!queue.length) shut($("qPop")); toast(`✔ Sent to the change worker ${id}. Requests shows its progress.`); }
-  catch (e) { held = true; $("qErr").textContent = "✖ Not sent: " + String(e.message || e); show($("qPop"), true, $("qSend")); }
-  finally { sending = false; if (queue.length && !held) arm(); paintChip(); }
-}
-function renderQueue() {
-  if (!queue.length && !waiting().length) shut($("qPop"));
-  $("qPop").querySelector(".row").style.display = queue.length ? "" : "none";
-  const sentLis = waiting().map((x, i) => {
-    const li = el("li"), clr = el("button", "linkbtn", "✕ Clear"), txt = el("span");
-    clr.type = "button"; clr.setAttribute("aria-label", `Clear sent note ${i + 1}`);
-    txt.append(el("span", null, `${x.no}. ${x.text}`), el("span", "qsz", (isCollected(x) ? "◐ with the worker · " : "◐ Sent, waiting for DONE · ") + String(x.where || "").split(" · ")[0]));
-    clr.onclick = () => { sent.splice(sent.indexOf(x), 1); save("sent", sent); renderQueue(); drawPins(); };
-    li.append(txt, el("span", "qacts", null)); li.lastChild.append(clr); return li;
-  });
-  $("qList").replaceChildren(...queue.map((x, i) => {
-    const li = el("li"), txt = el("span"), acts = el("span", "qacts"), ed = el("button", "linkbtn", "Edit"), rm = el("button", "linkbtn", "✕ Delete");
-    ed.type = rm.type = "button"; ed.setAttribute("aria-label", `Edit note ${i + 1}`); rm.setAttribute("aria-label", `Delete note ${i + 1}`);
-    txt.append(el("span", null, `${x.no}. ${x.text}`), el("span", "qsz", (x.size === "large" ? "● LARGE change · " : x.size === "small" ? "○ small change · " : "") + String(x.where || "").split(" · ")[0]));
-    rm.onclick = () => { queue.splice(i, 1); saveQueue(); };
-    ed.onclick = () => {
-      const ta = li.querySelector("textarea");
-      if (ta) { const v = ta.value.trim(); if (v && v !== x.text) { x.text = v; x.size = null; } saveQueue(); return; }
-      const box = el("textarea"); box.value = x.text; box.maxLength = 4000; box.setAttribute("aria-label", `Note ${i + 1}`);
-      txt.firstChild.replaceWith(box); ed.textContent = "Save"; box.focus();
-    };
-    acts.append(ed, rm); li.append(txt, acts); return li;
-  }), ...sentLis);
+  if (due && !sending && waitStops()) due = Date.now() + RQ.waitMs();
+  if (due && !sending && Date.now() >= due) { if (ready) RQ.sendAll(); else { due = 0; needClick = true; } }
   paintChip();
 }
 // ---- the agent mark and the quick step (0.8) ---------------------------------------------------------------------
@@ -992,11 +1040,12 @@ function changeBrief(text, git = "") {
     `Your folder is ${SITE.dir}. The served pages are in ${SITE.site}. First read the folder's CLAUDE.md, README.md, and intent.md if they exist, and ${SITE.review}/README.md and ${SITE.review}/intent.md. Read intent.md first; out-of-scope or big changes ask in the page before building.`,
     "Steps:",
     "1. Add one row per comment to changes.md in your folder itself (create it if missing: a '## Rows' heading, then a table | # | Request | Status | Where |). Put the note's id (the text after \"Note\" in the batch) in the # column of its row, exactly as given: the page marks a note done only when the row with its id says DONE. Set each row WORKING, then DONE <commit>. Always edit this changes.md in the main folder, never a copy inside a git worktree: the review page reads only the main folder's file, so rows in a worktree never show. Write each status change (WORKING, DONE) there too.",
+    `   Talk back in each note's thread: say when you start it and what you changed. Use the Telic MCP tool reply if you have it. If not, write ${SITE.dir}/.kit/threads/<note id>.json as {"note": "<note id>", "messages": [{"id": "a" + 8 hex digits, "from": "agent", "text": "...", "at": "<ISO time>"}]}: keep the old messages and add your own at the end. A message from "person" in a thread is the person's reply to you: answer it there. If you cannot do a note, set its row to FAILED and say why in its thread.`,
     "2. Work in a git worktree on a new branch. If the served pages are built from other files, edit those sources and run the build that the folder's docs name. Keep the folder's own rules.",
     "3. Run the folder's own checks, if it has any. Screenshot each changed page at desktop and phone width and look at every shot.",
     "4. Merge the branch, then make the change live the way the folder's docs say. If they name no deploy step, stop at the merge and say so in your result.",
     `5. Do not republish the review page: it reads the site from this Mac and shows each change by itself. A new version would turn off the person's full access. Republish only when the person asks: run python3 ${SITE.review}/site_review.py check (it must show PASS), then python3 ${SITE.review}/site_review.py files, and publish with that file list to the artifact link in ${SITE.review}/README.md. Omit capabilities.`,
-    `6. Questions: ask the person in the review page, never in this terminal. Run: python3 ${SITE.review}/ask.py ask "QUESTION" --point "<the Pointed at text>" --choices "A|B" --wait 540`,
+    `6. Questions: ask the person in the review page, never in this terminal. Run: python3 ${SITE.review}/ask.py ask "QUESTION" --point "<the Pointed at text>" --choices "A|B" --row "<note id>" --wait 540`,
     "   It prints the answer. Ask one question at a time, 10 to 20 words. --demo \"dx,dy,dw,dh\" adds a small animation of the idea.",
     "   If the wait runs out, take the most likely reading, mark the row 'DONE (assumed: ...)', and name the assumption in your result.",
     "   Before an edit, read each note's history (.kit/notes.json, changes.md) and .kit/library/INDEX.md. If the person goes back and forth on one part, add a control for it (slider, steppers, toggle, picker). If they ask for \"more X\" on one part 2 or more times, ask ONE question in the page: should you research X? On yes, save what you learn in .kit/library/<topic>.md and INDEX.md in the main folder, never in a worktree. Ask in the page before any download, install, paid API, or new tool.",
@@ -1027,7 +1076,7 @@ async function attachSend(id, text) {
   return ok;
 }
 // The ONE worker called `name`: message it if it runs, else start it in `cwd` with `first`. Gives { id, started }. Site notes and kit notes both use it.
-async function deliver(name, cwd, first, follow) {
+async function deliver(name, cwd, first, follow, only) { // only: say it to a worker that runs; never start one
   if (!CLAUDE) throw new Error("Claude Code (the claude command) was not found on this computer.");
   const w = await findWorker(name);
   if (w) {
@@ -1035,13 +1084,14 @@ async function deliver(name, cwd, first, follow) {
     if (!(await attachSend(w.id, follow))) throw new Error(`Could not reach the worker "${name}" (${w.id}).`);
     return { id: w.id, started: false };
   }
+  if (only) return { id: null, started: false };
   const r = await run(CLAUDE, ["--bg", "-n", name, first], cwd);
   const id = (r.out.match(/claude attach ([0-9a-f]{8})/) || [])[1];
   if (r.code !== 0 || !id) throw new Error((r.err || r.out).trim().slice(0, 600) || "No session id came back from Claude Code.");
   return { id, started: true };
 }
-async function startChange(text) {
-  return (await deliver(CHANGE_NAME, abs(SITE.dir), changeBrief(text, await gitNote()), "Another batch. Use the same steps as before. Do not republish the review page unless the person asks: it reads the site from this Mac.\n" + NOTES_LINE + "\n\n" + text)).id;
+async function startChange(text, words, only) { // words: what a running worker gets instead of the batch text
+  return (await deliver(CHANGE_NAME, abs(SITE.dir), changeBrief(text, await gitNote()), words || "Another batch. Use the same steps as before. Do not republish the review page unless the person asks: it reads the site from this Mac.\n" + NOTES_LINE + "\n\n" + text, only)).id;
 }
 // Full access is asked only from a click (the chip, Send now, or Requests). The person answers the dialog.
 async function connect() {
@@ -1056,8 +1106,8 @@ async function connect() {
   if (st !== "granted") st = (await D.permissions.request(["full-access"]).catch(() => ({})))["full-access"];
   if (st !== "granted") throw new Error("Full access is off, so the page cannot start Claude Code. Use Copy all instead.");
   HOME = await D.os.homedir().catch(() => "~"); CLAUDE = await findClaude().catch(() => null); ready = true;
-  SH.start(D, HOME, SH_KEYS, () => { readLook(); applyLook(); const on = load("labels", false) === true; $("lblChk").checked = on; document.body.classList.toggle("labels", on); paintMark(); pkPaint(); }); // another app changed the shared Settings
-  askPoll(); setInterval(askPoll, 1000); setInterval(collectTick, 1000); setInterval(wnTick, 1000); wnTick(); notesDirty();
+  SH.start(D, HOME, SH_KEYS, () => { readLook(); applyLook(); const on = load("labels", false) === true; $("lblChk").checked = on; document.body.classList.toggle("labels", on); paintMark(); pkPaint(); RQ.setPaint(); drawPins(); }); // another app changed the shared Settings
+  askPoll(); setInterval(askPoll, 1000); setInterval(collectTick, 1000); setInterval(wnTick, 1000); wnTick(); notesDirty(); RQ.lateTrash(); RQ.pollThreads();
   if (!pointing) go(page); // show the page from this Mac from now on
   return true;
 }
@@ -1093,6 +1143,7 @@ function askRender() {
     if (q.point) { const b = el("button", "linkbtn", "⌖ Show me the part"); b.type = "button"; b.onclick = () => askMark(q); box.append(b); }
     return box;
   }));
+  RQ.renderList(); // the question shows in Requests too
   if (!open.length) { $("askPanel").hidden = true; return; }
   const fresh = open.filter((q) => !askSeen.has(q.id));
   if (fresh.length) {
@@ -1107,8 +1158,8 @@ async function askAnswer(id, answer) {
     const q = JSON.parse(await D.fs.readFile(p, "utf8"));
     q.answer = answer; q.answeredAt = new Date().toISOString();
     await D.fs.writeFile(p + ".page.tmp", JSON.stringify(q, null, 1), "utf8"); await D.fs.rename(p + ".page.tmp", p); // ask.py never reads half a file
-    askFiles.delete(id + ".json"); await askPoll(); toast(`✔ ${agn()} has your answer`);
-  } catch (e) { toast("✖ The answer was not saved: " + String(e.message || e).split("\n")[0]); }
+    askFiles.delete(id + ".json"); await askPoll(); toast(`✔ ${agn()} has your answer`); return true;
+  } catch (e) { toast("✖ The answer was not saved: " + String(e.message || e).split("\n")[0]); return false; }
 }
 // A point is the "Pointed at" text ("/about/ · <h2#team.big> ...") or a CSS selector. Other pages open first.
 function askTarget(point) {
@@ -1151,48 +1202,376 @@ function parseLedger(md) {
     if (!on || !line.trim().startsWith("|")) continue;
     const c = line.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim());
     if (c.length < 3 || /^-+$/.test(c[0].replace(/[:\s]/g, "")) || c[0] === "#") continue;
-    rows.push({ n: c[0], text: c[1], status: c[2] });
+    rows.push({ n: c[0], text: c[1], status: c[2], where: c[3] || "" });
   }
   return rows;
 }
-function mark(status) {
-  const [shape, word, tone] = /^DONE/i.test(status) ? ["✔", "DONE", "good"] : /^WORKING/i.test(status) ? ["◐", "WORKING", "good"] : /^(NEEDS|BLOCKED)/i.test(status) ? ["◆", "NEEDS YOU", "bad"] : /^FAIL/i.test(status) ? ["✖", "FAILED", "bad"] : ["○", "WAITING", ""];
-  return el("span", "mark " + tone, shape + " " + word);
-}
-// Clear finished hides DONE, FAILED and DROPPED rows from this list only (kept in this browser); changes.md is never touched. Cancel waiting asks once, then drops the notes that are not sent or collected.
-let reqRows = [], reqHide = new Set((load("req-hidden", []) || []).map(String));
-const reqDone = (st) => /^(DONE|FAIL|DROPPED)/i.test(st), plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-function renderReq() {
-  const rows = reqRows.filter((r) => !reqHide.has(r.n));
-  $("reqList").replaceChildren(...(rows.length ? rows.slice().reverse().map((r) => { const li = el("li"); li.append(el("span", "n", r.n), el("span", "tx", r.text), mark(r.status)); li.title = `${r.n}. ${r.text} (${r.status})`; return li; }) : [el("li", "muted", reqRows.length ? "No requests to show. Finished ones are cleared." : "No requests yet.")]));
-  $("reqShow").hidden = !reqHide.size || !$("reqSure").hidden;
-}
-async function showRequests() {
-  $("reqErr").textContent = ""; $("reqList").replaceChildren(el("li", "muted", "◐ Reading…"));
-  try {
-    await connect();
-    reqRows = parseLedger(await D.fs.readFile(abs(SITE.dir) + "/changes.md", "utf8").catch(() => ""));
-    renderReq();
-  } catch (e) { $("reqList").replaceChildren(); $("reqErr").textContent = "✖ " + String(e.message || e); }
-}
-const cancellable = () => queue.filter((x) => !isCollected(x));
-const reqAsk = (on) => { $("reqSure").hidden = $("reqNo").hidden = !on; $("reqClear").hidden = $("reqCancel").hidden = on; $("reqShow").hidden = !reqHide.size || on; };
-$("reqClear").onclick = () => {
-  const f = reqRows.filter((r) => reqDone(r.status) && !reqHide.has(r.n)); f.forEach((r) => reqHide.add(r.n)); save("req-hidden", [...reqHide]); renderReq();
-  $("reqRes").textContent = f.length ? `✔ Cleared ${plural(f.length, "finished request")} from this list. changes.md is unchanged.` : "◐ Nothing finished to clear.";
+// The page's own part of the ticket queue: its files, its worker, and how it shows a part.
+const TQ = {
+  api: window.__review, place: `the site ${SITE.name}`, text: queueText,
+  ready: () => ready && !!D?.fs, connect: () => connect(), ledger: () => abs(SITE.dir) + "/changes.md",
+  start: startChange, clean: cleanNote, num: (x) => x.no || "",
+  show: (on) => { const box = !$("pop").hidden; if (on) show($("reqPop"), true, $("reqBtn")); else { shut($("reqPop")); syncAria(); } if (on && box) $("pop").hidden = false; }, // a comment that the person writes stays open
+  edit: editNote,
+  land: async (xs) => { xs.forEach((x) => { x.stamp = true; }); save("ended", ended); landPending(); drawPins(); },
+  find: (x) => { // the part, with a thick outline for two seconds; a part on another page opens that page first
+    const at = () => { let e = null; try { e = doc.querySelector((x.sels || [])[0]); } catch {} if (!e?.getBoundingClientRect().width) return false;
+      e.scrollIntoView({ block: "center" }); const o = outlineIn(e, "look"); doc.body.append(o); setTimeout(() => o.remove(), 2000); return true; };
+    if ((x.page || "") === page) return at();
+    afterLoad = () => { if (!at()) toast("○ That part is not on the page now."); }; go(x.page || ""); return true;
+  },
+  copy: () => navigator.clipboard.writeText(queueText(queue)).then(() => toast(`✔ Copied. Paste it to ${agm()}.`)).catch(() => RQ.setErr("✖ Copy did not work here. Open a request, select its text and copy it.")),
 };
-$("reqShow").onclick = () => { const n = reqHide.size; reqHide.clear(); save("req-hidden", []); renderReq(); $("reqRes").textContent = `✔ Showing ${plural(n, "cleared request")} again.`; };
-$("reqCancel").onclick = () => { const n = cancellable().length; if (!n) { $("reqRes").textContent = "◐ No waiting notes to cancel."; return; } $("reqRes").textContent = `Cancel ${plural(n, "waiting note")}? They will never be sent.`; reqAsk(true); $("reqNo").focus(); };
-$("reqNo").onclick = () => { reqAsk(false); $("reqRes").textContent = "◐ Nothing cancelled."; $("reqCancel").focus(); };
-$("reqSure").onclick = () => { const n = cancellable().length; queue = queue.filter(isCollected); if (!queue.length) { held = false; needClick = false; } $("qErr").textContent = ""; saveQueue(); reqAsk(false); $("reqRes").textContent = `✔ Cancelled ${plural(n, "waiting note")}. They will not be sent.`; $("reqCancel").focus(); };
+// ---- ticket queue: start ---- (the same text is in templates/index.html and templates/site-review/review.html: change both. The look and the behavior are those of templates/embed/feedback-embed.html. TQ, above it, is the page's own part.)
+// Lists: queue (waiting), sent (with the worker), ended (done, failed, dropped), gone (cleared). old: rows of changes.md that this page does not know.
+const RQ = (() => {
+  const ICONS = { waiting: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3.5 2.5", working: "M20.4 13.2A8.5 8.5 0 1 1 14.6 3.9M14 1.6l3.6 3-3 3.6", asks: "M5 3.5h14q2 0 2 2V15q0 2-2 2h-7l-4 3.8V17H5q-2 0-2-2V5.5q0-2 2-2zM9.5 8.2q.2-2.2 2.5-2.2 2.6 0 2.6 2.2 0 1.6-2 2.4-.6.3-.6 1.2M12 14.4v.2", done: "M4.5 12.5l5.3 5L19.5 6.5", failed: "M12 3l9.5 17h-19zM12 9.5v5M12 17.2v.2",
+    archive: "M3.5 4h17v4.5h-17zM5 8.5V18q0 2 2 2h10q2 0 2-2V8.5M9.5 12.5h5", all: "M10 6h11M10 12h11M10 18h7M3.5 4.5L6.5 6l-3 1.5zM3.5 10.5l3 1.5-3 1.5zM3.5 16.5l3 1.5-3 1.5z", send: "M3 11L21 3l-7 18-3-8zM11 13L21 3", cancel: "M6 6l12 12M18 6L6 18", delete: "M3.5 6h17M9 6V4q0-1 1-1h4q1 0 1 1v2M5.5 6l1 13q.1 2 2 2h7q1.9 0 2-2l1-13M10 10.5v6M14 10.5v6", edit: "M4 20l.8-4.2 11-11q1.2-1.2 2.4 0l1 1q1.2 1.2 0 2.4l-11 11zM13.8 6.8l3.4 3.4", reply: "M10 6l-6 6 6 6M4 12h10q6 0 6 6v1",
+    back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", undo: "M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3", find: "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14M12 2v5M12 17v5M2 12h5M17 12h5" };
+  const NS = "http://www.w3.org/2000/svg", icon = (k) => { const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); s.setAttribute("class", "tq-ic"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[k]); s.append(p); return s; };
+  for (const b of document.querySelectorAll("[data-tq]")) b.prepend(icon(b.dataset.tq));
+  const UID = /^[\w-]+$/, THREAD_KEEP = 200, ENDS = ["DONE", "FAILED", "DROPPED"]; // THREAD_KEEP: the same count as in mcp/adapters/website.py
+  const list = (k) => { const v = load(k, []); return Array.isArray(v) ? v.map(TQ.clean).filter(Boolean) : []; };
+  let gone = list("gone"), old = [], rows = {}, threads = {}, read = new Set(load("read", []));
+  let dead = new Set(load("dead", [])), trash = null; // dead: deleted ids, so an old row does not come back. trash: a delete that Undo can still take back, saved with its end time
+  const hid = new Set((load("req-hidden", []) || []).map(String)); // rows that "Clear finished" hid before 0.32: they are in Cleared
+  const savedTrash = () => { const t = load("trash", null); return t && Array.isArray(t.items) ? t : null; };
+  // Settings > Send after: "" is the page's own wait, "0" means only a press on Send. Settings > Pop up replies. Both are raw strings, the same keys as the embed block.
+  const sendAfter = () => { const v = SH.get("kit.sendAfter"); return ["5", "15", "30", "60", "0"].includes(v) ? v : ""; };
+  const waitMs = () => (sendAfter() === "" ? TQ.api.sendWait : Number(sendAfter()) * 1000), popsOn = () => SH.get("kit.popReplies") !== "0";
+  const waitText = () => (waitMs() ? `Notes go to ${agm()} ${Math.round(waitMs() / 1000)} s after the last one.` : "Open Requests and press Send when you are ready.");
+  TQ.api.undoWait = 10000; TQ.api.tidyWait = 120000; TQ.api.stuckAfter ||= 600000;
+
+  // ---- the lists ----
+  const isAway = (x) => gone.includes(x) || (old.includes(x) && (!!x.done || hid.has(x.uid))); // an old row that is still open stays in the live views
+  const since = (x) => Math.max(x.b || 0, x.re || 0), stuck = (x) => sent.includes(x) && Date.now() - since(x) > TQ.api.stuckAfter;
+  function take(xs) { // out of their lists; each one remembers its list
+    const L = { queue, sent, ended, gone, old }, it = xs.map((x) => ({ x, l: Object.keys(L).find((k) => L[k].includes(x)) })), out = (l) => l.filter((x) => !xs.includes(x));
+    queue = out(queue); sent = out(sent); ended = out(ended); gone = out(gone); old = out(old);
+    if (!queue.length) { held = false; setErr(""); } return it;
+  }
+  const put = (it) => { for (const { x, l } of it) (l === "queue" ? queue : l === "sent" ? sent : l === "ended" ? ended : l === "gone" ? gone : old).push(x); };
+  function persist() { save("queue", queue); save("sent", sent); save("ended", (ended = ended.slice(-200))); save("gone", (gone = gone.slice(-200))); save("dead", [...dead].slice(-500)); notesDirty(); }
+  const refresh = () => { renderList(); drawPins(); paintChip(); drawReplies(true); };
+  const stat = (x) => (sent.includes(x) ? "sent" : x.end === "DONE" ? "done" : "dropped"); // a finished or cleared note keeps its place in the file, so the reply tool still knows it, and is never new work
+  const fileNotes = () => [...queue.filter((x) => !x.hold && waitMs()).map((x) => protoNote(x, "waiting")), ...[...gone, ...ended, ...sent].filter((x) => ROWID.test(nid(x))).map((x) => ({ ...protoNote(x, stat(x)), ...(stat(x) === "done" && /^[0-9a-f]{7,40}$/.test(x.commit || "") ? { commit: x.commit } : {}) }))];
+
+  // ---- changes.md: the rows by note id. st is DONE, FAILED, DROPPED, ASKS or WORKING; null when the file is there and cannot be read ----
+  let ledgerWhy = "";
+  async function ledger() {
+    const f = TQ.ledger(); let md = "";
+    try { md = await D.fs.readFile(f, "utf8"); } catch (e) { if (await D.fs.exists(f).catch(() => false)) { ledgerWhy = String(e.message || e); return null; } }
+    const out = {};
+    for (const r of parseLedger(md)) {
+      const w = r.status.toUpperCase(), at = r.status + " " + (r.where || "");
+      out[ROWID.test(r.n) ? r.n : `row ${r.n} ${r.text.slice(0, 80)}`] = { st: w.startsWith("DONE") ? "DONE" : w.startsWith("FAIL") ? "FAILED" : w.startsWith("DROPPED") ? "DROPPED" : /^(NEEDS|BLOCKED)/.test(w) ? "ASKS" : "WORKING", raw: r.status + "|" + (r.where || ""), ask: r.text, commit: (/\b[0-9a-f]{7,40}\b/.exec(at) || [""])[0] };
+    }
+    return out;
+  }
+  function buildOld() { // every row that this page does not know: the finished ones go in Cleared, so an old conversation opens again
+    const known = new Set([...queue, ...sent, ...ended, ...gone, ...(savedTrash()?.items || []).map((t) => t.x)].map(nid));
+    old = Object.entries(rows).filter(([u, r]) => !known.has(u) && !dead.has(u) && r.ask).reverse().map(([u, r]) => ({ uid: u, text: r.ask.replace(/^"([^"]*)"$/, "$1"), where: "", sels: [], done: ENDS.includes(r.st), end: ENDS.includes(r.st) ? r.st : null, commit: r.commit }));
+  }
+  async function loadRows() { // the panel opened: read changes.md again
+    if ($("rqErr").dataset.k === "load") setErr("");
+    try { await TQ.connect(); } catch (e) { setErr("✖ " + String(e.message || e), "load"); return; }
+    const r = await ledger(); if (!r) { setErr("✖ Could not read changes.md: " + ledgerWhy, "load"); return; }
+    rows = r; buildOld(); renderList();
+  }
+  async function sentTick() { // a note is finished when the row with ITS id says so, and that row moved since the send or the last reply. True when a DONE stamp landed.
+    if (sentBusy || !TQ.ready()) return false;
+    sentBusy = true;
+    try {
+      const r0 = await ledger(); if (!r0) return false;
+      const was = JSON.stringify(rows), landed = []; let hit = false, fell = ""; rows = r0;
+      for (const x of [...sent, ...ended, ...gone]) {
+        const r = rows[nid(x)]; if (!r) continue;
+        if (x.base == null && (x.pre || []).includes(nid(x))) x.base = r.raw; // sent by a kit before 0.32, with an old DONE row
+        if (!ENDS.includes(r.st)) { if (x.base) { x.base = ""; hit = true; } if (x.done && !gone.includes(x)) { x.done = false; x.end = null; hit = true; } continue; } // the worker opened it again
+        if (r.raw === x.base || (x.done && x.end === r.st)) continue;
+        x.done = true; x.end = r.st; x.seen = false; x.endAt = Date.now(); x.commit = r.commit; x.base = ""; hit = true;
+        if (gone.includes(x)) continue; if (r.st === "DONE") landed.push(x); else fell = r.st;
+      }
+      if (hit) { const all = [...sent, ...ended]; sent = all.filter((x) => !x.done); ended = all.filter((x) => x.done); persist(); }
+      if (was !== JSON.stringify(rows)) buildOld();
+      if (hit || was !== JSON.stringify(rows)) { renderList(); paintChip(); if (!landed.length) drawPins(); }
+      if (fell) toast(`${fell === "FAILED" ? "✖" : "○"} ${fell}: open Requests to see it.`);
+      if (landed.length) await TQ.land(landed);
+      return landed.length > 0;
+    } catch { return false; } finally { sentBusy = false; } // the next second tries again
+  }
+
+  // ---- sending ----
+  let line = Promise.resolve(); // one text at a time goes to the worker: a batch, a reply, a stop, or a comment
+  const inLine = (fn) => (line = line.catch(() => {}).then(fn)), tell = (...a) => inLine(() => TQ.start(...a));
+  // One send at a time: the timer and a click can never start two workers. A failed send holds the notes and does not try again by itself. pick: only these; the rest keep waiting.
+  async function sendAll(pick) {
+    if (sending || !queue.length) return;
+    if (pick) for (const x of queue) x.hold = !pick.includes(x); // the ones you did not pick stay out of the notes file, or the worker could collect them
+    sending = true; due = 0; setErr(""); paintChip(); renderList();
+    try {
+      await TQ.connect(); await collectTick(); const all = (pick || queue).filter((x) => queue.includes(x)); if (!all.length) return; // a note the worker already collected is not sent again
+      let plan = await quickStep(all); if (plan) all.forEach((x, i) => { x.size = plan.size[i]; });
+      const q = all.filter((x) => queue.includes(x)); if (q.length !== all.length) plan = null; if (!q.length) return; // deleted or edited while the sizes came
+      const before = (await ledger()) || rows; await writeNotes();
+      const id = await tell(TQ.text(q, plan)), b = Date.now(), now = q.filter((x) => queue.includes(x));
+      for (const x of q) { x.b = b; x.base = before[nid(x)]?.raw || ""; delete x.pre; }
+      for (const x of q) if (![...now, ...sent, ...ended].includes(x)) { const d = trash?.items.find((i) => i.x === x); if (d) d.l = "sent"; else tellStop(x); } // deleted or edited while it went out
+      if (trash) save("trash", trash);
+      now.forEach((x) => { x.no = TQ.num(x); }); queue = queue.filter((x) => !now.includes(x)); sent.push(...now); held = false; persist(); // clear only what went, only after it went
+      toast(`✔ Sent to the change worker ${id}. Watch it with: claude attach ${id}`);
+    } catch (e) { held = true; setErr("✖ Not sent: " + String(e.message || e)); if ($("reqPop").hidden) cur = ""; show(true); }
+    finally { sending = false; if (queue.length && !held) arm(); refresh(); }
+  }
+  async function tellStop(x, waiting) { // a deleted request: the worker stops that one and goes on with the rest. The page starts no worker for it.
+    const uid = nid(x); if (!UID.test(uid)) return;
+    try {
+      if (waiting) { let ids = []; try { ids = JSON.parse(await D.fs.readFile(kitFile("collected.json"), "utf8")).ids; } catch {} if (!ids.map(String).includes(uid)) return; } // no worker has it
+      if (!TQ.ready()) throw new Error("full access is off");
+      const words = "The person deleted this request. Stop this change, take back what is not finished, and set its row in changes.md to DROPPED. Go on with the other notes.";
+      await putMsg(uid, words); await tell("", `Note ${uid} of ${TQ.place}: ${words}`, true);
+    } catch (e) { toast(`✖ Deleted here, but ${agm()} did not hear it: ` + String(e.message || e)); }
+  }
+  function replaceNote(x) { const w = queue.includes(x); take([x]); dead.add(nid(x)); persist(); refresh(); tellStop(x, w); } // new words are a new note: the worker can already have the old one
+
+  // ---- replies: .kit/threads/<note id>.json, shared with the reply tool ----
+  const tfile = (uid) => kitFile("threads/" + uid + ".json");
+  async function readThread(uid) { // a missing file is no messages; a damaged file throws
+    if (!(await D.fs.exists(tfile(uid)))) return [];
+    const m = JSON.parse(await D.fs.readFile(tfile(uid), "utf8")).messages; if (!Array.isArray(m)) throw new Error("damaged");
+    return m;
+  }
+  const goodMsg = (m) => m && typeof m.id === "string" && (m.from === "agent" || m.from === "person") && typeof m.text === "string";
+  const unread = (uid) => (threads[uid] || []).filter((m) => m.from === "agent" && !read.has(uid + "/" + m.id));
+  const seen = (uid) => { const n = unread(uid); if (!n.length) return; for (const m of n) read.add(uid + "/" + m.id); read = new Set([...read].slice(-3000)); save("read", [...read]); };
+  async function putMsg(uid, text) { // adds a message from the person; the file is read again right before the write
+    const cur = await readThread(uid), f = tfile(uid), id = "p" + Array.from(crypto.getRandomValues(new Uint8Array(4)), (n) => n.toString(16).padStart(2, "0")).join("");
+    await D.fs.mkdir(kitFile("threads"), { recursive: true });
+    await D.fs.writeFile(f + ".page.tmp", JSON.stringify({ note: uid, messages: [...cur, { id, from: "person", text, at: new Date().toISOString() }].slice(-THREAD_KEEP) }, null, 1), "utf8");
+    await D.fs.rename(f + ".page.tmp", f);
+  }
+  // A reply saves first, then the worker hears of it. A reply on a finished or cleared request opens it again. The text it gives back is the error, or "".
+  async function sendReply(uid, text) {
+    text = String(text || "").trim().slice(0, 1000); const q = openAsk(uid); if (!text) return "";
+    if (q) return (await askAnswer(q.id, text)) ? "" : "✖ Not saved. Try again."; // the worker waits for this answer
+    const x = byId(uid); if (!x || !UID.test(uid)) return "";
+    const base = ((await ledger()) || rows)[uid]?.raw || "", again = isAway(x) || fin(x) || old.includes(x);
+    try { await putMsg(uid, text); } catch { return "✖ Not saved. Try again."; }
+    if (again) { take([x]); Object.assign(x, { done: false, end: null, endAt: 0, stamp: false, keep: false, seen: false, re: Date.now(), base, at: x.at || new Date().toISOString() }); sent.push(x); tab = "all"; }
+    seen(uid); persist(); await writeNotes(); await pollThreads(); refresh();
+    if (queue.includes(x)) return "";
+    try { await tell(TQ.text([{ ...x, text: `${x.text}\n\nThe person's new reply on this note: ${text}` }]), `The person replied on note ${uid} of ${TQ.place} (the note: ${x.text.slice(0, 200)}):\n\n${text}\n\nSet its row in changes.md to WORKING first. Then do what the reply asks, answer in the note's thread, and set the row again when you end.`); return ""; }
+    catch (e) { return `◐ Saved, but ${agm()} did not hear it yet: ` + String(e.message || e); }
+  }
+  let tKey = "", tBusy = false, tRead = false;
+  function drawReplies(force) {
+    const inp = $("rqRepIn"), uid = popsOn() ? [...sent, ...ended, ...queue].map(nid).find((u) => unread(u).length) : "";
+    if (!force && document.activeElement === inp) return; // a redraw would delete what the person types
+    const key = Object.entries(threads).map(([u, m]) => u + ":" + m.map((x) => x.id).join(",")).join(";") + "|" + read.size + "|" + uid;
+    if (key === tKey) return; tKey = key;
+    $("rqRep").hidden = !uid; if (!uid) return;
+    const x = byId(uid); $("rqRep").dataset.uid = uid; setText("rqRepErr", ""); $("rqRepWho").textContent = `◆ ${agn()} replied`; $("rqRepNote").textContent = x ? x.text.slice(0, 120) : "";
+    $("rqRepMsgs").replaceChildren(...threads[uid].slice(-3).map((m) => bubble(m.from === "agent" ? "ai" : "you", m.text))); $("rqRepMsgs").scrollTop = $("rqRepMsgs").scrollHeight;
+  }
+  async function pollThreads() {
+    if (!TQ.ready() || tBusy) return;
+    tBusy = true;
+    try {
+      const t = {}, open = cur && byId(cur);
+      for (const x of new Set([...sent, ...ended, ...queue, ...(open ? [open] : [])])) { const u = nid(x); if (UID.test(u)) try { const m = (await readThread(u)).filter(goodMsg); if (m.length) t[u] = m; } catch { if (threads[u]) t[u] = threads[u]; } }
+      threads = t; tRead = true; renderList(); drawReplies(false);
+    } finally { tBusy = false; }
+  }
+  setInterval(pollThreads, 6000);
+
+  // ---- questions from the worker (ask.py): each one joins the note it names (its id, or the one open note on the same part). The others are rows of their own. ----
+  let askBy = new Map(), loose = [];
+  function linkAsks() {
+    askBy = new Map(); loose = [];
+    for (const [n, v] of askFiles) {
+      if (!v.q) continue; const q = { ...v.q, id: n.slice(0, -5) }, id = q.request == null ? "" : String(q.request), on = q.point ? sent.filter((x) => x.where === q.point || (x.sels || []).includes(q.point)) : [];
+      const x = (id && notes().find((y) => nid(y) === id)) || (on.length === 1 ? on[0] : null);
+      if (x) askBy.set(nid(x), [...(askBy.get(nid(x)) || []), q]);
+      if (q.answer == null && !(x && (sent.includes(x) || (old.includes(x) && !isAway(x))))) loose.push({ uid: "ask:" + q.id, ask: q, text: q.text, at: q.created || "", where: "", sels: [] });
+    }
+  }
+  const openAsk = (uid) => (askBy.get(uid) || []).find((q) => q.answer == null) || loose.find((x) => x.uid === uid)?.ask;
+
+  // ---- what a request is now ----
+  const ST = { // icon, word, color (bl good, or needs a look), tooltip
+    waiting: ["waiting", "Waiting", "or", "Not sent yet. It goes when the wait ends, or press Send."], held: ["failed", "Not sent", "or", "The send did not work. Press Send to try again."],
+    sent: ["send", "Sent", "bl", "It went to the worker. The worker did not say yet that it has it."], working: ["working", "", "bl", "It is with the worker"], asks: ["asks", "Asks you", "or", "The AI needs your answer"],
+    answered: ["reply", "Answered", "bl", "The AI answered your last reply and did not change its result"], done: ["done", "Done", "bl", "The change is made"], failed: ["failed", "Failed", "or", "It did not work. Reply to try again."], dropped: ["cancel", "Dropped", "", "This change was stopped"] };
+  const wordOf = (k) => (k === "working" ? "With " + agm() : ST[k][1]);
+  function kindOf(x) {
+    if (x.ask) return "asks"; if (queue.includes(x)) return held && !x.hold ? "held" : "waiting";
+    if (x.done) return x.end === "FAILED" ? "failed" : x.end === "DROPPED" ? "dropped" : "done";
+    const u = nid(x), m = (threads[u] || []).at(-1), r = rows[u];
+    if (!gone.includes(x) && (askBy.get(u) || []).some((q) => q.answer == null)) return "asks";
+    if (x.re && x.base && r && r.raw === x.base && m && m.from === "agent") return "answered"; // a reply that needed only words: the row did not move
+    if ((r && r.st === "ASKS" && !(m && m.from === "person")) || (m && m.from === "agent" && /\?\s*$/.test(m.text))) return "asks";
+    return r || isCollected(x) ? "working" : "sent";
+  }
+  const FIN = ["done", "failed", "dropped", "answered"], fin = (x) => FIN.includes(kindOf(x));
+  const canClear = (x) => !x.ask && !isAway(x) && !queue.includes(x) && (fin(x) || stuck(x) || old.includes(x));
+  const ago = (at) => { const s = (Date.now() - Date.parse(at)) / 1000; return !(s >= 0) ? "" : s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + " min" : s < 86400 ? Math.floor(s / 3600) + " h" : new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
+  const clock = (t) => { const d = new Date(t); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) + (Date.now() - d > 72e6 ? ", " + d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""); };
+  const partOfNote = (x) => (x.where ? plainParts(x) : ""), numOf = (x) => { const n = x.ask ? "" : /^\d+$/.test(x.uid || "") ? x.uid : TQ.num(x); return n ? "#" + n : ""; }; // the number on its pin
+  const sizeOf = (x) => (x.size === "large" ? "● LARGE change" : x.size === "small" ? "○ small change" : "");
+
+  // ---- the panel: the list, and one conversation ----
+  const TABS = [["all", "All", "all", "Every open request", (x, g) => !g], ["needs", "For you", "asks", "The AI asks you, or has a new reply", (x, g) => !g && (kindOf(x) === "asks" || unread(nid(x)).length > 0)],
+    ["waiting", "Waiting", "waiting", "Not sent yet: what you can send", (x, g) => !g && queue.includes(x)], ["working", "Working", "working", "The AI has these", (x, g) => !g && !x.ask && !queue.includes(x) && !fin(x)],
+    ["finished", "Finished", "done", "Done, failed or dropped", (x, g) => !g && !queue.includes(x) && fin(x)], ["cleared", "Cleared", "archive", "Older conversations. Open one to read it or to go on.", (x, g) => g]];
+  let tab = "all", sel = new Set(), cur = "", undo = null, seenKey = "";
+  const notes = () => [...queue, ...sent, ...ended, ...gone, ...old];
+  const everything = () => [...[...loose, ...queue, ...sent, ...ended, ...old.filter((x) => !isAway(x))].sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).map((x) => [x, false]), ...[...gone.slice().reverse(), ...old.filter(isAway)].map((x) => [x, true])];
+  const inTab = (k, all = everything()) => { const f = TABS.find((t) => t[0] === k)[4]; return all.filter(([x, g]) => f(x, g)).map((e) => e[0]); };
+  const byId = (uid) => [...loose, ...notes()].find((x) => nid(x) === uid), selected = () => [...sel].map(byId).filter(Boolean);
+  const pill = (k) => { const e = el("span", "tq-st", wordOf(k)); e.dataset.st = k; e.dataset.c = ST[k][2]; e.title = ST[k][3]; e.prepend(icon(ST[k][0])); return e; };
+  const label = (id, text) => { $(id).hidden = !text; const s = $(id).querySelector("span") || $(id); if (text) s.textContent = text; };
+  const setText = (id, text) => { $(id).hidden = !text; $(id).textContent = text; };
+  function setErr(text, k) { setText("rqErr", text); $("rqErr").dataset.k = k || ""; }
+  const paintNeed = (all) => { const n = inTab("needs", all).length; $("reqBadge").hidden = !n; $("reqBadge").textContent = String(n); $("reqBtn").title = $("reqBtn").ariaLabel = n ? `Requests: ${n} for you` : "Requests"; };
+  function renderList() {
+    linkAsks(); const all = everything(); paintNeed(all); if ($("reqPop").hidden) return;
+    if (cur && !byId(cur)) cur = "";
+    $("rqLv").hidden = !!cur; $("rqCv").hidden = !cur; if (cur) return renderTalk();
+    const view = inTab(tab, all); for (const u of sel) if (!byId(u)) sel.delete(u);
+    const data = view.map((x) => [nid(x), x.text, kindOf(x), [numOf(x), sizeOf(x), partOfNote(x), ago(x.at)].filter(Boolean).join(" · "), unread(nid(x)).length, sel.has(nid(x)), !!x.ask]), counts = TABS.map((t) => inTab(t[0], all).length), key = JSON.stringify([tab, data, counts, agm()]);
+    if (key !== seenKey) { // a redraw only when something changed, and the focus stays where it was
+      seenKey = key; const f = document.activeElement, fk = $("reqPop").contains(f) ? f.dataset.k : "", top = $("rqList").scrollTop;
+      $("rqTabs").replaceChildren(...TABS.map(([k, name, ic, tip], i) => { const b = el("button", "tq-tab"); b.type = "button"; b.dataset.k = "tab-" + k; b.dataset.tab = k; b.title = name + ": " + tip; b.setAttribute("aria-label", `${name}: ${counts[i]}`); b.setAttribute("aria-pressed", String(k === tab)); b.append(icon(ic), ...(k === tab ? [el("span", null, name)] : []), el("span", null, String(counts[i]))); return b; }));
+      $("rqList").replaceChildren(...(data.length ? data.map(([uid, text, k, sub, n, on, ask]) => {
+        const li = el("li", "tq-row" + (on ? " on" : "") + (n || k === "asks" ? " new" : "")), ck = el("label", "tq-ck"), c = el("input"), b = el("button", "tq-open"), tx = el("span", "tq-tx"), t2 = el("span", "tq-t2");
+        li.dataset.uid = uid; ck.title = ask ? "A question goes away when you answer it" : "Select this request"; c.type = "checkbox"; c.autocomplete = "off"; c.checked = on; c.disabled = ask; c.dataset.k = "ck-" + uid; c.setAttribute("aria-label", "Select: " + text.slice(0, 80)); ck.append(c);
+        b.type = "button"; b.dataset.k = "op-" + uid; b.title = text.length > 48 ? text.slice(0, 300) : "Open this conversation"; t2.append(pill(k), el("span", null, sub)); tx.append(el("span", "tq-t1", text), t2); b.append(tx);
+        if (n) { const u = el("span", "tq-un", String(n)); u.title = `New repl${n === 1 ? "y" : "ies"} from ${agm()}`; b.append(u); }
+        b.append(icon("next")); li.append(ck, b); return li;
+      }) : [(() => { const li = el("li", "tq-none"); li.append(icon(tab === "all" ? "find" : "done"), el("span", null, tab === "all" ? "No requests yet. Point at a part and say what to change." : "Nothing here")); return li; })()]));
+      $("rqList").scrollTop = top; if (fk) $("reqPop").querySelector(`[data-k="${CSS.escape(fk)}"]`)?.focus();
+    }
+    const picked = selected(), pw = picked.filter((x) => queue.includes(x)).length, pf = picked.filter(canClear).length, pa = picked.filter(isAway).length, can = view.filter((x) => !x.ask), nIn = can.filter((x) => sel.has(nid(x))).length;
+    $("rqAll").checked = can.length > 0 && nIn === can.length; $("rqAll").indeterminate = nIn > 0 && nIn < can.length; $("rqAll").disabled = !can.length;
+    $("rqSendSel").disabled = $("rqNow").disabled = sending; // one send at a time
+    const idle = !picked.length && !undo, nw = queue.length, nf = ended.length;
+    label("rqRes", !picked.length && undo ? undo.text : ""); $("rqUndo").hidden = !!picked.length || !undo;
+    label("rqNsel", picked.length ? `${picked.length} selected` : ""); label("rqSendSel", pw ? `Send ${pw}` : ""); label("rqClrSel", pf ? `Clear ${pf}` : ""); label("rqBackSel", pa ? `Bring back ${pa}` : ""); $("rqDelSel").hidden = !picked.length;
+    label("rqNow", idle && nw ? `Send ${nw} now` : ""); $("rqCopy").hidden = !(TQ.copy && idle && nw);
+    label("rqWaitTx", !idle || !nw || held || (TQ.copy && nf) ? "" : waitMs() ? "They wait while this is open" : "They wait for you");
+    label("rqClr", idle && nf ? `Clear ${nf} finished` : ""); // an answer in words can come before more work, so only a pick clears it
+  }
+  function renderTalk() { // one conversation: your words, the replies, the questions, and what happened, by time
+    const x = byId(cur), k = kindOf(x), off = isAway(x), w = queue.includes(x), T = (v) => Date.parse(v) || 0, q = off ? null : openAsk(cur), canTalk = !!q || (!w && TQ.ready() && UID.test(cur));
+    if (unread(cur).length) { seen(cur); paintNeed(); }
+    const items = [...(x.ask ? [["ai", x.text, 0]] : [["you", x.text, 0]]), ...(x.b ? [["ev", "Sent " + clock(x.b), x.b, "send"]] : []), ...(threads[cur] || []).map((m) => [m.from === "agent" ? "ai" : "you", m.text, T(m.at)]),
+      ...(askBy.get(cur) || []).flatMap((a) => [["ai", a.text, T(a.created)], ...(a.answer != null ? [["you", String(a.answer), T(a.answeredAt)]] : [])])].sort((a, b) => a[2] - b[2]); // an even sort keeps the file's order
+    if (!w && fin(x) && k !== "answered") items.push(["ev", wordOf(k) + (x.endAt ? " " + clock(x.endAt) : ""), 0, ST[k][0]]);
+    $("rqCvNow").disabled = sending;
+    const key = JSON.stringify([cur, k, off, items, agm(), canTalk, canClear(x), q]); if (key === seenKey) return; const fresh = !seenKey.startsWith(`["${cur}"`); seenKey = key;
+    $("rqCvPart").textContent = partOfNote(x) || (x.ask ? "Question" : "Request"); $("rqCvPart").title = partOfNote(x); $("rqCvSt").replaceChildren(pill(k), ...(sizeOf(x) ? [document.createTextNode(" "), el("span", "tq-sub", sizeOf(x))] : []));
+    $("rqMsgs").replaceChildren(...items.map(([who, text, , ic]) => bubble(who, text, ic))); $("rqMsgs").scrollTop = $("rqMsgs").scrollHeight;
+    const cs = q && Array.isArray(q.choices) ? q.choices.slice(0, 4) : []; $("rqAsk").hidden = !cs.length;
+    $("rqAsk").replaceChildren(...cs.map((c) => { const b = el("button", "tq-btn", String(c)); b.type = "button"; b.title = "Answer: " + c; b.onclick = async () => { for (const o of $("rqAsk").children) o.disabled = true; b.classList.add("ok"); b.textContent = "✔ " + c; if (!(await askAnswer(q.id, String(c)))) { seenKey = ""; renderList(); setText("rqCvErr", "✖ Not saved. Try again."); } }; return b; }));
+    $("rqFind").hidden = !((x.sels || []).length || (x.ask && x.ask.point)); $("rqCvClr").hidden = !canClear(x); $("rqCvPut").hidden = !off; $("rqCvDel").hidden = !!x.ask;
+    $("rqCvNow").hidden = $("rqCvEdit").hidden = !w; $("rqCvBox").hidden = !canTalk; $("rqCvIn").placeholder = k === "done" || k === "answered" ? "Not right? Reply" : k === "asks" ? "Type your answer" : k === "failed" || k === "dropped" ? "Reply to try again" : "Reply";
+    if (fresh) { setText("rqCvErr", ""); $("rqCvIn").value = ""; }
+  }
+  function bubble(who, text, ic) { // text only: a thread is never read as HTML
+    if (who === "you") return el("div", "tq-you", text);
+    if (who === "ev") { const e = el("div", "tq-ev"); e.append(icon(ic), el("span", null, text)); return e; }
+    const e = el("div", "tq-ai"), i = el("i"), s = document.createElementNS(NS, "svg"); i.title = agn(); s.setAttribute("class", "tq-mk"); s.setAttribute("viewBox", "0 0 24 24");
+    s.innerHTML = MARKS[agentOf()]; // a fixed string, never page text
+    i.append(s); e.append(i, el("span", null, text)); return e;
+  }
+  function fit() { // under its bar button, inside the window
+    const p = $("reqPop"), r = $("reqBtn").getBoundingClientRect(); if (p.hidden) return;
+    p.style.top = r.bottom + 8 + "px"; p.style.left = Math.max(8, Math.min(r.right - p.offsetWidth, innerWidth - p.offsetWidth - 8)) + "px"; p.style.maxHeight = Math.max(200, innerHeight - r.bottom - 20) + "px";
+  }
+  addEventListener("resize", fit);
+  function show(on) { TQ.show(on); fit(); if (on) renderList(); paintChip(); }
+  function toggle(ask) { // the bar button asks for full access when it is off; the notes chip only opens the list
+    if (!$("reqPop").hidden) return show(false);
+    cur = ""; sel.clear(); seenKey = ""; show(true); if (ask || TQ.ready()) loadRows();
+  }
+  async function openTalk(uid) {
+    endUndo(); cur = uid; seenKey = ""; show(true); $("rqBack").focus({ preventScroll: true });
+    if (TQ.ready() && UID.test(uid) && !threads[uid]) { try { const m = (await readThread(uid)).filter(goodMsg); if (m.length) threads[uid] = m; } catch { if (cur === uid) setText("rqCvErr", "✖ The messages could not be read."); } if (cur === uid) renderList(); }
+  }
+  const offer = (text, back) => { undo = { text, back, until: Date.now() + TQ.api.undoWait }; sel.clear(); cur = ""; persist(); refresh(); if (!$("reqPop").hidden) $("rqUndo").focus(); }; // the button that was pressed is gone: the keyboard goes to Undo
+  function clearThem(xs) { // cleared, not deleted: the conversation stays in Cleared
+    if (!xs.length) return; flushTrash();
+    for (const x of xs) { if (kindOf(x) === "answered") { x.done = true; x.end = rows[nid(x)].st; } seen(nid(x)); }
+    const it = take(xs); gone.push(...xs); offer(`✔ Cleared ${xs.length}`, () => { gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) x.keep = true; put(it.map(({ x, l }) => ({ x, l: x.done && l === "sent" ? "ended" : l }))); });
+  }
+  // A Done request goes to Cleared by itself: tidyWait after its result or its last message, and only after the person saw it (read the reply, or had the list open).
+  // Nothing moves while Requests is open. Failed, Dropped, Asks you and Answered stay, and so does one that the person brought back (keep).
+  function tidy() {
+    if (!tRead) return; // before the first read of the threads, a reply that is not read yet does not show
+    const done = ended.filter((x) => kindOf(x) === "done" && !unread(nid(x)).length);
+    if (!$("reqPop").hidden) { const now = done.filter((x) => !x.seen); for (const x of now) x.seen = true; if (now.length) save("ended", ended); return; }
+    const xs = done.filter((x) => { const m = threads[nid(x)] || []; return !x.keep && (x.seen || m.some((a) => a.from === "agent")) && Date.now() - Math.max(x.endAt || 0, Date.parse(m.at(-1)?.at) || 0) > TQ.api.tidyWait; });
+    if (xs.length) { take(xs); gone.push(...xs); persist(); refresh(); }
+  }
+  setInterval(tidy, 1000);
+  function putBack(xs) { take(xs); for (const x of xs) { x.keep = true; if (!x.done) x.re = Date.now(); (x.done ? ended : sent).push(x); } sel.clear(); endUndo(); persist(); refresh(); }
+  function deleteThem(xs) { // the worker hears of it when Undo is over
+    if (!xs.length) return; flushTrash();
+    const run = xs.map((x) => !isAway(x) && !fin(x)), n = xs.length; trash = { items: take(xs).map((t, i) => ({ ...t, run: run[i] })), until: Date.now() + TQ.api.undoWait }; save("trash", trash);
+    offer(`Deleted ${n}`, () => { if (!trash) return; put(trash.items); trash = null; save("trash", null); if (queue.length) arm(); });
+  }
+  const endUndo = () => { undo = null; flushTrash(); };
+  function flushTrash() { if (!trash) return; const t = trash; trash = null; save("trash", null); for (const { x } of t.items) dead.add(nid(x)); persist(); for (const { x, l, run } of t.items) if (run) tellStop(x, l === "queue"); }
+  function lateTrash() { // a delete from before a reload, or from another window: finish it when its Undo is over, and only if no one took it back
+    const t = savedTrash(); if (!t) return; setTimeout(() => { const n = savedTrash(); if (n && n.until === t.until && !trash) { trash = n; flushTrash(); renderList(); } }, Math.max(0, (t.until || 0) - Date.now()) + 1000);
+  }
+  setInterval(() => { if (undo && Date.now() > undo.until) { endUndo(); renderList(); } }, 250);
+
+  $("rqList").addEventListener("click", (ev) => { const li = ev.target.closest(".tq-row"); if (li && ev.target.closest(".tq-open")) openTalk(li.dataset.uid); });
+  $("rqList").addEventListener("change", (ev) => { const u = ev.target.closest(".tq-row")?.dataset.uid; if (!u) return; if (ev.target.checked) sel.add(u); else sel.delete(u); renderList(); });
+  $("rqTabs").onclick = (ev) => { const b = ev.target.closest("[data-tab]"); if (b) { tab = b.dataset.tab; sel.clear(); renderList(); } };
+  $("rqAll").onchange = () => { sel = new Set($("rqAll").checked ? inTab(tab).filter((x) => !x.ask).map(nid) : []); renderList(); };
+  $("rqSendSel").onclick = () => { const q = selected().filter((x) => queue.includes(x)); held = false; sel.clear(); sendAll(q); };
+  $("rqClrSel").onclick = () => clearThem(selected().filter(canClear)); $("rqBackSel").onclick = () => putBack(selected().filter(isAway)); $("rqDelSel").onclick = () => deleteThem(selected());
+  $("rqClr").onclick = () => clearThem(ended.slice()); $("rqUndo").onclick = () => { const u = undo; undo = null; if (u) u.back(); persist(); refresh(); };
+  $("rqNow").onclick = () => { held = false; sendAll(); }; $("rqCopy").onclick = () => TQ.copy(); $("rqX").onclick = () => show(false);
+  $("rqBack").onclick = () => { const u = cur; cur = ""; seenKey = ""; renderList(); $("reqPop").querySelector(`[data-k="op-${CSS.escape(u)}"]`)?.focus(); };
+  $("rqCvClr").onclick = () => clearThem([byId(cur)]); $("rqCvDel").onclick = () => deleteThem([byId(cur)]); $("rqCvPut").onclick = () => putBack([byId(cur)]);
+  $("rqCvNow").onclick = () => { const x = byId(cur); held = false; sendAll([x]); };
+  $("rqCvEdit").onclick = () => { const x = byId(cur); show(false); TQ.edit(x); };
+  $("rqFind").onclick = () => { const x = byId(cur); setText("rqCvErr", ""); if (x.ask ? askMark(x.ask) === false : !TQ.find(x)) setText("rqCvErr", "○ That part is not on the page now."); };
+  $("reqBtn").onclick = () => toggle(true); $("qSend").onclick = () => toggle(false);
+  $("rqRepOk").onclick = () => { seen($("rqRep").dataset.uid); $("rqRepIn").blur(); drawReplies(true); renderList(); };
+  $("rqRepOpen").onclick = () => { openTalk($("rqRep").dataset.uid); drawReplies(true); };
+  const replyFrom = (inId, goId, errId, uidOf) => {
+    const go = async () => {
+      const text = $(inId).value, uid = uidOf(); if (!text.trim() || $(goId).disabled) return; $(goId).disabled = true;
+      try { const why = await sendReply(uid, text); setText(errId, why); if (!why.startsWith("✖")) { $(inId).value = ""; if (inId === "rqRepIn" && !why) { $(inId).blur(); drawReplies(true); } } } finally { $(goId).disabled = false; }
+    };
+    $(goId).onclick = go; $(inId).addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); go(); } });
+  };
+  replyFrom("rqRepIn", "rqRepGo", "rqRepErr", () => $("rqRep").dataset.uid);
+  replyFrom("rqCvIn", "rqCvGo", "rqCvErr", () => cur);
+
+  // ---- Settings: Send after, Pop up replies, Outlines (drawPins reads kit.outlines) ----
+  function setPaint() { $("rqWait").value = sendAfter(); $("rqPops").checked = popsOn(); $("rqLines").checked = SH.get("kit.outlines") !== "0"; }
+  $("rqWait").onchange = () => { SH.set("kit.sendAfter", $("rqWait").value); if (queue.length && !held) arm(); };
+  $("rqPops").onchange = () => { SH.set("kit.popReplies", $("rqPops").checked ? "1" : "0"); drawReplies(true); };
+  $("rqLines").onchange = () => { SH.set("kit.outlines", $("rqLines").checked ? "1" : "0"); drawPins(); };
+  $("lookReset").addEventListener("click", () => { SH.set("kit.sendAfter", ""); SH.set("kit.popReplies", "1"); SH.set("kit.outlines", "1"); setPaint(); drawReplies(true); drawPins(); });
+  setPaint();
+  TQ.api.rq = { lists: () => ({ queue, sent, ended, gone, old }), threads: () => threads, poll: pollThreads, save: persist, file: kitFile }; // for the tests
+  return { sendAll, sentTick, inLine, ledger, persist, refresh, renderList, replaceNote, waitMs, waitText, since, lateTrash, pollThreads, setPaint, setErr, fileNotes, known: () => [...notes(), ...(trash?.items || []).map((t) => t.x)], row: (x) => rows[nid(x)] };
+})();
+// ---- ticket queue: end ----
 
 // ---- Kit feedback (0.6): notes about this tool itself ------------------------------
 // Tool mode points at the kit's own parts in this page (never the framed site). Tool notes have their own list,
 // never go to the site worker, and never change the kit. Copy for Claude gives them as text; with full access they also join kit-notes.md.
 const KIT_VERSION = "0.26.0";
 const KIT = { pointBtn: "Point button", toolBtn: "Tool note button", tChip: "Tool notes button", qSend: "Notes chip", askBtn: "Questions button", reqBtn: "Requests button", gearBtn: "Settings button", page: "Page menu",
-  pop: "Comment box", popText: "Comment field", popGo: "Send button", popCancel: "Cancel button", qPop: "Notes popover", qNow: "Send now button", qCopy: "Copy all button", qClear: "Delete all button",
-  gearPop: "Settings popover", lblChk: "Labels switch", reqPop: "Requests popover", reqClear: "Clear finished button", reqCancel: "Cancel waiting button", askPanel: "Claude asks card", askX: "Close questions button", tPop: "Tool notes popover", tSend: "Send to Claude button", tErr: "Tool notes result", agBtn: "AI agent menu button", tIssueCopy: "Copy as issue button", tCopy: "Copy for Claude button", tClear: "Clear button" };
+  pop: "Comment box", popText: "Comment field", popGo: "Send button", popCancel: "Cancel button", rqNow: "Send now button", rqCopy: "Copy all button", rqRep: "Reply card",
+  gearPop: "Settings popover", lblChk: "Labels switch", reqPop: "Requests popover", rqClr: "Clear finished button", rqWait: "Send after menu", rqPops: "Pop up replies switch", rqLines: "Outlines switch", askPanel: "Claude asks card", askX: "Close questions button", tPop: "Tool notes popover", tSend: "Send to Claude button", tErr: "Tool notes result", agBtn: "AI agent menu button", tIssueCopy: "Copy as issue button", tCopy: "Copy for Claude button", tClear: "Clear button" };
 let toolMode = false, tools = load("tools", []); tools = Array.isArray(tools) ? tools.filter((x) => x && typeof x.text === "string") : [];
 const CTL = "button, input, select, textarea, label, h3, h4, .agl"; // the controls a tool note can name inside a popover
 function ctlName(c) { // a plain name for one control: its label, then what kind it is
@@ -1401,8 +1780,6 @@ function agOpen(on) { $("agMenu").hidden = !on; $("agBtn").setAttribute("aria-ex
 $("agBtn").onclick = () => agOpen($("agMenu").hidden);
 paintMark();
 $("gearBtn").onclick = () => { const on = $("gearPop").hidden; show($("gearPop"), on, $("gearBtn")); if (on) focusIn($("gearPop")); };
-const reqCount = async () => { if (!D?.fs || !ready) return; const st = await ledgerStat().catch(() => null); if (!st) return; $("reqBadge").hidden = !st.open; $("reqBadge").textContent = String(st.open); $("reqBtn").title = $("reqBtn").ariaLabel = st.open ? `Requests: ${st.open} open` : "Requests"; };
-setInterval(reqCount, 3000);
 $("popText").addEventListener("input", () => { grow($("popText")); clampBox(); });
 $("popText").addEventListener("input", () => { $("popErr").textContent = ""; });
 $("popCancel").onclick = () => { $("pop").hidden = true; clearGroup(); clearTGroup(); };
@@ -1412,7 +1789,7 @@ document.addEventListener("keydown", (ev) => { if (ev.target.id === "popText" &&
 const NOTE_MAX_BYTES = 65536;
 function addNote(x) {
   if (x.text.length > 4000) throw new Error("the text is over 4,000 characters. Shorten it.");
-  const old = [...queue, ...sent].find((q) => nid(q) === nid(x));
+  const old = RQ.known().find((q) => nid(q) === nid(x));
   if (old) { if (old.text === x.text && JSON.stringify(old.sels) === JSON.stringify(x.sels) && old.where === x.where) return old; throw new Error("conflict: a note with this id and other content exists."); }
   const bytes = new TextEncoder().encode(JSON.stringify(protoNote(x, "waiting"))).length;
   if (bytes > NOTE_MAX_BYTES) throw new Error(`the note is ${bytes} bytes; the limit is ${NOTE_MAX_BYTES}. Pick fewer parts or shorten it.`);
@@ -1427,29 +1804,21 @@ $("popGo").onclick = () => {
     $("pop").hidden = true; target = null; clearTGroup(); toast(`✔ Tool note ${tools.length} saved. Tool notes lists it; it never goes to the site worker.`); return;
   }
   x.uid = crypto.randomUUID(); x.no = nextNo();
-  try { addNote(x); } catch (e) { $("popErr").textContent = "✖ Note not saved: " + e.message; $("popText").value = text; return; } // the box stays open, with the words
+  try { addNote(x); if (target.edit) RQ.replaceNote(target.edit); } catch (e) { $("popErr").textContent = "✖ Note not saved: " + e.message; $("popText").value = text; return; } // the box stays open, with the words
   flashSent(text); save("seq", x.no);
-  held = false; $("qErr").textContent = ""; saveQueue(); arm(); $("qSend").classList.remove("bump"); void $("qSend").offsetWidth; $("qSend").classList.add("bump");
+  held = false; RQ.setErr(""); saveQueue(); arm(); $("qSend").classList.remove("bump"); void $("qSend").offsetWidth; $("qSend").classList.add("bump");
   $("pop").hidden = true; clearGroup(); setPointing(false); // Send ends point mode, so the wait starts and the note travels without a second click
-  toast(`◐ Note ${queue.length} waits. Notes go to ${agm()} ${Math.round(window.__review.sendWait / 1000)} s after the last one.`);
+  toast(`◐ Note ${queue.length} waits. ${RQ.waitText()}`);
 };
-$("qSend").onclick = () => { const on = $("qPop").hidden; show($("qPop"), on, $("qSend")); paintChip(); if (on) focusIn($("qPop")); }; // also with "● Click to send": the list opens, and Send now is its button
-$("qNow").onclick = () => { held = false; sendAll(); };
-$("qClear").onclick = () => { queue = []; held = false; needClick = false; $("qErr").textContent = ""; saveQueue(); };
-$("qCopy").onclick = () => {
-  const t = queueText(queue);
-  navigator.clipboard.writeText(t).then(() => toast(`✔ Copied. Paste it to ${agm()}.`)).catch(() => { $("qErr").textContent = "Copy did not work here. Select the list and copy it."; });
-};
-$("reqBtn").onclick = () => { const on = $("reqPop").hidden; show($("reqPop"), on, $("reqBtn")); if (on) { reqAsk(false); $("reqRes").textContent = ""; showRequests(); focusIn($("reqPop")); } };
 $("askBtn").onclick = () => { const on = $("askPanel").hidden; show($("askPanel"), on); if (on) focusIn($("askPanel")); };
 $("askX").onclick = () => { shut($("askPanel")); syncAria(); };
 addEventListener("keydown", (ev) => { if (ev.key === "Escape") escapeAll(); });
-renderTools(); renderQueue(); if (queue.length) arm(); setInterval(sendTick, 250);
+renderTools(); RQ.refresh(); if (queue.length) arm(); setInterval(sendTick, 250);
 go(load("page", ""));
 // Full access given on an earlier visit: connect at load, with no request, so the size check and Claude asks work at once.
 (window.claude?.use ? window.claude.use("desktop") : Promise.resolve(null)).then(async (d) => {
   D = d;
   if (D?.fs && D.permissions && (await D.permissions.state().catch(() => ({})))["full-access"] === "granted") connect().catch(() => {});
 }).catch(() => {});
-Object.assign(window.__review, { addNote, nid, nextNo, pickup: () => pk, go, selOf, queue: () => queue, sent: () => sent, gitNote, rewrite, ROOT, SITE, askTarget, askDir, sendNow: sendAll, tools: () => tools, KIT_DIR, look: () => look });
+Object.assign(window.__review, { addNote, nid, nextNo, pickup: () => pk, go, selOf, queue: () => queue, sent: () => sent, gitNote, rewrite, ROOT, SITE, askTarget, askDir, sendNow: RQ.sendAll, tools: () => tools, KIT_DIR, look: () => look });
 </script>
