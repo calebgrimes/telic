@@ -1,7 +1,7 @@
 # Changelog
 
-## 0.31.3 (2026-12-22)
-Fixes from a review of the ticket queue in the embed block (v15). The app page and Site Review get them in a later version.
+## 0.31.4 (2026-12-22)
+Fixes from a review of the ticket queue in the embed block (v16). The app page and Site Review get them in a later version.
 - **A reply goes to its own request.** Text that you type and do not send stays with its request, also when another request gets a reply, or when you open another conversation. You can type the next reply while the first one goes out. A reply that was not saved comes back in the field.
 - **Send after counts at once.** "Only when I press Send" stops the wait in every window and takes the waiting notes out of the notes file. Defaults starts the wait again.
 - **A second window keeps the notes of the first.** Before, a save in an old window could delete a new note from storage.
