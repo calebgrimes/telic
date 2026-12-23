@@ -30,6 +30,8 @@ export const AI_NAMES = {
   reload: "a reply that waits is still there when the page reloads while it goes out",
   twice: "a change that another window gave to Claude does not go to Claude again",
   quiet: "a run that stops without a word after an answered question sets the request to FAILED",
+  keep: "a new run does not delete a finished change of another window that Claude did not put in yet",
+  disk: "a file error at the end of a run is tried again, and it does not stop the next note",
   recheck: "a note that goes out during a link check waits, and goes by itself after the check",
 };
 const AGY = "/opt/ai/agy", LINKED = { gemini: { name: "Gemini", start: [AGY, "-p", "{brief}", "--mode", "accept-edits"] } }, H = "/Users/example/.telic/";
@@ -98,15 +100,20 @@ export function aiRuns(check, c, linkText) {
     [...start(), ...use("gemini"), N("n-1", "Shorten this"), ...send, says("n-1", "READY"), "wait=500", "click=#reqBtn", "wait=200", `click=#rqList [data-uid="n-1"] .tq-open`, "wait=200", "type=#rqCvIn::Use navy", "click=#rqCvGo", "wait=900", "key=Escape",
       js(`(window.__ow = [], window.__sp = __deskFake.childProcess.spawn, __deskFake.childProcess.spawn = (...a) => { if (a[1][2] === "/bin/sh") __ow.push(${c.api}.aw.owed().length); return __sp(...a); }, __ai.alive = false)`), "wait=5000",
       check(AI_NAMES.reload, `__ow.length > 0 && __ow.every((n) => n === 1) && __ai.starts.length === 2 && !${c.api}.aw.owed().length`)],
-    [...start(), ...use("gemini"), N("n-1", "Shorten this"), ...send, says("n-1", "READY"), js(`localStorage.setItem(Object.keys(localStorage).find((k) => k.endsWith("worker")).replace(/worker$/, "handed"), JSON.stringify(["n-1@" + ${L}.sent[0].turn]))`), end, "wait=6500", check(AI_NAMES.twice, `!__bg.length && ${L}.sent[0].pub > 0`)],
+    [...start(), ...use("gemini"), N("n-1", "Shorten this"), ...send, says("n-1", "READY"), js(`localStorage.setItem(Object.keys(localStorage).find((k) => k.endsWith("worker")).replace(/worker$/, "runs"), JSON.stringify({ "n-1": { by: "gemini", run: 0, ready: true, hand: true, pub: Date.now() } }))`), end, "wait=6500", check(AI_NAMES.twice, `!__bg.length && ${L}.sent[0].pub > 0 && !${L}.sent[0].run && !${md}.includes("FAILED")`)],
     [...start(), ...use("gemini"), N("n-1", "Shorten this"), ...send, says("n-1", "WORKING", "Which part?"), end, "wait=6500", "click=#reqBtn", "wait=300", `click=#rqList [data-uid="n-1"] .tq-open`, "wait=200", "type=#rqCvIn::The first", "click=#rqCvGo", "wait=1200", "key=Escape", js(`window.__s2 = __ai.starts.length`), end, "wait=6500",
       check(AI_NAMES.quiet, `__s2 === 2 && ${md}.includes("| n-1 | Shorten this | FAILED |")`)],
     [...start(), ...use("gemini"), js(`(window.__sp = __deskFake.childProcess.spawn, __deskFake.childProcess.spawn = (sh, a, o) => { const p = __sp(sh, a, o); if (!String(a[2]).startsWith("/opt/ai/")) return p; const on = p.on; return { ...p, on: (e, f) => on(e, e === "close" ? (...v) => setTimeout(() => f(...v), 2500) : f) }; })`), ...open, "click=[data-k=ai-gemini]", "wait=100", B("working"), "wait=200", "click=#whoX", N("n-1", "Shorten this"), js(c.send), "wait=600", js(`window.__r = [${uids("queue")}, ${n("reqPop")}.hidden, __ai.starts.length].join()`), "wait=5000",
       check(AI_NAMES.recheck, `__r === "n-1,true,0" && __ai.starts.length === 1 && !${L}.queue.length`)],
-    // 11: the turn from Claude to another AI
+    // 11, 12: another window's finished change is in the copy; a file error at the end of a run
+    [...start(), ...use("gemini"), js(`(localStorage.setItem(Object.keys(localStorage).find((k) => k.endsWith("worker")).replace(/worker$/, "runs"), JSON.stringify({ "n-9": { by: "gemini", run: 0, ready: true, hand: true, pub: Date.now() } })), __mem[${c.api}.aw.ledger()] = "## Rows\\n| # | R | S | W |\\n|---|---|---|---|\\n| n-9 | x | WORKING | |\\n", __mem[${dir} + "/index.html"] = "<p>changed</p>")`), N("n-1", "Shorten this"), ...send,
+      check(AI_NAMES.keep, `__ai.starts.length === 1 && ${c.kind === "site" ? "__ai.copies === 0" : `__mem[${dir} + "/index.html"] === "<p>changed</p>"`}`)],
+    [...start(), ...use("gemini"), N("n-1", "Shorten this"), ...send, N("n-2", "Make it bold", 1), says("n-1", "WORKING", "I started."), js(`(window.__n = 0, window.__wf = __deskFake.fs.writeFile, __deskFake.fs.writeFile = async (p, ...a) => { if (!p.includes("/ai-work/") && (p.includes("threads/n-1.json") || (p.endsWith("/changes.md.page.tmp") && __n++ < 1))) throw new Error("disk"); return __wf(p, ...a); }, ${c.send})`), end, "wait=12000",
+      check(AI_NAMES.disk, `__n > 1 && ${md}.includes("| n-1 | Shorten this | FAILED |") && __ai.starts.length === 2 && __ai.starts[1][3].includes("Note n-2")`)],
+    // 13: the turn from Claude to another AI
     [...start(), live("busy"), ...open, "click=[data-k=rd-gemini]", "wait=500", js(`window.__t = ${n("whoB")}.textContent.includes("Claude finishes its requests. Then Gemini starts.")`), "click=#whoX", N("n-1", "Shorten this"), ...send, js(`window.__t += "|" + __ai.starts.length + "|" + ${uids("queue")} + "|" + __toasts.includes("Claude finishes its requests first")`),
       ...open, "click=[data-k=ai-gemini]", "wait=100", B("undo"), "wait=400", check(AI_NAMES.turn, `__t === "true|0|n-1|true" && ${n("whoBtn")}.textContent.includes("Claude does the work")`)],
-    // 12: only Site Review: the files are not in git
+    // 14: only Site Review: the files are not in git
     ...(c.kind === "site" ? [[...start(), js(`__ai.git = "ignored"`), ...open, js(`window.__g = ${st("gemini")}`), "click=[data-k=rd-gemini]", "wait=200", check(AI_NAMES.nogit, `__g === "no" && ${one} === "no" && ${n("whoB")}.textContent.includes("not in a git commit") && !document.querySelector("#whoB [data-k=use]") && ${c.api}.aw.agent() === "claude"`)]] : []),
   ];
 }
@@ -133,12 +140,14 @@ export const AI_BREAKS = [
   ['for (const x of stuck) { await setRow(x, "FAILED");', "for (const x of stuck) {", AI_NAMES.stuck, 3],
   ["if (!RQ.waitMs() && !RQ.pressed().length) due = 0;", "if (!RQ.waitMs()) due = 0;", AI_NAMES.press, 4],
   ['if (WHO[who]?.st !== "in") throw', "if (false) throw", AI_NAMES.gone, 4],
-  ['if (await claudeRuns()) throw busy("claude", who);', "", AI_NAMES.turn, 11],
+  ['if (await claudeRuns()) throw busy("claude", who);', "", AI_NAMES.turn, 13],
   ["if (ran?.open && (sent.some(", "if (false && (sent.some(", AI_NAMES.fast, 5],
   ['ran = load("ran", ran); let n = 0;', "let n = 0;", AI_NAMES.win, 6],
   ["try { await tell(now(first), xs,", 'save("owed", []); try { await tell(now(first), xs,', AI_NAMES.reload, 7],
-  ["ready.filter((x) => !handed().includes(key(x)))", "ready", AI_NAMES.twice, 8],
+  ["for (const x of RQ.known()) Object.assign(x, s[nid(x)]);", "", AI_NAMES.twice, 8],
+  ["(!led || (led[u] && !/^D/.test(led[u].st)))", "false", AI_NAMES.keep, 11],
+  ['.catch((e) => once("✖ A message was not saved: " + String(e.message || e)))', "", AI_NAMES.disk, 12],
   ['return l?.from === "agent" && ', 'return /\\?\\s*$/.test(m.at(-1)?.text || "") || l?.from === "agent" && ', AI_NAMES.quiet, 9],
   ['if (WHO[who]?.st === "wait") throw', "if (false) throw", AI_NAMES.recheck, 10],
-  ['isOther(k) && whyNo ? "no" :', "", AI_NAMES.nogit, 12],
+  ['isOther(k) && whyNo ? "no" :', "", AI_NAMES.nogit, 14],
 ];

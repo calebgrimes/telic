@@ -1216,15 +1216,23 @@ const AW = (() => {
     ran = load("ran", ran); let n = 0; try { n = parseInt(await D.fs.readFile(inDir("agent.pid"), "utf8"), 10); } catch {} if (!(n > 1) || ran?.pid !== n || !ran.at) return false;
     return (await run("/bin/ps", ["-p", String(n), "-o", "lstart="])).out.trim().startsWith(ran.at);
   }
+  // Where each note of another AI is: one stored list for all windows of this page. Each window has its own copy of a note, so take() reads the list before a decision and put() writes each change.
+  const take = () => { const s = load("runs", {}); for (const x of RQ.known()) Object.assign(x, s[nid(x)]); return s; };
+  const put = (x) => { const s = load("runs", {}), u = nid(x); delete s[u]; s[u] = { by: byOf(x), run: x.run || 0, ready: !!x.ready, hand: !!x.hand, pub: x.pub || 0 }; save("runs", Object.fromEntries(Object.entries(s).slice(-200))); RQ.persist(); }; // hand: Claude gets it now
+  // One window at a time starts an AI or takes a result. A frame that does not permit locks goes on without one.
+  async function locked(opt, fn) { let got = !navigator.locks; if (got) return fn(true); try { return await navigator.locks.request("telic-ai " + DIR(), opt, (l) => { got = true; return fn(l); }); } catch (e) { if (got) throw e; if (e.name === "SecurityError") return fn(true); throw Object.assign(new Error("Another window of this page sends now. Then these go."), { busy: true }); } }
   const claudeRuns = async () => { const w = CLAUDE && (await findWorker()); return !!w && (w.status ? w.status !== "idle" : w.state !== "blocked"); };
   // The result of a run is in the copy until watch() took it, so nothing starts before that. Another window's run: wait 15 s for that window, which can be closed.
   let ended = 0, own = 0; // when this page saw that the run is over; the run that this page started
   async function free(who) { // throws when `who` cannot start now
-    if (await otherRuns()) { ended = 0; throw busy(ranBy(), who); } if (ran?.open && (sent.some((x) => x.run && !x.done) || (own !== ran.pid && Date.now() - (ended ||= Date.now()) < 15000))) throw busy(ranBy(), who); if (!isOther(who)) return; if (await claudeRuns()) throw busy("claude", who);
+    if (await otherRuns()) { ended = 0; throw busy(ranBy(), who); } take(); if (ran?.open && (sent.some((x) => x.run && !x.done) || (own !== ran.pid && Date.now() - (ended ||= Date.now()) < 15000))) throw busy(ranBy(), who); if (!isOther(who)) return; if (await claudeRuns()) throw busy("claude", who);
     await readLinks(); if (WHO[who]?.st === "wait") throw Object.assign(new Error(`${agm(who)} is in a link check. Then it gets these.`), { busy: true }); if (WHO[who]?.st !== "in") throw new Error(`${agm(who)} is not linked, or its link is not checked. Open Settings and click the AI at the top.`);
   }
   // Every request and reply goes through here, one at a time. (A comment that the person sends to Claude goes to Claude at once: it works in its own worktree.) only: say it to a worker that runs; never start one.
-  const tell = (who, q, text, words, only) => { telling++; return RQ.inLine(async () => { if (isOther(who)) return only ? null : start(who, q); if (!only) await free("claude"); return TQ.start(text, words, only); }).finally(() => { telling--; }); };
+  const tell = (who, q, text, words, only, has) => { // has: watch() calls, and it has the lock. The others wait 5 s for it, because watch() can wait behind them in the line.
+    const go = async () => { if (isOther(who)) return start(who, q); await free("claude"); return TQ.start(text, words, only); };
+    telling++; return RQ.inLine(() => (only ? (isOther(who) ? null : TQ.start(text, words, only)) : has ? go() : locked({ signal: AbortSignal.timeout(5000) }, go))).finally(() => { telling--; });
+  };
 
   // ---- a run of another AI ----
   const HEAD = "# Change ledger\n\n## Rows\n| # | Request | Status | Where |\n|---|---|---|---|\n", cell = (s) => s.replace(/[|\n]/g, " ").slice(0, 300), KEEP = "keep the old messages and add your own at the end";
@@ -1238,14 +1246,15 @@ const AW = (() => {
   const real = (x) => RQ.known().find((y) => nid(y) === nid(x)) || x; // a reply sends a copy of the note with more text
   async function start(who, q) {
     await free(who); await D.fs.mkdir(inDir("threads"), { recursive: true });
-    const at = await AK.copy(DIR(), sent.some((x) => !x.done && x.ready)); // a change that waits for Claude stays in the copy
+    const all = take(), led = await RQ.ledger(), keep = sent.some((x) => !x.done && x.ready) || Object.keys(all).some((u) => all[u].ready && (!led || (led[u] && !/^D/.test(led[u].st)))); // a change that is not DONE or DROPPED stays in the copy, also one from another window
+    const at = await AK.copy(DIR(), keep);
     await D.fs.writeFile(DIR() + "/changes.md", HEAD + q.map((x) => `| ${nid(x)} | ${cell(x.text)} | WORKING | |\n`).join(""), "utf8");
     for (const x of q) { const m = await D.fs.readFile(kitFile(`threads/${nid(x)}.json`), "utf8").catch(() => ""); if (m) await D.fs.writeFile(inDir(`threads/${nid(x)}.json`), m, "utf8"); }
     const line = REG[who].start.map((v) => v.replaceAll("{brief}", () => ALONE() + brief(q, at)));
     const r = await run("/bin/sh", ["-c", 'cd "$0" && { nohup "$@" </dev/null >.kit/agent.log 2>&1 & echo $! | tee .kit/agent.pid; }', DIR(), ...line]), pid = parseInt(r.out.trim(), 10);
     if (r.code !== 0 || !(pid > 1)) throw new Error((r.err || r.out).trim().slice(0, 600) || agm(who) + " did not start.");
     ended = 0; own = pid; ran = { k: who, pid, open: true, at: (await run("/bin/ps", ["-p", String(pid), "-o", "lstart="])).out.trim() }; save("ran", ran);
-    for (const x of q) { Object.assign(real(x), { run: Date.now(), turn: Date.now(), ready: false, pub: 0 }); await setRow(x, "WORKING").catch((e) => toast("✖ changes.md was not saved: " + String(e.message || e))); } // the page writes the rows, so the columns are always right
+    for (const x of q) { put(Object.assign(real(x), { by: who, run: Date.now(), ready: false, hand: false, pub: 0 })); await setRow(x, "WORKING").catch((e) => toast("✖ changes.md was not saved: " + String(e.message || e))); } // the page writes the rows, so the columns are always right
     return who;
   }
   async function setRow(x, word) { // in the page's own changes.md: the row of this note, or a new one under ## Rows
@@ -1258,7 +1267,7 @@ const AW = (() => {
   }
   async function pullThread(x) { // the other AI's new messages go to the note's own thread; true when the last word there is its question
     let m = []; try { m = JSON.parse(await D.fs.readFile(inDir(`threads/${nid(x)}.json`), "utf8")).messages.filter((v) => v && v.from === "agent" && typeof v.text === "string"); } catch {}
-    if (m.length) await RQ.addMsgs(nid(x), m.map((v) => ({ id: String(v.id), from: "agent", text: v.text, at: ISO.test(v.at) ? v.at : new Date().toISOString() }))); const l = (await RQ.readThread(nid(x)).catch(() => [])).at(-1); return l?.from === "agent" && /\?\s*$/.test(l.text);
+    if (m.length) await RQ.addMsgs(nid(x), m.map((v) => ({ id: String(v.id), from: "agent", text: v.text, at: ISO.test(v.at) ? v.at : new Date().toISOString() }))).catch((e) => once("✖ A message was not saved: " + String(e.message || e))); const l = (await RQ.readThread(nid(x)).catch(() => [])).at(-1); return l?.from === "agent" && /\?\s*$/.test(l.text);
   }
   const doneText = (xs) => [`${agm(byOf(xs[0]))} already made this change in a copy. You check it and put it in. Do only the requests in this message, and collect no other notes for this step.`, "", "The requests:", "", xs.map(noteLine).join("\n\n"), "", AK.where(DIR()), "",
     "Take only what the requests ask for. If there is another change, for example one for a request that the person deleted, leave it out. You can correct a small fault. If you cannot separate the changes, or if there is a script from another site, do not put it in: set the row to FAILED and say why in the note's thread.",
@@ -1267,35 +1276,35 @@ const AW = (() => {
   // ---- after a run: Claude gets the change, a run that left a note open says so, and the replies that waited go out ----
   let said = "", watching = false; // the stored key "owed": replies that wait until the run ends. It is read again each time, because another window of this page can add to it.
   const owed = () => load("owed", []), owe = (uid, text) => save("owed", [...owed(), [uid, text]]), once = (t) => { if (said !== t) toast(said = t); };
-  const watch = () => (navigator.locks ? navigator.locks.request("telic-ai " + DIR(), { ifAvailable: true }, (l) => (l ? watchNow() : null)) : watchNow()); // one window at a time, so a change or a reply goes out one time
+  const watch = () => (AK.ready() ? locked({ ifAvailable: true }, (l) => (l ? watchNow() : null)) : null);
   async function watchNow() {
-    const mine = () => sent.filter((x) => isOther(x.by) && !x.done);
-    if (watching || !AK.ready() || sending || telling || !(owed().length || mine().length)) return; watching = true;
+    take(); const mine = () => sent.filter((x) => isOther(x.by) && !x.done), has = (v) => RQ.known().find((x) => nid(x) === v[0]);
+    if (watching || sending || telling || !(owed().some(has) || mine().length)) return; watching = true;
     try {
       const runs = await otherRuns(), open = mine().filter((x) => x.run), asks = new Set(); for (const x of open) if (await pullThread(x)) asks.add(x);
       if (runs || sending || telling) return;
       const rows = Object.fromEntries(parseLedger(await D.fs.readFile(DIR() + "/changes.md", "utf8").catch(() => "")).map((r) => [r.n, r.status.toUpperCase()]));
       for (const x of open.filter((o) => Date.now() - o.run > API.lostAfter && sent.includes(o))) {
-        const st = rows[nid(x)] || ""; x.run = 0;
+        const st = rows[nid(x)] || ""; // run is 0 only after the row is saved, so a file error is tried again
         if (/^(READY|DONE)/.test(st)) x.ready = true;
         else if (asks.has(x) || /^(NEEDS|BLOCKED)/.test(st)) await setRow(x, "NEEDS YOU");
         else { await setRow(x, "FAILED"); if (!st.startsWith("FAIL")) toast(`✖ ${agm(x.by)} stopped before it finished a request. Open Requests to see it.`); }
-        RQ.persist();
+        x.run = 0; put(x);
       }
       if (ran?.open && open.length && !open.some((x) => x.run)) { ran.open = false; save("ran", ran); }
-      const has = (v) => RQ.known().find((x) => nid(x) === v[0]), all = owed().filter(has), first = all.map(has)[0], o = all.filter((v) => now(has(v)) === now(first)); // one AI's replies at a time
+      const all = owed().filter(has), first = all.map(has)[0], o = all.filter((v) => now(has(v)) === now(first)); // one AI's replies at a time
       if (o.length) { // before the change goes to Claude: the AI goes on in the same copy
         const by = new Map(); for (const [u, w] of o) by.set(u, [...(by.get(u) || []), w]); const each = [...by].map(([u, w]) => [has([u]), w.join("\n\n")]), xs = each.map(([x, w]) => RQ.withReply(x, w));
-        try { await tell(now(first), xs, TQ.text(xs), each.map(([x, w]) => RQ.replyWords(x, w)).join("\n\n")); said = ""; save("owed", owed().filter((v) => !o.some((w) => w[0] === v[0] && w[1] === v[1]))); RQ.persist(); } // out of the store only after it went, so a reload loses nothing
+        try { await tell(now(first), xs, TQ.text(xs), each.map(([x, w]) => RQ.replyWords(x, w)).join("\n\n"), false, true); said = ""; save("owed", owed().filter((v) => !o.some((w) => w[0] === v[0] && w[1] === v[1]))); RQ.persist(); } // out of the store only after it went, so a reload loses nothing
         catch (e) { if (!e.busy) once(`◐ A reply waits: ${e.message}`); }
         return;
       }
-      const key = (x) => nid(x) + "@" + x.turn, handed = () => load("handed", []), ready = mine().filter((x) => x.ready && !x.pub), go = ready.filter((x) => !handed().includes(key(x)));
-      for (const x of ready) if (!go.includes(x)) { x.pub = Date.now(); RQ.persist(); } // another window gave it to Claude
+      const ready = mine().filter((x) => x.ready && !x.pub), go = ready.filter((x) => !x.hand);
+      for (const x of ready) if (x.hand) put(Object.assign(x, { pub: Date.now() })); // a window closed while Claude got it: do not send it again. If Claude does not have it, the "stuck" step below says so.
       if (go.length) {
-        const ks = go.map(key); save("handed", [...handed(), ...ks].slice(-200));
-        try { await tell("claude", go, doneText(go)); for (const x of go) x.pub = Date.now(); said = ""; RQ.persist(); RQ.renderList(); toast("◐ The change is made. Claude checks it and puts it in."); }
-        catch (e) { save("handed", handed().filter((k) => !ks.includes(k))); if (!e.busy) once("✖ The change is made, but it is not in yet. Claude must check it: " + e.message); }
+        for (const x of go) put(Object.assign(x, { hand: true }));
+        try { await tell("claude", go, doneText(go), "", false, true); for (const x of go) put(Object.assign(x, { pub: Date.now() })); said = ""; RQ.renderList(); toast("◐ The change is made. Claude checks it and puts it in."); }
+        catch (e) { for (const x of go) put(Object.assign(x, { hand: false })); if (!e.busy) once("✖ The change is made, but it is not in yet. Claude must check it: " + e.message); }
         return;
       }
       const stuck = mine().filter((x) => x.pub && Date.now() - x.pub > API.pubAfter && RQ.row(x)?.st === "WORKING");
@@ -1407,8 +1416,8 @@ A person points at a part of a page with Telic and leaves a note. Telic then sta
   $("whoX").onclick = () => AK.show("");
   $("gearBtn").addEventListener("click", () => look());
   setInterval(() => { if (!$("whoPop").hidden) look(); }, 3000);
-  API.aw = { agent: () => agent, watch, look, owed, dir: DIR, text: LINK_TEXT }; // for the tests
-  return { agent: () => agent, agm, byOf, now, isOther, mark, tell, free, setRow, owe, draw };
+  API.aw = { agent: () => agent, watch, look, owed, dir: DIR, ledger: () => TQ.ledger(), text: LINK_TEXT }; // for the tests
+  return { agent: () => agent, agm, byOf, now, isOther, mark, tell, free, setRow, put, owe, draw };
 })();
 const agm = (k) => AW.agm(k);
 function paintMark() { $("pointBtn").querySelector(".ic").replaceChildren(...AW.mark(AW.agent()).childNodes); $("pointBtn").dataset.agent = AW.agent(); AW.draw(); } // who does the work, on the Point button
@@ -1596,7 +1605,7 @@ const RQ = (() => {
     if (again) { wake(x); take([x]); Object.assign(x, { done: false, end: null, endAt: 0, stamp: false, keep: false, seen: false, re: Date.now(), opened: Date.now(), base, at: x.at || new Date().toISOString() }); sent.push(x); tab = "all"; }
     seen(uid); persist(); await writeNotes(); await pollThreads(); refresh();
     if (queue.includes(x)) return "";
-    const who = again ? AW.agent() : AW.now(x); if (again) Object.assign(x, { by: who, run: 0, ready: false, pub: 0 }); persist(); // an open note stays with the AI that has it
+    const who = again ? AW.agent() : AW.now(x); if (again) AW.put(Object.assign(x, { by: who, run: 0, ready: false, hand: false, pub: 0 })); persist(); // an open note stays with the AI that has it
     try { await AW.tell(who, [withReply(x, text)], TQ.text([withReply(x, text)]), replyWords(x, text)); persist(); return ""; }
     catch (e) { if (e.busy) { AW.owe(uid, text); return "◐ Saved. " + e.message; } return `◐ Saved, but ${agm(who)} did not hear it yet: ` + String(e.message || e); }
   }

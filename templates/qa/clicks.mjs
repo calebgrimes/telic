@@ -507,7 +507,7 @@ const BREAKS = [
   // 0.32 (the ticket queue): each one repeats only its own short run
   ...Q_BREAKS.map(([a, b, name, run]) => [a, b, name, [], run]),
   // 0.34 (who does the work)
-  ...AI_BREAKS.filter((b) => b[3] < 12).map(([a, b, name, run]) => [a, b, name, [], 21 + run]),
+  ...AI_BREAKS.filter((b) => b[3] < 14).map(([a, b, name, run]) => [a, b, name, [], 21 + run]),
 ];
 // The ticket queue: short runs, each on a fresh page.
 const QC = { api: "__app", note: (uid, text, sel) => `__app.addNote(${JSON.stringify(text)}, "", [], [${JSON.stringify(sel)}], [], ${JSON.stringify(uid)})`, sels: ["#starter h2", "#legend", "#starter p.muted"], box: { text: "pop-text", go: "pop-go" },
