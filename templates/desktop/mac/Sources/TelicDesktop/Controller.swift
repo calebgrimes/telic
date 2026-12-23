@@ -77,6 +77,7 @@ final class Controller: NSObject, OverlayDelegate {
     // point mode
     private var overlays: [OverlayPanel] = []
     private(set) var pointMode = false
+    private var seeking = false
     private var draft: [Part] = []
     private var draftRects: [Rect] = []
     private var pictures: [String: Data] = [:]        // part id -> PNG bytes, until the note is sent
@@ -158,7 +159,7 @@ final class Controller: NSObject, OverlayDelegate {
         let want = PointKey.parse(raw)
         let key = want ?? .default
         keyProblem = want == nil ? "The Point key \"\(raw ?? "")\" is not valid. Use Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. Using Alt+C." : nil
-        let status = hotkey.register(key) { [weak self] in self?.togglePoint() }
+        let status = hotkey.register(key) { [weak self] in self?.pointKey() }
         if status != noErr { keyProblem = "The Point key \(key.text) is taken by another app or refused (code \(status)). Pick another in a Telic page's Settings." }
         model.point = key.text
         setModel.key = key.symbols
@@ -434,6 +435,35 @@ final class Controller: NSObject, OverlayDelegate {
     // MARK: point mode
 
     func togglePoint() { pointMode ? exitPoint() : enterPoint() }
+
+    /// The Point key. If the app in front shows a Telic page, the key works that page's own Point button. Else it is the whole screen.
+    /// The menu's "Point on the screen" is always the whole screen.
+    func pointKey() {
+        if pointMode { exitPoint(); return }
+        guard !seeking else { return }   // the first press still looks
+        guard AXHit.trusted(), let front = PagePicker.front() else { enterPoint(); return }
+        seeking = true
+        seekPage(front.processIdentifier, until: Date().addingTimeInterval(0.6), opened: false) { [weak self] took in
+            self?.seeking = false
+            if !took { self?.enterPoint() } else if !front.isActive { front.activate() }   // its Esc and its keys must work
+        }
+    }
+
+    /// Looks again for up to 0.6 s only while a page builds its tree or its closed block opens. Other apps get one look.
+    func seekPage(_ pid: pid_t, until end: Date, opened: Bool, done: @escaping (Bool) -> Void) {
+        var opened = opened, again = opened
+        switch PagePicker.look(in: pid) {
+        case .ready(let b): done(PagePicker.press(b)); return
+        case .typing: done(true); return
+        case .closed(let b):
+            if !opened { opened = PagePicker.press(b) }
+            again = opened
+        case .building: again = true
+        case .none: break
+        }
+        guard again, Date() < end else { done(false); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.seekPage(pid, until: end, opened: opened, done: done) }
+    }
 
     func enterPoint(demo: Bool = false) {
         guard !pointMode else { return }

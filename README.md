@@ -74,7 +74,7 @@ One key turns Point mode on and off: **Alt+C** (Option+C on a Mac). It works in 
 ### One set of Settings
 Your Settings are the same in every Telic page: the Point key, Word labels, App zoom, App colors, Look, and the AI. Change one in any app, and the others show it when you go back to their window. Notes and the queue stay with each page.
 - **Installed apps share one file:** `~/.telic/settings.json`. Every app with full access (an installed app, the Mac app, Site Review, and the small block in the desktop app) reads and writes it.
-- **The desktop overlay uses the same Point key.** It reads `kit.pointKey` from that file every second.
+- **The desktop overlay uses the same Point key.** It reads `kit.pointKey` from that file every second. If the app in front shows a Telic page with its own Point button, and the page fills at least half of the window, the key turns on that page's Point mode (Mac). The key does nothing while you type in a field of that page. In every other app it points on the whole screen. To point on the whole screen in such an app too, use "Point on the screen" in the menu bar.
 - **Keys from before 0.30 carry over.** A key set for one page before 0.30 joins the shared file the next time that page starts, unless the file already has one.
 - **A browser tab cannot read files.** There, Settings use the browser's own storage, which may be kept apart for each artifact. Set the key in the plugin settings, so each new page starts with it.
 
@@ -172,7 +172,7 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 
 | Spec | Telic Desktop for the Mac |
 |---|---|
-| Version | 0.30.22 |
+| Version | 0.32.1 (the download is 0.30.22) |
 | Runs on | macOS 14 (Sonoma) or newer, Apple silicon and Intel. The Intel part was tested only through Rosetta on an Apple silicon Mac |
 | Signature | Signed with the project's own key, not notarized by Apple. macOS blocks the first open |
 | Size | About 6 MB, one menu bar app, no Dock icon |
@@ -182,7 +182,7 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 | Wait before sending | 20 s by default, 5 to 600 s |
 | Settings | Point key, wait, picture, text excerpt, Appearance (System, Light, Dark), card text size, dictation app (Superwhisper or Wispr Flow) and its key, a level for each app |
 | Network | None: no listener, no telemetry. The app rings the worker with `python3 mcp/server.py --wake` |
-| Tests | `swift test`: 43 tests (geometry, AX paths, routes, the Point key, the wait, the store, the icon path reader, the app levels) |
+| Tests | `swift test`: 44 tests (geometry, AX paths, routes, the Point key, the wait, the store, the icon path reader, the app levels) |
 
 ### Set up the worker by hand
 Write `~/.config/telic/surfaces.json`. Set `project` to the folder where the worker works. If the file exists, add only the `desktop` entry to its list.

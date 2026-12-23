@@ -15,6 +15,7 @@ Home folder: `~` on the Mac, `%USERPROFILE%` on Windows. Config folder `<cfg>`: 
 - The shared key comes first: `kit.pointKey` in `~/.telic/settings.json` (the file the Telic pages share; the value is JSON text, for example `"\"Ctrl+Alt+K\""`). An empty value means none. Read it again at least once a second.
 - Then the settings file `<cfg>/settings.json`, key `point_key`. Default `Alt+C` (Option+C on the Mac).
 - Valid: Ctrl, Alt (Option) or Meta (Cmd, the Windows key on Windows) with a letter or digit, or F1 to F12. Shift MAY be added to a valid combination. Anything else is refused with a plain message and the default is used. This is the rule of `point_key()` in `scripts/embed_feedback.py`.
+- A Telic page (an app page, Site Review, the feedback block) has the same key, but the global key takes it first. So the app looks for the page's own Point button in the front window (`pointBtn` or `aflPoint`; `aflFab` opens a closed block). If the page covers at least half of the window, the key presses that button and does not start point mode. While the person types in a field of that page, the key does nothing. The menu command always points on the whole screen. **Mac now; Windows does not do this yet.**
 - **Mac only:** Carbon `RegisterEventHotKey` (needs no permission).
 - **Windows only:** `RegisterHotKey` on a message-only window.
 - Other keys of `settings.json`: `debounce_seconds` (default 20, from 1 to 600), `picture` (false = never take a picture), `text_excerpt` (false = never copy part text), `kit_dir` (the kit folder, to find `mcp/server.py`).

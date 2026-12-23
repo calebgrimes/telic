@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.1 (2026-12-23)
+The owner's words: "the hotkey doesn't work correctly ... it does global selection". He pressed the Point key in an app that has its own Telic picker.
+- **The Point key uses the app's own picker (Mac).** Before, Telic Desktop took the key for the whole screen, and the app never got it. Now the key turns on the picker of the page in front: an app page, Site Review, or the feedback block, also when the block is closed. A second press turns it off. The page must fill at least half of the window, and the key does nothing while you type in one of its fields.
+- **Other apps are as before.** The key points on the whole screen. "Point on the screen" in the menu bar does that in every app.
+- **Not on Windows yet.**
+
 ## 0.32.0 (2026-12-22)
 The owner's words: "lets also adjust teh queue to auto archive completed items in telic."
 - **The app page and Site Review have the ticket queue.** One panel replaces the notes list and the old Requests list. It has the look and the behavior of the embed block: six views, select all, Send, Clear, Delete with Undo, Bring back, and a conversation for each request with a reply field.
