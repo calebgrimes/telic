@@ -75,7 +75,7 @@ Other switches of `TelicDesktop.exe`:
 - `--pick X,Y`: print the part at a screen pixel as JSON, then exit. It only reads.
 - `--shot-test <dir>`: run the real windows against a test store (set `TELIC_DESKTOP_DIR`, `TELIC_NO_WAKE=1` and `TELIC_SHARED_SETTINGS` first). It hovers a card picture, drags a card with real mouse events, opens the review list, picks with Shift-click and a frame, presses Esc, opens Settings, and writes a picture of each to `<dir>`. It prints PASS or FAIL for each check. It needs an unlocked screen.
 - `--panels-png <dir>`: draw every panel (comment box, chip, notes list, the four cards, review list, Settings) in the light and the dark look with fixed example words, one PNG each. It reads no store and sends nothing. It needs a Windows desktop session.
-- `--version`: print the version (the same number as the Mac build).
+- `--version`: print the version. It is the Mac version that this build matches. It can be lower than the plugin version.
 - Test variables: `TELIC_DESKTOP_DIR`, `TELIC_NO_WAKE=1` (no worker ring, no dialog), `TELIC_KIT`.
 
 ## Known gaps

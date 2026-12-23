@@ -134,16 +134,18 @@ struct PanelHead<Right: View>: View {
     }
 }
 
-struct Row: Identifiable, Equatable {
-    var id: String; var surface: String; var word: String; var title: String; var text: String; var queued: Bool
-    var ico: Ico { word == "DONE" ? .done : word == "DROPPED" ? .cancel : word == "WAITING" ? .waiting : .working }
-    var color: Color { word == "DONE" || (word != "WAITING" && word != "DROPPED") ? Theme.accent : Theme.agent }
-    var tip: String {
-        switch word {
-        case "DONE": "Done: Claude finished this note"
-        case "DROPPED": "Dropped: this note was not done"
-        case "WAITING": "Waiting: it goes out when the wait ends"
-        default: "\(word.capitalized): Claude has this note"
+/// How each state looks: an icon, a word, a color, and what it means. The words are the ones of the Telic pages.
+extension RequestState {
+    var look: (ico: Ico, word: String, color: Color, tip: String) {
+        switch self {
+        case .waiting: (.waiting, "Waiting", Theme.agent, "Not sent yet. It goes when the wait ends, or press Send.")
+        case .held: (.failed, "Not sent", Theme.agent, "The send did not work. Press Send to try again.")
+        case .working: (.working, "With Claude", Theme.accent, "Claude has it")
+        case .asks: (.asks, "Asks you", Theme.agent, "Claude needs your answer")
+        case .answered: (.reply, "Answered", Theme.accent, "Claude answered your last reply and did not change its result")
+        case .done: (.done, "Done", Theme.accent, "The change is made")
+        case .failed: (.failed, "Failed", Theme.agent, "It did not work. Reply to try again.")
+        case .dropped: (.cancel, "Dropped", Theme.mute, "This change was stopped")
         }
     }
 }
@@ -160,10 +162,29 @@ struct CardItem: Identifiable, Equatable {
 }
 
 final class Model: ObservableObject {
-    @Published var rows: [Row] = []
+    @Published var requests: [Request] = []
+    @Published var tab = RequestTab.all
+    @Published var picked = Set<String>()
+    @Published var open: String? = nil            // the request whose conversation shows; nil: the list
+    @Published var cursor: String? = nil          // the row that the arrow keys are on
+    @Published var talk: [TalkLine] = []
+    @Published var question: Store.Question? = nil
+    @Published var thumb: URL? = nil
+    @Published var undo: String? = nil
+    @Published var panelError: String? = nil
+    @Published var notice: String? = nil         // a file was damaged: it shows until the person closes it
+    @Published var minute = 0                     // the ages on the rows are drawn again when it changes
+    let sight = Sighting()
+    var list: RequestList { RequestList(requests, tab: tab, picked: picked) }
+    var current: Request? { requests.first { $0.id == open } }
+
     @Published var waiting = 0
     @Published var seconds: Int? = nil
     @Published var paused = false
+    @Published var manual = false                 // Send after: only when I press Send
+    @Published var held = false                   // the last send did not work
+    @Published var canDictate = false
+    @Published var draftShot: NSImage? = nil      // the picture of the first picked part
     @Published var status: StatusLine? = nil
     @Published var draftNames: [String] = []
     @Published var draftText = ""
@@ -171,6 +192,12 @@ final class Model: ObservableObject {
     @Published var pictureNote: String? = nil     // "no picture" reason, or nil when a picture is possible
     @Published var error: String? = nil
     @Published var point: String = "Alt+C"
+}
+
+/// Where the rows of the list are now, so that a row counts as seen only when it is on the screen. Not published: it changes with each scroll.
+final class Sighting {
+    var rows: [String: CGRect] = [:], height: CGFloat = 0
+    var visible: [String] { rows.filter { Sight.visible(top: $0.value.minY, bottom: $0.value.maxY, height: height) }.map(\.key) }
 }
 
 /// A state icon alone, with its words in the hover text.
@@ -184,14 +211,21 @@ struct CommentView: View {
     var send: () -> Void
     var cancel: () -> Void
     var remove: (Int) -> Void = { _ in }
+    var mic: () -> Void = {}
     @FocusState private var focus: Bool
     var n: Int { m.draftNames.count }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+            if let img = m.draftShot {
+                Image(nsImage: img).resizable().aspectRatio(contentMode: .fill).frame(width: 52, height: 36).clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.edge)).help("The part you pointed at").accessibilityLabel("Picture of the part")
+            }
             PanelHead(title: m.draftNames.first ?? "", line: n > 1 ? "\(n) parts · one note for all" : m.editing ? "Edit your note" : "1 part · Shift-click to add more",
                       tip: "\(n) part\(n == 1 ? "" : "s") picked. Shift-click another part to add it; Shift-click a picked part to take it out.",
                       titleTip: m.draftNames.joined(separator: ", ")) {
                 if let why = m.pictureNote { Badge(ico: .noPicture, word: "no picture", color: Theme.agent, tip: "No picture goes with this note. \(why)") }
+            }
             }
             if n > 1 {
                 // One chip per pick, numbered as on the screen; ✕ takes that one out.
@@ -224,8 +258,12 @@ struct CommentView: View {
             }
             .background(RoundedRectangle(cornerRadius: 8).fill(Theme.field))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(focus ? Theme.accent.opacity(0.7) : Theme.fieldEdge, lineWidth: 1))
-            .help("Write what should change. Return makes a new line; Command+Return sends.")
+            .help("Write what should change. Return makes a new line; Command+Return adds it.")
             HStack(spacing: 8) {
+                if m.canDictate {
+                    Button(action: mic) { TIcon(.mic, 13) }.buttonStyle(GhostStyle(size: 28))
+                        .help("Dictate with your dictation app").accessibilityLabel("Dictate")
+                }
                 if let e = m.error {
                     HStack(spacing: 4) { TIcon(.cancel, 11); Text(e).font(.system(size: 11.5, weight: .semibold)).lineLimit(2) }
                         .foregroundStyle(Theme.agent).help(e)
@@ -234,11 +272,11 @@ struct CommentView: View {
                 Button(action: cancel) { TIcon(.cancel, 13) }.buttonStyle(GhostStyle(size: 28))
                     .help("Cancel this note (Esc). Nothing is sent.").accessibilityLabel("Cancel")
                 Button(action: send) {
-                    HStack(spacing: 6) { Text(m.editing ? "Save" : "Send"); Text("⌘↩").font(.system(size: 11, weight: .semibold)).opacity(0.75) }
+                    HStack(spacing: 6) { Text(m.editing ? "Save" : "Add"); Text("⌘↩").font(.system(size: 11, weight: .semibold)).opacity(0.75) }
                 }
                 .keyboardShortcut(.return, modifiers: .command).buttonStyle(PrimaryStyle())
-                .help(m.editing ? "Save the note (Command+Return)" : "Send the note (Command+Return). It waits in the notes list, then goes to Claude when Point ends.")
-                .accessibilityLabel(m.editing ? "Save" : "Send")
+                .help(m.editing ? "Save the note (Command+Return)" : "Add it to Requests (Command+Return). It goes to Claude when the wait ends.")
+                .accessibilityLabel(m.editing ? "Save" : "Add")
             }
         }
         .padding(14).frame(width: 360)
@@ -250,11 +288,12 @@ struct CommentView: View {
 struct ChipView: View {
     @ObservedObject var m: Model
     var open: () -> Void
+    var waits: String { m.held ? "Not sent: press Send to try again" : m.paused ? "Paused: the wait stops while a Telic panel is open" : m.manual ? "They wait until you press Send" : "Waiting to send" }
     var body: some View {
         Button(action: open) {
             HStack(spacing: 6) {
                 if m.waiting > 0 {
-                    Glyph(ico: m.paused ? .pause : .waiting, color: Theme.agent, label: m.paused ? "Paused: the wait stops while you point" : "Waiting to send", size: 13)
+                    Glyph(ico: m.held ? .failed : m.paused ? .pause : .waiting, color: Theme.agent, label: waits, size: 13)
                     Text("\(m.waiting)").font(.system(size: 12, weight: .bold))
                     if let s = m.seconds, !m.paused { Text("\(s)s").font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.mute) }
                 }
@@ -268,67 +307,25 @@ struct ChipView: View {
             .overlay(Capsule().strokeBorder((m.status?.good == true && m.waiting == 0 ? Theme.accent : Theme.agent).opacity(0.8), lineWidth: 1.5))
         }
         .buttonStyle(.plain)
-        .help("\(m.waiting) note\(m.waiting == 1 ? "" : "s") waiting\(m.seconds.map { ", sent in \($0) s" } ?? ""). Click to open the notes list.")
+        .help("\(m.waiting) note\(m.waiting == 1 ? "" : "s") waiting\(m.seconds.map { ", sent in \($0) s" } ?? ""). \(waits). Click to open Requests.")
         .accessibilityLabel("\(m.waiting) notes waiting\(m.seconds.map { ", \($0) seconds left" } ?? "")\(m.status.map { ". \($0.word)" } ?? "")")
     }
 }
 
-struct ListView: View {
-    @ObservedObject var m: Model
-    var edit: (Row) -> Void
-    var delete: (Row) -> Void
-    var deleteAll: () -> Void
-    var sendNow: () -> Void
-    var close: () -> Void
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            PanelHead(title: "Notes", line: "\(m.rows.count) in all · \(m.waiting) waiting", ico: .notes,
-                      tip: "Your notes: \(m.rows.count) in all; \(m.waiting) wait to be sent") {
-                Button(action: sendNow) { TIcon(.send, 13) }.buttonStyle(GhostStyle(size: 28, tint: Theme.accent))
-                    .help(m.waiting == 0 ? "Send now: no notes are waiting" : "Send the \(m.waiting) waiting note\(m.waiting == 1 ? "" : "s") now, without the wait")
-                    .accessibilityLabel("Send now").disabled(m.waiting == 0)
-                Button(action: deleteAll) { TIcon(.delete, 13) }.buttonStyle(GhostStyle(size: 28, tint: Theme.agent))
-                    .help(m.waiting == 0 ? "Delete all: no notes are waiting" : "Delete the \(m.waiting) waiting note\(m.waiting == 1 ? "" : "s"). Sent notes stay.")
-                    .accessibilityLabel("Delete all").disabled(m.waiting == 0)
-                Button(action: close) { TIcon(.cancel, 12) }.buttonStyle(GhostStyle(size: 28))
-                    .help("Close the list (Esc)").accessibilityLabel("Close")
-            }
-            if m.rows.isEmpty {
-                Text("No notes yet. Press \(m.point) and click a part of any app.").font(.system(size: 12)).foregroundStyle(Theme.mute)
-                    .padding(.vertical, 6)
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(m.rows) { r in
-                        HStack(alignment: .top, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 6) {
-                                    Badge(ico: r.ico, word: r.word.lowercased(), color: r.color, tip: r.tip, size: 10)
-                                    Text(r.title).font(.system(size: 11)).foregroundStyle(Theme.mute).lineLimit(1).help(r.title)
-                                }
-                                Text(r.text).font(.system(size: 13)).lineLimit(2).help(r.text)
-                            }
-                            Spacer(minLength: 4)
-                            if r.queued {
-                                Button { edit(r) } label: { TIcon(.edit, 12) }.buttonStyle(GhostStyle(size: 24))
-                                    .help("Edit this note before it goes").accessibilityLabel("Edit")
-                                Button { delete(r) } label: { TIcon(.delete, 12) }.buttonStyle(GhostStyle(size: 24, tint: Theme.agent))
-                                    .help("Delete this note. It is not sent.").accessibilityLabel("Delete")
-                            }
-                        }
-                        .padding(.vertical, 9).padding(.horizontal, 2).frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(Rectangle().fill(Theme.edge).frame(height: 1), alignment: .bottom)
-                    }
-                }
-            }.frame(maxHeight: 300)
-        }
-        .padding(14).frame(width: 400)
-        .frost()
+/// The words typed on one request and not sent, and why the last ones were not saved. Its card and its conversation share it, so a half-typed
+/// reply never moves to another request. A plain object, because @State is a macro that the Command Line Tools cannot build.
+final class TextBox: ObservableObject {
+    @Published var text = ""; @Published var error: String? = nil
+    var typed: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Send the words. The field is free at once; words that were not saved come back with the reason.
+    func go(_ send: (String) -> String?) {
+        guard typed else { return }
+        let t = text; text = ""; error = nil
+        if let why = send(t.trimmingCharacters(in: .whitespacesAndNewlines)) { text = t; error = why }
     }
 }
-
-/// The words typed in one card, and the side its pointer is on. A plain object, because @State is a macro that the Command Line Tools cannot build.
-final class TextBox: ObservableObject { @Published var text = ""; @Published var tail: Edge? = nil }
+/// The side a card's pointer is on.
+final class Tail: ObservableObject { @Published var edge: Edge?; init(_ e: Edge? = nil) { edge = e } }
 
 /// The Telic mark: the logo's two open triangles, ink over orange, on a light or a dark card.
 struct TelicMark: View {
@@ -354,7 +351,8 @@ struct TelicMark: View {
 struct CardView: View {
     var item: CardItem
     @ObservedObject var box: TextBox
-    var reply: (String) -> Void       // the person's words: a reply, or the text answer
+    @ObservedObject var tail = Tail()
+    var reply: (String) -> String?    // the person's words: a reply, or the text answer. It gives back why they were not saved, or nil.
     var choose: (String) -> Void      // a choice button
     var dismiss: () -> Void
     var size = CardTextSize.system     // the person's text size choice: every font, the width and the picture grow with it
@@ -382,7 +380,7 @@ struct CardView: View {
                       tip: badge.word == "done" ? "Done: Claude finished this change" : item.kind == .question ? "Claude asks you a question" : "Working: Claude has this note", size: s)
                 if item.kind != .done {
                     Button(action: dismiss) { TIcon(.cancel, s - 2) }.buttonStyle(GhostStyle(size: s + 11))
-                        .help("Hide this card. It waits in Review.").accessibilityLabel("Hide")
+                        .help(item.kind == .question ? "Hide this card. The question waits in Requests." : "Close this card. The conversation stays in Requests.").accessibilityLabel("Hide")
                 }
             }
             if !item.you.isEmpty, item.kind != .question {
@@ -406,9 +404,10 @@ struct CardView: View {
                 }
             }
             bar
+            if let e = box.error { ErrorLine(text: e, size: s) }
         }
         .padding(12).frame(width: 340 * k)
-        .modifier(Frost(shape: Bubble(tail: box.tail)))
+        .modifier(Frost(shape: Bubble(tail: tail.edge)))
         .padding(9)   // room for the pointer
     }
 
@@ -433,7 +432,7 @@ struct CardView: View {
                 Button(action: mic) { TIcon(.mic, p - 1) }.buttonStyle(GhostStyle(size: p + 11))
                     .help("Dictate your reply with your dictation app").accessibilityLabel("Dictate")
             }
-            if !box.text.trimmingCharacters(in: .whitespaces).isEmpty {
+            if box.typed {
                 Button(action: go) { TIcon(.send, p - 1) }.buttonStyle(GhostStyle(size: p + 11, tint: Self.sky))
                     .help("Send your reply (Return)").accessibilityLabel("Send")
             } else if item.kind == .done {
@@ -445,7 +444,16 @@ struct CardView: View {
         .background(RoundedRectangle(cornerRadius: 8).fill(Theme.field))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.fieldEdge))
     }
-    func go() { let t = box.text.trimmingCharacters(in: .whitespaces); if !t.isEmpty { reply(t); box.text = "" } }
+    func go() { box.go(reply) }
+}
+
+/// A failure, in words, with its icon.
+struct ErrorLine: View {
+    var text: String; var size: CGFloat = 12
+    var body: some View {
+        HStack(alignment: .top, spacing: 5) { TIcon(.failed, size + 1); Text(text).font(.system(size: size, weight: .semibold)).fixedSize(horizontal: false, vertical: true) }
+            .foregroundStyle(Theme.agent).accessibilityElement(children: .combine)
+    }
 }
 
 /// Tells when the pointer is over the view. It uses its own tracking area that works in any window state, so a card panel that never takes focus still reports it.
@@ -481,49 +489,6 @@ struct ZoomPicture: View {
     }
 }
 
-/// The cards that wait for review, and the one on show.
-final class ReviewModel: ObservableObject {
-    @Published var items: [CardItem] = []
-    @Published var index = 0
-}
-
-/// The review list: ‹ 1 / 3 › over one card. A card leaves the list when the person replies, answers, hides it, or presses ✔ Got it.
-struct ReviewView: View {
-    @ObservedObject var m: ReviewModel
-    @ObservedObject var box: TextBox
-    var reply: (CardItem, String) -> Void
-    var dismiss: (CardItem) -> Void
-    var close: () -> Void
-    var moved: () -> Void
-    var size = CardTextSize.system
-    var zoom: (NSImage?) -> Void = { _ in }   // the same large picture as on a card
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                step(.back, "Back to the change before", -1)
-                Text(m.items.isEmpty ? "" : "\(min(m.index, m.items.count - 1) + 1) / \(m.items.count)").font(.system(size: NSFont.systemFontSize - 1 + size.bump, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Theme.mute).help("Change \(m.index + 1) of \(m.items.count) waiting for your review").accessibilityLabel("Change \(m.index + 1) of \(m.items.count)")
-                step(.next, "On to the next change", 1)
-                Spacer()
-                Button(action: close) { TIcon(.cancel, NSFont.systemFontSize - 2 + size.bump) }.buttonStyle(GhostStyle(size: 24))
-                    .help("Close the review; the count stays in the menu bar").accessibilityLabel("Close")
-            }
-            .padding(.horizontal, 20).padding(.top, 10)
-            if m.items.indices.contains(m.index) {
-                let item = m.items[m.index]
-                CardView(item: item, box: box, reply: { reply(item, $0) }, choose: { reply(item, $0) }, dismiss: { dismiss(item) }, size: size, zoom: zoom).id(item.id)
-            }
-        }
-        .background(RoundedRectangle(cornerRadius: 18).fill(Theme.frame.opacity(0.94)))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.edge))
-    }
-    func step(_ icon: Ico, _ word: String, _ d: Int) -> some View {
-        Button { m.index = (m.index + d + m.items.count) % max(1, m.items.count); box.text = ""; moved() } label: {
-            TIcon(icon, NSFont.systemFontSize - 1 + size.bump)
-        }.buttonStyle(GhostStyle(size: 24, tint: Theme.ink)).disabled(m.items.count < 2).help(word).accessibilityLabel(word)
-    }
-}
-
 /// A rounded card with a small pointer on one side, toward the part it answers.
 struct Bubble: Shape {
     var tail: Edge?
@@ -546,7 +511,9 @@ final class SettingsModel: ObservableObject {
     @Published var key = "⌥P"
     @Published var recording = false
     @Published var problem: String? = nil
-    @Published var wait = 20
+    @Published var sendAfter = ""     // kit.sendAfter: "", "5", "15", "30", "60" or "0"
+    @Published var normal = 20         // the wait that Normal means
+    @Published var pops = true         // kit.popReplies
     @Published var picture = true
     @Published var excerpt = true
     @Published var cardText = CardTextSize.system
@@ -588,9 +555,16 @@ struct SettingsView: View {
                         .foregroundStyle(Theme.agent).padding(.horizontal, 12).padding(.bottom, 6)
                 }
                 line
-                row("Wait before sending", "After your last note, Telic waits this long, then sends all notes at once. A new note starts the wait again.") {
-                    Stepper(value: $s.wait, in: 5...600, step: 5) { Text("\(s.wait) s").monospacedDigit() }
-                        .onChange(of: s.wait) { changed() }.accessibilityLabel("Wait before sending, \(s.wait) seconds")
+                row("Send after", "Telic waits this long after your last request, then sends them all. The Telic pages use the same choice.") {
+                    Picker("", selection: $s.sendAfter) {
+                        ForEach(SharedSettings.sendAfterChoices, id: \.self) { Text($0.isEmpty ? "Normal (\(s.normal) s)" : $0 == "0" ? "Only when I press Send" : "\($0) s").tag($0) }
+                    }
+                    .labelsHidden().pickerStyle(.menu).frame(width: 180).onChange(of: s.sendAfter) { changed() }.accessibilityLabel("Send after")
+                }
+                line
+                row("Pop up replies", "On: a card opens when a reply comes. Off: only the count in the menu bar changes, and the reply waits in Requests.") {
+                    Toggle("", isOn: $s.pops).labelsHidden().toggleStyle(.switch).tint(Theme.accent).onChange(of: s.pops) { changed() }
+                        .accessibilityLabel("Pop up replies")
                 }
                 line
                 row("Picture of the part", "A small picture of the part goes with the note. It stays on this Mac. It needs Screen Recording.") {

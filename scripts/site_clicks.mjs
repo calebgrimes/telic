@@ -317,7 +317,7 @@ const BREAKS = [
   // 0.32 (the ticket queue): each one repeats only its own short run
   ...Q_BREAKS.map(([a, b, name, run, site]) => [site || a, b, name, [], run]),
   // 0.34 (who does the work)
-  ...AI_BREAKS.map(([a, b, name, run]) => [a, b, name, [], 21 + run]),
+  ...AI_BREAKS.map(([a, b, name, run]) => [a, b, name, [], 22 + run]),
 ];
 const base = readFileSync(join(out, "review.html"), "utf8");
 const fake = readFileSync(join(kit, "templates", "qa", "fake.js"), "utf8") + '\nwindow.claude = { use: async (n) => (n === "desktop" ? window.__deskFake : null) };\n';
@@ -776,7 +776,7 @@ try {
       code ||= ok ? 0 : 1;
     }
   } else {
-    // ONLY=6 runs one page only (0 = the first page, 1 to 6 = visit2 to visit7, 7 to 27 = the ticket queue, 28 to 43 = who does the work)
+    // ONLY=6 runs one page only (0 = the first page, 1 to 6 = visit2 to visit7, 7 to 28 = the ticket queue, 29 to 44 = who does the work)
     const lines = [[false, steps], [true, visit2], [true, visit3], [true, visit4], [true, visit5], [true, visit6], [true, visit7], ...QR.map((l) => [true, l])].flatMap(([g, l], i) => !process.env.ONLY || process.env.ONLY.split(",").includes(String(i)) ? runOnce(null, g, l) : []).concat(sameBlocks()), failed = lines.filter((l) => l.startsWith("✖"));
     console.log(lines.join("\n"));
     console.log(`${failed.length ? "✖" : "✔"} ${lines.length - failed.length} PASS, ${failed.length} FAIL`);

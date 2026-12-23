@@ -4,6 +4,9 @@ One surface = one store folder, ~/.config/telic/desktop/surfaces/<surface id>/ (
 TELIC_DESKTOP_DIR). The overlay writes there; the project folder in the config is only where the worker works.
   .kit/notes.json      the sent notes (the overlay is the only writer); .kit/threads/, .kit/whats-new.json, .kit/collected.json
   changes.md           the ledger: collect adds a WORKING row for each note, mark_done sets DONE (as the Blender surface does)
+                       A person's reply on a note that ended sets its row back to WORKING when the worker gets the reply, so the
+                       next mark_done is a new result for the overlay, also with the same words
+  .kit/ends.json       {note id: {"at", "count"}}: the time of the last mark_done of a note, and how many there were
   ask/<id>.json        questions; the overlay writes answer and answeredAt
 Everything else (collect, ask, answers, reply, mark_done, whats_new) works as in website.py and blender.py.
 For ask, `part` is a part id or a note id from collect_notes: the overlay shows the question at that part.
@@ -53,6 +56,52 @@ class Desktop(Blender):
             self.kit.mkdir(parents=True, exist_ok=True)
             return {"notes": [], "delivery": "pull: .kit/notes.json in the store folder, written by the overlay"}
         return super()._collect()
+
+    def replies(self):
+        new = super().replies()
+        again = self.reopen({r["note_id"] for r in new})
+        for r in new:
+            if r["note_id"] in again:
+                r["row"] = "WORKING again. Call mark_done when you end, also if the reply needed only words."
+        return new
+
+    def mark_done(self, ids, commit, assumed, summary):
+        """Also record each end. ends.json goes first, so the overlay never sees a DONE row without its entry."""
+        f = self.kit / "ends.json"
+        try:
+            old = self._json("ends.json", {})
+        except ToolError:
+            old = {}  # damaged: start again, a lost count must not stop the worker
+        old = old if isinstance(old, dict) else {}
+        def count(i):
+            e = old.get(i)
+            return e["count"] if isinstance(e, dict) and isinstance(e.get("count"), int) else 0
+        now = now_iso()
+        write_atomic(f, json.dumps({**old, **{i: {"at": now, "count": count(i) + 1} for i in ids}}, indent=1))
+        try:
+            return super().mark_done(ids, commit, assumed, summary)
+        except Exception:
+            write_atomic(f, json.dumps(old, indent=1))
+            raise
+
+    def reopen(self, ids):
+        """Set the ended rows of these notes back to WORKING. Not for a note that the person deleted. Returns the ids set."""
+        if not ids or not self.ledger.is_file():
+            return set()
+        try:
+            gone = {str(n.get("id")) for n in self.saved() if isinstance(n, dict) and n.get("status") == "dropped"}
+            rows, lines = self.rows()
+            got = set()
+            for i, c in rows:
+                if c[0] in ids - gone and c[2].upper().startswith(("DONE", "FAIL", "DROPPED")):
+                    c[2] = "WORKING"
+                    lines[i] = "| " + " | ".join(c) + " |"
+                    got.add(c[0])
+            if got:
+                write_atomic(self.ledger, "\n".join(lines))
+            return got
+        except (OSError, ToolError):
+            return set()  # the reply is marked as read already, so the worker must still get it
 
     # ---- hand-off ------------------------------------------------------------------
 
@@ -120,13 +169,17 @@ class Desktop(Blender):
         if new:
             with open(seen_f, "a") as h:
                 h.write("".join(x + "\n" for x in new))
+        self.reopen(got)
         return sorted(got)
 
-    def replies_waiting(self):
-        """True if any person message in a thread is unread (read only)."""
+    def replies_waiting(self, stops=False):
+        """True if any person message in a thread is unread (read only). The stop message of a deleted note counts only with stops: it must reach a worker that runs, and start none."""
+        gone = set() if stops else {str(n.get("id")) for n in self.saved() if isinstance(n, dict) and n.get("status") == "dropped"}
         seen_f = self.threads / ".seen"
         seen = set(seen_f.read_text().split()) if seen_f.is_file() else set()
         for f in sorted(self.threads.glob("*.json")) if self.threads.is_dir() else []:
+            if f.stem in gone:
+                continue
             try:
                 msgs = json.loads(f.read_text())["messages"]
             except (OSError, ValueError, KeyError, TypeError):

@@ -16,7 +16,7 @@ Telic is an AI feedback loop for any surface: a website, an app, a TV screen, a 
 
 The loop is a small protocol, not a product tied to one tool. Each kind of surface gets an adapter that speaks the protocol. Each kind of AI gets a setting that says which command to run. Today the kit ships these:
 
-- **Surfaces:** any app on your Mac screen (Telic Desktop, a menu bar overlay), a Claude artifact app, a Mac app of its own, a static website (Site Review), a TV home screen through the doorbell, and Blender (an add-on in the 3D viewport; see [templates/blender/README.md](templates/blender/README.md)). A new kind of surface needs one adapter ([protocol/surface-contract.md](protocol/surface-contract.md)).
+- **Surfaces:** any app on your Mac screen (Telic Desktop, a menu bar overlay; also a [Windows build](templates/desktop/windows/README.md) with limits), a Claude artifact app, a Mac app of its own, a static website (Site Review), a TV home screen through the doorbell, and Blender (an add-on in the 3D viewport; see [templates/blender/README.md](templates/blender/README.md)). A new kind of surface needs one adapter ([protocol/surface-contract.md](protocol/surface-contract.md)).
 - **Agents:** Claude Code is the first supported agent. Any agent that speaks MCP can use the same tools through `mcp/server.py`. Codex and Gemini are picked in the gear's AI row (Gemini already runs the quick step); neither is tested end to end as the worker yet ([docs/help-wanted-agents.md](docs/help-wanted-agents.md)).
 
 Three surfaces are ready to use today:
@@ -74,7 +74,7 @@ One key turns Point mode on and off: **Alt+C** (Option+C on a Mac). It works in 
 ### One set of Settings
 Your Settings are the same in every Telic page: the Point key, Word labels, App zoom, App colors, Look, and the AI. Change one in any app, and the others show it when you go back to their window. Notes and the queue stay with each page.
 - **Installed apps share one file:** `~/.telic/settings.json`. Every app with full access (an installed app, the Mac app, Site Review, and the small block in the desktop app) reads and writes it.
-- **The desktop overlay uses the same Point key.** It reads `kit.pointKey` from that file every second.
+- **The desktop overlay uses the same Point key.** It reads `kit.pointKey` from that file every second. If the app in front shows a Telic page with its own Point button, and the page fills at least half of the window, the key turns on that page's Point mode (Mac). The key does nothing while you type in a field of that page. In every other app it points on the whole screen. To point on the whole screen in such an app too, use "Point on the screen" in the menu bar.
 - **Keys from before 0.30 carry over.** A key set for one page before 0.30 joins the shared file the next time that page starts, unless the file already has one.
 - **A browser tab cannot read files.** There, Settings use the browser's own storage, which may be kept apart for each artifact. Set the key in the plugin settings, so each new page starts with it.
 
@@ -138,10 +138,10 @@ The app takes your notes. An AI worker on your Mac answers them, so you also nee
 
 ### How it works
 1. **Point.** Press the Point key (Option+C). Click a part of any app: a button, a window, a file on the desktop. Drag a frame to pick one whole area (a widget, a panel), with its picture and the names of the parts inside it. Hold Shift to add more parts; each one gets a number. Shift-click a picked part, or its ✕ in the comment box, to take it out.
-2. **Write.** Type what should change and press Command+Return. The note waits 20 seconds in the notes list, so you can make several notes in one pass, edit them, or send now.
+2. **Write.** Type what should change and press Command+Return. The note waits 20 seconds in the Requests panel, so you can make several notes in one pass, edit them, or send now: all of them, or only the ones you pick.
 ![Claude answers on a card next to the button it is changing](docs/images/desktop-answer-light.gif)
 
-3. **The worker answers at the part.** The note goes to the AI worker for that app. Its answer comes back on a card next to the part: what it will do (working), a question with choices (asks), or what changed (done). Reply on the card, type an answer, or dictate one. If the app is closed when the answer comes, the card waits: the menu bar icon shows a count, and Review walks you through each change.
+3. **The worker answers at the part.** The note goes to the AI worker for that app. Its answer comes back on a card next to the part: what it will do (working), a question with choices (asks), or what changed (done). Reply on the card, type an answer, or dictate one. If the app is closed when the answer comes, the answer waits: the menu bar icon shows a count, and Requests > For you lists it. Every request keeps its conversation there, also after you clear it.
 
 ![The whole loop in dark mode: point, write, wait, Claude answers at the button, done](docs/images/desktop-loop-dark.gif)
 
@@ -172,17 +172,17 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 
 | Spec | Telic Desktop for the Mac |
 |---|---|
-| Version | 0.30.22 |
+| Version | 0.32.1 (the download is 0.30.22) |
 | Runs on | macOS 14 (Sonoma) or newer, Apple silicon and Intel. The Intel part was tested only through Rosetta on an Apple silicon Mac |
 | Signature | Signed with the project's own key, not notarized by Apple. macOS blocks the first open |
 | Size | About 6 MB, one menu bar app, no Dock icon |
 | Built with | Swift, SwiftUI and AppKit. Command Line Tools are enough; no Xcode |
 | Permissions | Accessibility (required). Screen Recording (optional: a picture of the part). The app never asks by itself; it shows one card that names the pane. Per app: Off, Name only, Name and text, or Full |
 | Point key | Option+C by default. Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. The same key as the Point key in every Telic page |
-| Wait before sending | 20 s by default, 5 to 600 s |
-| Settings | Point key, wait, picture, text excerpt, Appearance (System, Light, Dark), card text size, dictation app (Superwhisper or Wispr Flow) and its key, a level for each app |
+| Send after | Normal (20 s, or `debounce_seconds` in the app's `settings.json`), 5, 15, 30 or 60 s, or only when you press Send. The same choice as in every Telic page |
+| Settings | Point key, Send after, Pop up replies, picture, text excerpt, Appearance (System, Light, Dark), card text size, dictation app (Superwhisper or Wispr Flow) and its key, a level for each app |
 | Network | None: no listener, no telemetry. The app rings the worker with `python3 mcp/server.py --wake` |
-| Tests | `swift test`: 43 tests (geometry, AX paths, routes, the Point key, the wait, the store, the icon path reader, the app levels) |
+| Tests | `swift test`: 103 tests (geometry, AX paths, routes, the Point key, the wait, the store, the rules of the Requests panel, the icon path reader, the app levels) |
 
 ### Set up the worker by hand
 Write `~/.config/telic/surfaces.json`. Set `project` to the folder where the worker works. If the file exists, add only the `desktop` entry to its list.
@@ -202,7 +202,7 @@ Run `claude` once in that folder and accept the trust question. The app also nee
 - **Build it:** `cd templates/desktop/mac && swift build`. `scripts/make-app.sh` makes `.build/Telic Desktop.app`. It installs nothing and adds no login item. Run `scripts/make-signing-key.sh` once per Mac, so a rebuild keeps the permission switches.
 - **Routes:** `~/.config/telic/desktop/routes.json` says which app goes to which surface (by bundle id, window title or localhost port). An app with no route goes to the surface `desktop`. Add a surface with adapter `desktop` to `~/.config/telic/surfaces.json` (see `mcp/surfaces.example.json`).
 - **Pictures for a review:** `TelicDesktop --panels-png DIR` draws every panel in light and dark, with sample data and no permission.
-- **Windows:** a Windows build with the same look and icons is in progress (draft pull request #68). The design is in `protocol/desktop.md` (UI Automation and a topmost layered window).
+- **Windows:** a Windows build exists. See [templates/desktop/windows/README.md](templates/desktop/windows/README.md). In `templates/desktop/windows`, run `build.cmd`. It writes `build\TelicDesktop.exe`. Limits: it matches the Mac build at 0.30.18. It does not have the levels for each app (0.30.19) yet. The automatic start of the AI worker is not proven on Windows (see "Known gaps" in the Windows README). The design is in `protocol/desktop.md` (UI Automation and a topmost layered window).
 - **Check it:** `cd templates/desktop/mac && swift test`, `python3 mcp/selftest.py`, `python3 protocol/conformance.py protocol/examples/desktop`.
 
 ## Artifact or Mac app?
@@ -321,14 +321,15 @@ Both targets:
 - An AI agent on the same computer to run the worker. Claude Code (the `claude` command) is the only one that the desktop app can start today. Your app, Site Review and the embedded block can also start another AI that you linked ([docs/link-an-agent.md](docs/link-an-agent.md)). They still need Claude Code: it checks each change of another AI and puts it in.
 - `python3` and `node` 22 or newer for the checks. Google Chrome for screenshots.
 - Before the first change, run `claude` once in the app's folder and accept the trust question. Otherwise Claude Code refuses to start the worker there ("Workspace not trusted").
-- macOS first. The starter app runs its commands through `/bin/zsh`, so it does not work on Windows as is. On Windows, the MCP server, the Blender add-on, and the doorbell work (0.27.2; see Doorbell > Install on Windows), and `python3` must be a real Python (not the Microsoft Store alias).
+- macOS first. The starter app runs its commands through `/bin/zsh`, so it does not work on Windows as is. On Windows, the MCP server, the Blender add-on, and the doorbell work (0.27.2; see Doorbell > Install on Windows), and `python3` must be a real Python (not the Microsoft Store alias). Telic Desktop also has a Windows build, with limits (see below).
 
 Artifact:
 - The Claude desktop app, with "Install as app" for artifacts.
 - Each person publishes their own copy of their app. The "full access" permission works only on an artifact from the person's own organization.
 
 Telic Desktop (the screen overlay):
-- macOS 14 or newer, `python3`, Claude Code, and the Telic plugin. You need the Xcode Command Line Tools only to build the app yourself.
+- Mac: macOS 14 or newer, `python3`, Claude Code, and the Telic plugin. You need the Xcode Command Line Tools only to build the app yourself.
+- Windows: Windows 10 or 11, and Python 3.9 or newer on the PATH. Build it with the C# compiler that ships with Windows. See the [Windows build](templates/desktop/windows/README.md) and its limits.
 
 Mac app:
 - `npm`. `npm install` fetches Electron (about 250 MB) from the npm registry. The versions are pinned exactly: `electron` 45.5.0 and `@electron/packager` 20.3.1.

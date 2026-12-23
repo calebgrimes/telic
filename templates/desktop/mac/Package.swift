@@ -2,11 +2,12 @@
 import PackageDescription
 import Foundation
 
-// shortcut: with only the Command Line Tools (no Xcode), swift test needs two flags to find Swift Testing.
-// The test for "no Xcode" is a plain file check; upgrade it if a Mac has both Xcode and a stale Command Line Tools path.
+// With only the Command Line Tools in use (no Xcode, or xcode-select points at them), swift test needs two flags to find Swift Testing.
 let clt = "/Library/Developer/CommandLineTools"
-let onlyCLT = FileManager.default.fileExists(atPath: clt + "/usr/lib/swift/host/plugins/testing")
-    && !FileManager.default.fileExists(atPath: "/Applications/Xcode.app")
+let tools = ProcessInfo.processInfo.environment["DEVELOPER_DIR"]
+    ?? (try? FileManager.default.destinationOfSymbolicLink(atPath: "/var/db/xcode_select_link"))
+    ?? (FileManager.default.fileExists(atPath: "/Applications/Xcode.app") ? "" : clt)
+let onlyCLT = tools.hasPrefix(clt) && FileManager.default.fileExists(atPath: clt + "/usr/lib/swift/host/plugins/testing")
 let testSwift: [SwiftSetting] = onlyCLT ? [.unsafeFlags(["-plugin-path", clt + "/usr/lib/swift/host/plugins/testing"])] : []
 let testLink: [LinkerSetting] = onlyCLT ? [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", clt + "/Library/Developer/Frameworks"])] : []
 

@@ -60,7 +60,7 @@ let repoRoot = (0..<6).reduce(URL(fileURLWithPath: #filePath)) { u, _ in u.delet
     var bad = Note(text: "x", parts: [samplePart()]); bad.parts[0].text = String(repeating: "y", count: 70_000)
     try s.saveQueue("desktop", [good, bad])
     let r = try s.send("desktop")
-    #expect(r.sent == 1 && r.problems.count == 1)
+    #expect(r.sent == [good.id] && r.problems.count == 1)
     #expect(s.sent("desktop").map { $0.id } == [good.id] && s.sent("desktop")[0].status == "sent")
     #expect(s.queue("desktop").map { $0.id } == [bad.id])
     // Sending the same note again adds no second copy.
@@ -72,7 +72,7 @@ let repoRoot = (0..<6).reduce(URL(fileURLWithPath: #filePath)) { u, _ in u.delet
     #expect(((try? FileManager.default.contentsOfDirectory(atPath: kit.path)) ?? []).allSatisfy { !$0.hasSuffix(".tmp") })
 }
 
-@Test func ledgerRowsGiveTheStateWord() {
+@Test func ledgerRowsGiveTheState() {
     let text = """
     # Desktop change ledger
 
@@ -88,12 +88,13 @@ let repoRoot = (0..<6).reduce(URL(fileURLWithPath: #filePath)) { u, _ in u.delet
     """
     let rows = Store.parseLedger(text)
     #expect(rows.count == 3 && rows["dddd"] == nil)
-    #expect(Store.stateWord(queued: false, row: rows["aaaa"]) == "WORKING")
-    #expect(Store.stateWord(queued: false, row: rows["bbbb"]) == "DONE")
-    #expect(rows["bbbb"]?.summary == "Done in the sheet")
-    #expect(Store.stateWord(queued: false, row: rows["cccc"]) == "DROPPED")
-    #expect(Store.stateWord(queued: false, row: nil) == "SENT")
-    #expect(Store.stateWord(queued: true, row: nil) == "WAIT")
+    #expect(RequestState.of(queued: false, row: rows["aaaa"]) == .working)
+    #expect(rows["bbbb"]?.end == .done && rows["bbbb"]?.summary == "Done in the sheet")
+    #expect(rows["cccc"]?.end == .dropped)
+    #expect(LedgerRow(id: "e", status: "FAILED", summary: "").end == .failed)
+    #expect(RequestState.of(queued: false, row: LedgerRow(id: "f", status: "NEEDS the person", summary: "")) == .asks)
+    #expect(RequestState.of(queued: false, row: nil) == .working)
+    #expect(RequestState.of(queued: true, row: nil) == .waiting)
 }
 
 @Test func personMessageKeepsTheAgentMessageAndRefusesADamagedFile() throws {
@@ -108,6 +109,8 @@ let repoRoot = (0..<6).reduce(URL(fileURLWithPath: #filePath)) { u, _ in u.delet
     #expect(throws: (any Error).self) { try s.addPersonMessage("desktop", note: "n1", text: "again") }
     #expect(try String(contentsOf: url, encoding: .utf8) == "{not json")
     #expect(throws: (any Error).self) { try s.addPersonMessage("desktop", note: "n2", text: "   ") }
+    // Too long: refused with a reason, never cut.
+    #expect(throws: (any Error).self) { try s.addPersonMessage("desktop", note: "n2", text: String(repeating: "x", count: 1001)) }
 }
 
 @Test func answerIsWrittenIntoTheQuestionFileAndKeepsItsOtherFields() throws {
