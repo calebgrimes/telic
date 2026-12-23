@@ -9,6 +9,7 @@ The owner's words: "It should be a ticket queue ... You can see what you can sen
 - **Edit** changes a waiting request before it goes. **Shift-click** adds a part while the comment box is open.
 - **Settings:** Send after (5 to 60 s, or only when you press Send), Pop up replies, and Text size are new. All are shared with the other Telic apps on the computer.
 - **The page's styles stay out.** A page rule for `.row`, `.btn`, `input` or `p` no longer changes the kit.
+- **After a second review:** a picked send keeps the others out of the notes file, a reload does not end an open Undo, two sends never overlap, and Undo gets the keyboard focus.
 - For a host app: `__afl.sendNow()` holds while Requests is open and keeps to Send after. A host that rings the worker itself sets `window.__afl_rings = true`.
 - Not here yet: the app page, Site Review, and Telic Desktop still have the old list.
 

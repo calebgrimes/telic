@@ -79,6 +79,7 @@
 #aflKit .afl-ft>span{flex:1;min-width:max-content;font-weight:600}#aflKit .afl-ft>#aflClr{margin-left:auto}#aflKit .afl-ft>#aflWaitTx{min-width:0;color:var(--muted);font-weight:500;font-size:calc(12px*var(--ks))}
 #aflKit .afl-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 13px;border-radius:8px;background:var(--ghost);color:var(--ink);font:600 calc(13px*var(--ks))/1 var(--ui);white-space:nowrap}
 #aflKit .afl-btn.go,#aflKit .afl-rb.go{background:var(--accent);color:var(--on)}
+#aflKit button:disabled{opacity:.5;cursor:default}
 #aflKit .afl-btn small{opacity:.8;font:600 11.5px/1 var(--ui)}
 /* one conversation */
 #aflKit .afl-wh{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
@@ -487,11 +488,11 @@ const SURFACE = (document.title || "page").toLowerCase().replace(/[^a-z0-9]+/g, 
 const TITLE = (document.title || "This page").replace(/\s+/g, " ").trim().slice(0, 60) || "This page";
 const notesIn = (k) => { const v = load(k, []); return Array.isArray(v) ? v.filter((x) => x && typeof x.text === "string") : []; };
 let queue = notesIn("queue"), sent = notesIn("sent"), gone = notesIn("gone"), old = [], rows = {};
-let dead = new Set(load("dead", [])), trash = load("trash", null); // dead: deleted ids, so an old row does not come back. trash: a delete that Undo can still take back
-if (!trash || !Array.isArray(trash.items)) trash = null;
+let dead = new Set(load("dead", [])), trash = null; // dead: deleted ids, so an old row does not come back. trash: a delete that Undo can still take back, saved with its end time
+const savedTrash = () => { const t = load("trash", null); return t && Array.isArray(t.items) ? t : null; };
 let due = 0, last = 0, sending = false, held = false, ready = false, flash = null, threadId = ""; // ready: the wait is over on the comments route, a click must send
 const API = (window.__afl = { sendWait: window.__afl_wait || 15000, undoWait: 10000 });
-const persist = () => { save("queue", queue); save("sent", sent); save("gone", (gone = gone.slice(-200))); save("dead", [...dead].slice(-500)); save("trash", trash); notesDirty(); };
+const persist = () => { save("queue", queue); save("sent", sent); save("gone", (gone = gone.slice(-200))); save("dead", [...dead].slice(-500)); notesDirty(); };
 // Settings > Send after: "" is the page's own wait, "0" means only a press on Send. Settings > Pop up replies.
 const sendAfter = () => { const v = SH.get("kit.sendAfter"); return ["5", "15", "30", "60", "0"].includes(v) ? v : ""; };
 const waitMs = () => (sendAfter() === "" ? API.sendWait : Number(sendAfter()) * 1000), popsOn = () => SH.get("kit.popReplies") !== "0";
@@ -499,7 +500,7 @@ const arm = () => { due = queue.length && waitMs() ? Date.now() + waitMs() : 0; 
 function addNote(text, t) {
   if (new TextEncoder().encode(text).length > 3500) throw new Error("the text is over 3,500 bytes. Shorten it.");
   const x = { uid: crypto.randomUUID ? crypto.randomUUID() : "n" + Date.now() + Math.random().toString(16).slice(2), text, where: t.what, sels: t.sels, parts: t.parts, at: new Date().toISOString() };
-  if (t.edit) { queue = queue.filter((q) => q !== t.edit); dead.add(t.edit.uid); tellStop(t.edit, true); } // new words are a new note: the worker can already have the old one
+  if (t.edit) { const w = queue.includes(t.edit); queue = queue.filter((q) => q !== t.edit); sent = sent.filter((q) => q !== t.edit); dead.add(t.edit.uid); tellStop(t.edit, w); } // new words are a new note: the worker can already have the old one
   queue.push(x); held = false; last = Date.now(); arm(); persist(); return x;
 }
 const ST = { // icon, word, color (bl good, or needs a look), tooltip
@@ -532,6 +533,7 @@ const byId = (uid) => everything().map((e) => e[0]).find((x) => x.uid === uid), 
 const partOfNote = (x) => (x.where ? humanFromWhere(x.where) : "");
 const pill = (k) => { const e = el("span", "afl-st", wordOf(k)); e.dataset.st = k; e.dataset.c = ST[k][2]; e.title = ST[k][3]; e.prepend(svg(ST[k][0])); return e; };
 const label = (id, text) => { $(id).hidden = !text; const s = $(id).querySelector("span") || $(id); if (text) s.textContent = text; };
+const ended = () => sent.filter((x) => fin(x) && kindOf(x) !== "answered"); // an answer in words can come before more work, so only a pick clears it
 const paintNeed = () => { const n = inTab("needs").length; $("aflNeed").hidden = !n; $("aflNeed").textContent = String(n); };
 function renderList() {
   paintNeed(); if ($("aflReqPop").hidden) return;
@@ -553,7 +555,8 @@ function renderList() {
   }
   const picked = [...sel].map(byId).filter(Boolean), pw = picked.filter((x) => queue.includes(x)).length, pf = picked.filter((x) => !isAway(x) && !queue.includes(x) && fin(x)).length, pa = picked.filter(isAway).length;
   const all = $("aflAll"), nIn = view.filter((x) => sel.has(x.uid)).length; all.checked = view.length > 0 && nIn === view.length; all.indeterminate = nIn > 0 && nIn < view.length; all.disabled = !view.length;
-  const idle = !picked.length && !undo, nw = queue.length, nf = sent.filter(fin).length;
+  $("aflSendSel").disabled = $("aflNow").disabled = $("aflPost").disabled = sending; // one send at a time
+  const idle = !picked.length && !undo, nw = queue.length, nf = ended().length;
   label("aflRes", !picked.length && undo ? undo.text : ""); $("aflUndo").hidden = !!picked.length || !undo;
   label("aflNsel", picked.length ? `${picked.length} selected` : ""); label("aflSendSel", pw ? `Send ${pw}` : ""); label("aflClrSel", pf ? `Clear ${pf}` : ""); label("aflBackSel", pa ? `Bring back ${pa}` : ""); $("aflDelSel").hidden = !picked.length;
   label("aflNow", idle && nw ? `Send ${nw} now` : ""); $("aflPost").hidden = $("aflCopyAll").hidden = !(idle && nw && held && route === "comments");
@@ -565,6 +568,7 @@ function renderTalk() { // one conversation: your words, the replies, and what h
   for (const m of unread(cur)) read.add(cur + "/" + m.id); save("read", [...read].slice(-3000)); paintNeed();
   const items = [["you", x.text, 0], ...(x.b ? [["ev", "Sent " + clock(x.b), x.b, "send"]] : []), ...ms.map((m) => [m.from === "agent" ? "ai" : "you", m.text, T(m.at)])].sort((a, b) => a[2] - b[2]); // an even sort keeps the file's order
   if (!w && fin(x) && k !== "answered") items.push(["ev", wordOf(k) + (x.endAt ? " " + clock(x.endAt) : ""), 0, ST[k][0]]);
+  $("aflCvNow").disabled = sending;
   const key = JSON.stringify([cur, k, off, items, agent, canTalk]); if (key === seenKey) return; const fresh = !seenKey.startsWith(`["${cur}"`); seenKey = key;
   $("aflCvPart").textContent = partOfNote(x) || "Request"; $("aflCvPart").title = partOfNote(x); $("aflCvSt").replaceChildren(pill(k));
   $("aflMsgs").replaceChildren(...items.map(([who, text, , ic]) => bubble(who, text, ic))); $("aflMsgs").scrollTop = $("aflMsgs").scrollHeight;
@@ -584,7 +588,7 @@ async function openTalk(uid) {
   if (route === "desktop" && UID.test(uid) && !threads[uid]) { try { const m = (await readThread(uid)).filter(goodMsg); if (m.length) threads[uid] = m; } catch { $("aflCvErr").hidden = false; $("aflCvErr").textContent = "✖ The messages could not be read."; } if (cur === uid) renderList(); }
 }
 const after = () => { persist(); renderList(); drawPins(); paintChip(); drawReplies(true); };
-const offer = (text, back) => { undo = { text, back, until: Date.now() + API.undoWait }; sel.clear(); cur = ""; after(); };
+const offer = (text, back) => { undo = { text, back, until: Date.now() + API.undoWait }; sel.clear(); cur = ""; after(); if (!$("aflReqPop").hidden) $("aflUndo").focus(); }; // the button that was pressed is gone: the keyboard goes to Undo
 function clearThem(xs) { // cleared, not deleted: the conversation stays in Cleared
   if (!xs.length) return; flushTrash();
   for (const x of xs) if (kindOf(x) === "answered") { x.done = true; x.end = rows[x.uid].st; }
@@ -594,12 +598,15 @@ function clearThem(xs) { // cleared, not deleted: the conversation stays in Clea
 function putBack(xs) { gone = gone.filter((x) => !xs.includes(x)); old = old.filter((x) => !xs.includes(x)); sent.push(...xs); sel.clear(); endUndo(); after(); }
 function deleteThem(xs) { // the worker hears of it when Undo is over
   if (!xs.length) return; flushTrash();
-  const L = { queue, sent, gone, old }; trash = { items: xs.map((x) => ({ x, l: Object.keys(L).find((k) => L[k].includes(x)), run: !isAway(x) && !fin(x) })) };
+  const L = { queue, sent, gone, old }; trash = { items: xs.map((x) => ({ x, l: Object.keys(L).find((k) => L[k].includes(x)), run: !isAway(x) && !fin(x) })), until: Date.now() + API.undoWait }; save("trash", trash);
   queue = queue.filter((x) => !xs.includes(x)); sent = sent.filter((x) => !xs.includes(x)); gone = gone.filter((x) => !xs.includes(x)); old = old.filter((x) => !xs.includes(x));
-  offer(`Deleted ${xs.length}`, () => { if (!trash) return; for (const { x, l } of trash.items) (l === "queue" ? queue : l === "sent" ? sent : l === "gone" ? gone : old).push(x); trash = null; if (queue.length) arm(); });
+  offer(`Deleted ${xs.length}`, () => { if (!trash) return; for (const { x, l } of trash.items) (l === "queue" ? queue : l === "sent" ? sent : l === "gone" ? gone : old).push(x); trash = null; save("trash", null); if (queue.length) arm(); });
 }
 const endUndo = () => { undo = null; flushTrash(); };
-function flushTrash() { if (!trash) return; const t = trash; trash = null; for (const { x } of t.items) dead.add(x.uid); persist(); for (const { x, l, run } of t.items) if (run) tellStop(x, l === "queue"); }
+function lateTrash() { // a delete from before a reload, or from another window: finish it when its Undo is over, and only if no one took it back
+  const t = savedTrash(); if (!t) return; setTimeout(() => { const n = savedTrash(); if (n && n.until === t.until && !trash) { trash = n; flushTrash(); renderList(); } }, Math.max(0, (t.until || 0) - Date.now()) + 1000);
+}
+function flushTrash() { if (!trash) return; const t = trash; trash = null; save("trash", null); for (const { x } of t.items) dead.add(x.uid); persist(); for (const { x, l, run } of t.items) if (run) tellStop(x, l === "queue"); }
 $("aflList").addEventListener("click", (ev) => { const li = ev.target.closest(".afl-row"); if (li && ev.target.closest(".afl-open")) openTalk(li.dataset.uid); });
 $("aflList").addEventListener("change", (ev) => { const u = ev.target.closest(".afl-row")?.dataset.uid; if (!u) return; if (ev.target.checked) sel.add(u); else sel.delete(u); renderList(); });
 $("aflTabs").onclick = (ev) => { const b = ev.target.closest("[data-tab]"); if (b) { tab = b.dataset.tab; sel.clear(); renderList(); } };
@@ -609,7 +616,7 @@ $("aflSendSel").onclick = () => { const q = selected().filter((x) => queue.inclu
 $("aflClrSel").onclick = () => clearThem(selected().filter((x) => sent.includes(x) && fin(x)));
 $("aflBackSel").onclick = () => putBack(selected().filter(isAway));
 $("aflDelSel").onclick = () => deleteThem(selected());
-$("aflClr").onclick = () => clearThem(sent.filter(fin));
+$("aflClr").onclick = () => clearThem(ended());
 $("aflUndo").onclick = () => { const u = undo; undo = null; if (u) u.back(); after(); };
 $("aflNow").onclick = () => { held = false; sendAll(); };
 $("aflReqX").onclick = $("aflSetX").onclick = () => closePops();
@@ -713,7 +720,7 @@ const noteLine = (x) => `Note ${x.uid}: ${x.where ? `Pointed at: ${x.where}\n` :
 function brief(q) {
   return [`Change request for the page "${TITLE}" (a page published as a Claude artifact; it was open at ${location.href}).`, "", `Batch of ${q.length} note${q.length === 1 ? "" : "s"}:`, "", q.map(noteLine).join("\n\n"), "",
     `The notes are also in ${DIR}/.kit/notes.json; collect_notes from the Telic MCP tools returns them if you have it.`,
-    "Steps:",
+    "Do only the notes in this message.", "Steps:",
     `1. Read intent.md and changes.md in ${DIR} if they exist. Add one row to ${DIR}/changes.md for each note, and put the note's id (the text after "Note") in the # column exactly as given and WORKING as its status. Mark the row DONE when the change is published, or FAILED if you cannot do it.`,
     "2. Find the source file of this page. If you cannot find it, say so in your result line and stop.",
     "3. Make the change. Keep the Telic embed block (between its two marker comments) in the page. Republish the same artifact once, to the same link.",
@@ -748,7 +755,7 @@ async function writeNotes() {
   try {
     const f = DIR + "/.kit/notes.json";
     await D.fs.mkdir(DIR + "/.kit", { recursive: true });
-    await D.fs.writeFile(f + ".page.tmp", JSON.stringify({ surface: SURFACE, updated: new Date().toISOString(), notes: [...queue.map((x) => proto(x, "waiting")), ...[...gone, ...sent].filter((x) => !x.via).map((x) => proto(x, stat(x)))] }, null, 1), "utf8");
+    await D.fs.writeFile(f + ".page.tmp", JSON.stringify({ surface: SURFACE, updated: new Date().toISOString(), notes: [...queue.filter((x) => !x.hold && waitMs()).map((x) => proto(x, "waiting")), ...[...gone, ...sent].filter((x) => !x.via).map((x) => proto(x, stat(x)))] }, null, 1), "utf8");
     await D.fs.rename(f + ".page.tmp", f); nwFailed = false;
   } catch (e) { if (!nwFailed) say("✖ The notes file " + DIR + "/.kit/notes.json was not saved: " + String(e.message || e), true); nwFailed = true; }
 }
@@ -763,7 +770,7 @@ async function ledger() { // the rows of DIR/changes.md by note id: st is DONE, 
 const ENDS = ["DONE", "FAILED", "DROPPED"];
 async function loadOld() { // the requests from before: every row that this page does not know goes in Cleared, so an old conversation opens again
   if (route !== "desktop") return; rows = await ledger();
-  const known = new Set([...queue, ...sent, ...gone, ...(trash ? trash.items.map((t) => t.x) : [])].map((x) => x.uid));
+  const known = new Set([...queue, ...sent, ...gone, ...(savedTrash()?.items || []).map((t) => t.x)].map((x) => x.uid));
   old = Object.entries(rows).filter(([u, r]) => UID.test(u) && !known.has(u) && !dead.has(u) && r.ask).reverse().map(([u, r]) => ({ uid: u, text: r.ask.replace(/^"([^"]*)"$/, "$1"), where: "", sels: [], done: ENDS.includes(r.st), end: ENDS.includes(r.st) ? r.st : null, commit: r.commit }));
   renderList();
 }
@@ -783,8 +790,8 @@ const anchorNow = (t, pick) => { // called FIRST in a click handler, before any 
   const p = C.anchorFor(e && e.isConnected ? e : document.body); p.catch(() => {}); return p;
 };
 async function sendComments(plain, anchorP, pick) { // the click is the gesture; ONE call per batch, never a loop
-  const q = pick || queue.slice(); if (!q.length) return;
-  sending = true; due = 0; ready = false; paintChip();
+  const q = pick || queue.slice(); if (sending || !q.length) return;
+  sending = true; due = 0; ready = false; paintChip(); renderList();
   let how = plain ? "off" : "";
   try {
     if (!plain) how = await C.canSendToClaude().catch(() => "off");
@@ -802,7 +809,7 @@ async function sendComments(plain, anchorP, pick) { // the click is the gesture;
         r = send ? await C.sendToClaude({ anchor, text: b.text }) : await C.create({ anchor, text: b.text });
       }
       if (r && r.threadId && send) threadId = r.threadId;
-      for (const x of b.items) { x.via = send ? "claude" : "posted"; x.b = Date.now(); sent.push(x); }
+      for (const x of b.items) { x.via = send ? "claude" : "posted"; x.b = Date.now(); const d = trash?.items.find((i) => i.x === x); if (queue.includes(x)) sent.push(x); else if (d) d.l = "sent"; } // deleted while it went out: it does not come back
       queue = queue.filter((x) => !b.items.includes(x)); posted += b.items.length; persist();
     }
     held = false; $("aflErr").hidden = true;
@@ -811,14 +818,15 @@ async function sendComments(plain, anchorP, pick) { // the click is the gesture;
   } catch (e) {
     held = true; if (e && e.code === "not_found") threadId = "";
     $("aflErr").hidden = false; $("aflErr").textContent = "✖ Not sent: " + failWhy(e); say("✖ Not sent: " + failWhy(e), true); popToggle("aflReqPop", true);
-  } finally { sending = false; renderList(); drawPins(); paintChip(); }
+  } finally { sending = false; if (queue.length && !held) arm(); renderList(); drawPins(); paintChip(); }
 }
 $("aflPost").onclick = () => { held = false; sendComments(true, anchorNow()); };
 $("aflCopyAll").onclick = async () => { const ok = await copyText(batches(queue).map((b) => b.text).join("\n\n")); $("aflErr").hidden = false; $("aflErr").textContent = ok ? "✔ Copied. Paste it to Claude." : "✖ Could not copy."; };
 async function sendAll(pick) { // pick: only these; the rest keep waiting
   if (route === "comments") return sendComments(false, anchorNow(null, pick), pick);
   if (sending || !queue.length || route !== "desktop") return;
-  sending = true; due = 0; paintChip();
+  if (pick) for (const x of queue) x.hold = !pick.includes(x); // the ones you did not pick stay out of the notes file, or the worker could collect them
+  sending = true; due = 0; paintChip(); renderList();
   try {
     const q = (pick || queue).filter((x) => queue.includes(x)), before = await ledger();
     await writeNotes(); const id = await tell(q), b = Date.now();
@@ -928,7 +936,7 @@ $("aflGo").onclick = async () => {
   }
   try { addNote(text, t); } catch (e) { $("aflBoxErr").hidden = false; $("aflBoxErr").textContent = "✖ Note not saved: " + e.message; return; }
   $("aflBox").hidden = true; clearGroup(); setPointing(false); drawPins();
-  say(`◐ Note ${queue.length} waits. Notes go to ${agm()} ${Math.round(API.sendWait / 1000)} s after the last one.`);
+  say(`◐ Note ${queue.length} waits. ${waitMs() ? `Notes go to ${agm()} ${Math.round(waitMs() / 1000)} s after the last one.` : "Open Requests and press Send when you are ready."}`);
 };
 // ---- replies: the worker's answers, read from DIR/.kit/threads/<note id>.json (desktop route only) ----
 // A page can keep its own reader: window.__afl_threads === false turns this off.
@@ -961,7 +969,7 @@ async function sendReply(uid, text) {
   try { await tell([{ ...x, text: `${x.text}\n\nThe person's new reply on this note: ${text}` }], `The person replied on note ${uid} of the page "${TITLE}" (the note: ${x.text.slice(0, 200)}):\n\n${text}\n\nSet its row in ${DIR}/changes.md to WORKING first. Then do what the reply asks, answer in the note's thread, and set the row again when you end.`); return ""; }
   catch (e) { return "◐ Saved, but the AI did not hear it yet: " + String(e.message || e); }
 }
-async function tellStop(x, waiting) { // a deleted request: the worker stops that one and goes on with the rest. It never starts a worker.
+async function tellStop(x, waiting) { // a deleted request: the worker stops that one and goes on with the rest. The page starts no worker for it.
   if (route !== "desktop" || !UID.test(x.uid)) return;
   try {
     if (waiting) { let ids = []; try { ids = JSON.parse(await D.fs.readFile(DIR + "/.kit/collected.json", "utf8")).ids; } catch {} if (!ids.includes(x.uid)) return; } // no worker has it
@@ -1002,7 +1010,7 @@ replyFrom("aflRepIn", "aflRepGo", "aflRepErr", () => $("aflRep").dataset.uid);
 replyFrom("aflCvIn", "aflCvGo", "aflCvErr", () => cur);
 
 setPaint(); paintLook(); if (load("open", false)) setOpen(true, true); else { $("aflFab").setAttribute("aria-expanded", "false"); paintChip(); }
-detect().then(() => { if (queue.length) arm(); flushTrash(); notesDirty(); pollThreads(); paintGo(); });
+detect().then(() => { if (queue.length) arm(); lateTrash(); notesDirty(); pollThreads(); paintGo(); });
 })();
 </script>
 <!-- telic:embed v12 -->
