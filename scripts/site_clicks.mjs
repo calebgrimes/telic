@@ -200,7 +200,7 @@ const BREAKS = [
   ["queue = Array.isArray(queue) ? queue.map(cleanNote).filter(Boolean) : [];", 'queue = Array.isArray(queue) ? queue.filter((x) => x && typeof x.text === "string") : [];', "an old or damaged saved note never stops the page"],
   ['grow($("popText")); clampBox(); });', 'clampBox(); });', "the comment field grows with its text"],
   ['!$("pop").hidden && ev.key === "Enter"', 'ev.key === "Enter"', "a fast double Command+Enter sends one note", [['$("popText").value.trim(); $("popText").value = "";', '$("popText").value.trim();']]],
-  [".pop{box-sizing:border-box;position:fixed;", ".pop{position:fixed;", "popovers fit a 390 px screen"],
+  [".pop{box-sizing:border-box;position:fixed;", ".pop{min-width:400px;position:fixed;", "popovers fit a 390 px screen"],
   ['{ $("hl").style.display = "none"; drawPill(); }, true);', '{ $("hl").style.display = "none"; }, true);', "the group pill follows the page copy when it scrolls"],
   ["ro = new d.defaultView.ResizeObserver(follow); ro.observe(d.documentElement);", "", "the marks follow their parts when the page copy changes layout"],
   ['addEventListener("resize", follow);', "", "the open comment box and the marks follow a window resize", [["ro = new d.defaultView.ResizeObserver(follow); ro.observe(d.documentElement);", ""]]],

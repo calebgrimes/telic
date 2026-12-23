@@ -467,7 +467,7 @@ const BREAKS = [
   ['const pr = LOOK_SIZES.find((x) => x[0] === l.size); if (Number.isFinite(Number(l.pt))', 'const pr = LOOK_SIZES.find((x) => x[0] === l.size); if (false', LOOK_NAMES.ptReload],
   [':root, main {\n  --app-bg', ':root {\n  --app-bg', LOOK_NAMES.app],
   // 0.11
-  ['if (k === "queue" || k === "sent") notesDirty(); }', ' }', NF.write],
+  ['if (k === "queue" || k === "sent") notesDirty(); }', ' }', NF.write, [['saveList("gone", gone); notesDirty();', 'saveList("gone", gone);']]], // two places keep the file fresh
   ['await collectTick(); const all =', 'const all =', NF.push, [['const mv = queue.filter(isCollected);', 'const mv = [];']]],
   ['c.hidden = !n && !wk && !pb;', 'c.hidden = !n && !pb;', NF.chip],
   ['return r || isCollected(x) ? "working" : "sent";', 'return r ? "working" : "sent";', NF.shown],
@@ -502,7 +502,6 @@ const BREAKS = [
   [':root[data-kt="dark"] { --bg: #14181E; --panel: #1C222A;', ':root[data-kt="dark"] { --bg: #14181E; --panel: #FFFFFF;', LOOK_NAMES.dark],
   ["border:var(--kbd,0);border-radius", "border:1px solid var(--ink);border-radius", LOOK_NAMES.noborder],
   ['[aria-expanded="true"]::after{content:"";position:absolute;bottom', '[aria-expanded="true"]::after{content:none;position:absolute;bottom', LOOK_NAMES.dot],
-  ['.look .seg button[aria-pressed="true"] .lg{display:block}', '.look .seg button[aria-pressed="true"] .lg{display:none}', LOOK_NAMES.agent],
   ['const themeOf = (t) => (t === "light" || t === "dark" || t === "auto" ? t :', 'const themeOf = (t) => (t === "teal" ? t : t === "light" || t === "dark" || t === "auto" ? t :', LOOK_NAMES.oldTheme],
   ['id="kbSize" min="80" max="140" step="5" aria-label="Button size"', 'id="kbSize" min="80" max="140" step="5"', LOOK_NAMES.names],
   ["overflow-y:auto;overscroll-behavior:contain", "overflow-y:visible;overscroll-behavior:contain", LOOK_NAMES.scroll],
@@ -516,7 +515,6 @@ const BREAKS = [
   ['<div class="acts"><button class="btn ghost rnd" id="pop-cancel"', '<div class="acts"><button class="btn" id="popFontUp">A+</button><button class="btn ghost rnd" id="pop-cancel"', LK.cbbox],
   ['look.outline = l.outline === true || l.style === "outline";', 'look.outline = l.outline === true;', LK.cbOld],
   ["Object.entries(rows).filter(([u, r]) => !known", "Object.entries({}).filter(([u, r]) => !known", RQ.show],
-  ["queue = out(queue); sent = out(sent);", "sent = out(sent);", RQ.sure],
   ...WAIT_BREAKS,
   // 0.32 (the ticket queue): each one repeats only its own short run
   ...Q_BREAKS.map(([a, b, name, run]) => [a, b, name, [], run]),

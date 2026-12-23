@@ -261,6 +261,7 @@ export function queueRuns(check, c) {
 }
 // [find, replace, the check that must fail, its run]. The text is in the block that both pages share.
 export const Q_BREAKS = [
+  ["queue = out(queue); sent = out(sent);", "sent = out(sent);", Q_NAMES.del, 0],
   ["of [...queue, ...sent, ...ended, ...gone, ...(trash", "of [...notes(), ...(trash", Q_NAMES.winSent, 19],
   ["() => { take(xs); for (const x of xs) { wake(x); x.keep = true; } put(", "() => { gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) { wake(x); x.keep = true; } put(", Q_NAMES.undoTwice, 19],
   ["if (sending) return; dropDead();", "if (sending) return;", Q_NAMES.dropSend, 17],
