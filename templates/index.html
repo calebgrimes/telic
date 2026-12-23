@@ -1636,28 +1636,14 @@ const RQ = (() => {
     if (!queue.length) { held = false; setErr(""); } return it;
   }
   const put = (it) => { for (const { x, l } of it) (l === "queue" ? queue : l === "sent" ? sent : l === "ended" ? ended : l === "gone" ? gone : old).push(x); };
-  // Two windows can have this page open. Before a save, each note is compared with the last save: what this window did not change is taken from the store, so an old list never writes over a newer one.
-  const KS = ["queue", "sent", "ended", "gone"], mem = () => ({ queue, sent, ended, gone }), raw = (k) => { try { return localStorage.getItem(KEY + k); } catch { return null; } };
-  const index = (L) => new Map(KS.flatMap((k, i) => L[k].map((x) => [nid(x), { i, x, j: JSON.stringify(x) }]))), stored = () => index(Object.fromEntries(KS.map((k) => [k, list(k)])));
-  let wasText = {}, wasStored, wasMine; // the lists at the last save: as text, as notes in the store, as notes here
-  const mark = () => { for (const k of KS) wasText[k] = raw(k); wasStored = stored(); wasMine = index(mem()); };
-  function merge() { // true when another window saved something new
-    if (KS.every((k) => raw(k) === wasText[k])) return false;
-    const there = stored(), mine = index(mem()), out = KS.map(() => []), same = (a, b) => a?.j === b?.j && a?.i === b?.i;
-    for (const d of load("dead", [])) dead.add(d);
-    for (const id of new Set([...mine.keys(), ...there.keys()])) {
-      const t = there.get(id), m = mine.get(id), r = same(t, wasStored.get(id)) ? m : same(m, wasMine.get(id)) ? t : t && m ? (t.i > m.i ? t : m) : null; // both changed it: a note that is gone stays gone, else the later list wins
-      if (!r || dead.has(id)) { wasMine.delete(id); continue; }
-      const x = m ? m.x : t.x; if (r === t && m) { for (const k in x) delete x[k]; Object.assign(x, t.x); } // the same object: a send or an open conversation can hold it
-      out[r.i].push(x); if (r === t) wasMine.set(id, { i: t.i, j: JSON.stringify(x) });
-    }
-    [queue, sent, ended, gone] = out; wasStored = there; for (const k of KS) wasText[k] = raw(k);
-    if (!queue.length) held = false; buildOld(); return true;
-  }
+  // Another window of this page can have saved a note that this one never had: a save here keeps it. A deleted or edited note (dead) never comes back from an old list.
+  // shortcut: the windows do not share their lists live, so that note shows here only after a reload. A live shared list needs a lock and one sender.
+  const alive = (x) => !dead.has(nid(x)); queue = queue.filter(alive); sent = sent.filter(alive); ended = ended.filter(alive); gone = gone.filter(alive);
+  const had = new Set([...queue, ...sent, ...ended, ...gone].map(nid)), saveList = (k, l) => save(k, [...l.filter(alive), ...list(k).filter((x) => alive(x) && !had.has(nid(x)))]);
   function persist() {
-    merge(); ended = ended.slice(-200); gone = gone.slice(-200);
-    for (const k of KS) if (JSON.stringify(mem()[k]) !== wasText[k]) save(k, mem()[k]);
-    save("dead", [...dead].slice(-500)); mark(); notesDirty();
+    ended = ended.slice(-200); gone = gone.slice(-200); for (const x of [...notes(), ...(trash?.items || []).map((t) => t.x)]) had.add(nid(x));
+    dead = new Set([...new Set([...load("dead", []), ...dead])].slice(-500)); save("dead", [...dead]);
+    saveList("queue", queue); saveList("sent", sent); saveList("ended", ended); saveList("gone", gone); notesDirty();
   }
   const refresh = () => { renderList(); drawPins(); paintChip(); drawReplies(true); };
   const stat = (x) => (sent.includes(x) ? "sent" : x.end === "DONE" ? "done" : "dropped"); // a finished or cleared note keeps its place in the file, so the reply tool still knows it, and is never new work
@@ -1711,17 +1697,13 @@ const RQ = (() => {
   // ---- sending ----
   let line = Promise.resolve(); // one text at a time goes to the worker: a batch, a reply, a stop, or a comment
   const inLine = (fn) => (line = line.catch(() => {}).then(fn)), tell = (...a) => inLine(() => TQ.start(...a));
-  async function alone(fn) { // one window sends at a time, or two windows would each send the same notes. Without the browser's lock, the send goes as before.
-    let ran = false; const go = () => { ran = true; return fn(); };
-    try { return await (navigator.locks ? navigator.locks.request(KEY + "send", go) : go()); } catch (e) { if (ran) throw e; return go(); }
-  }
   // One send at a time: the timer and a click can never start two workers. A failed send holds the notes and does not try again by itself. pick: only these; the rest keep waiting.
   async function sendAll(pick) {
     if (sending || !queue.length) return;
     if (pick) for (const x of queue) x.hold = !pick.includes(x); // the ones you did not pick stay out of the notes file, or the worker could collect them
     sending = true; due = 0; setErr(""); paintChip(); renderList();
-    try { await alone(async () => {
-      merge(); await TQ.connect(); await collectTick(); const all = (pick || queue).filter((x) => queue.includes(x)); if (!all.length) return; // a note the worker already collected is not sent again
+    try {
+      await TQ.connect(); await collectTick(); const all = (pick || queue).filter((x) => queue.includes(x)); if (!all.length) return; // a note the worker already collected is not sent again
       let plan = await quickStep(all); if (plan) all.forEach((x, i) => { x.size = plan.size[i]; });
       const q = all.filter((x) => queue.includes(x)); if (q.length !== all.length) plan = null; if (!q.length) return; // deleted or edited while the sizes came
       const before = (await ledger()) || rows; await writeNotes();
@@ -1731,7 +1713,7 @@ const RQ = (() => {
       if (trash) keepTrash(trash);
       now.forEach((x) => { x.no = TQ.num(x); }); queue = queue.filter((x) => !now.includes(x)); sent.push(...now); held = false; persist(); // clear only what went, only after it went
       toast(`✔ Sent to the change worker ${id}. Watch it with: claude attach ${id}`);
-    }); } catch (e) { held = true; setErr("✖ Not sent: " + String(e.message || e)); if ($("reqPop").hidden) cur = ""; show(true); }
+    } catch (e) { held = true; setErr("✖ Not sent: " + String(e.message || e)); if ($("reqPop").hidden) cur = ""; show(true); }
     finally { sending = false; if (queue.length && !held) arm(); refresh(); }
   }
   async function tellStop(x, waiting) { // a deleted request: the worker stops that one and goes on with the rest. The page starts no worker for it.
@@ -1754,7 +1736,7 @@ const RQ = (() => {
   }
   const goodMsg = (m) => m && typeof m.id === "string" && (m.from === "agent" || m.from === "person") && typeof m.text === "string";
   const unread = (uid) => (threads[uid] || []).filter((m) => m.from === "agent" && !read.has(uid + "/" + m.id));
-  const seen = (uid) => { const n = unread(uid); if (!n.length) return; for (const m of n) read.add(uid + "/" + m.id); read = new Set([...load("read", []), ...read].slice(-3000)); save("read", [...read]); const x = byId(uid); if (x?.done) x.seen = true; }; // read after it ended: tidy() can clear it
+  const seen = (uid) => { const n = unread(uid); if (!n.length) return; for (const m of n) read.add(uid + "/" + m.id); read = new Set([...load("read", []), ...read].slice(-3000)); save("read", [...read]); const x = byId(uid); if (x?.done && !document.hidden) x.seen = true; }; // read after it ended: tidy() can clear it
   let mline = Promise.resolve(); // one write at a time
   const putMsg = (uid, text) => (mline = mline.catch(() => {}).then(() => writeMsg(uid, text)));
   async function writeMsg(uid, text) { // adds a message from the person; the file is read again right before the write
@@ -1926,13 +1908,16 @@ const RQ = (() => {
     for (const x of xs) { if (kindOf(x) === "answered") { x.done = true; x.end = rows[nid(x)].st; } seen(nid(x)); }
     const it = take(xs); gone.push(...xs); offer(`✔ Cleared ${xs.length}`, () => { gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) x.keep = true; put(it.map(({ x, l }) => ({ x, l: x.done && l === "sent" ? "ended" : l }))); });
   }
-  // A Done request goes to Cleared by itself: tidyWait after its result or its last message, and only after the person saw it once it was done (read a reply, or had the list open).
+  // A Done request goes to Cleared by itself: tidyWait after its result or its last message, and only after the person saw it once it was done (read a reply, or had its row on the screen).
   // Nothing moves while Requests is open. Failed, Dropped, Asks you and Answered stay, and so does one that the person brought back (keep).
   let tidying = false;
   async function tidy() {
     if (tidying || !TQ.ready()) return;
     const done = ended.filter((x) => kindOf(x) === "done" && !unread(nid(x)).length);
-    if (!$("reqPop").hidden) { const now = done.filter((x) => !x.seen); for (const x of now) x.seen = true; if (now.length) persist(); return; }
+    if (!$("reqPop").hidden) {
+      if (document.hidden) return; const b = $("rqList").getBoundingClientRect(), rowsOn = new Set([...$("rqList").querySelectorAll(".tq-row")].filter((li) => { const r = li.getBoundingClientRect(); return r.height && r.top < b.bottom - 8 && r.bottom > b.top + 8; }).map((li) => li.dataset.uid));
+      const now = done.filter((x) => !x.seen && rowsOn.has(nid(x))); for (const x of now) x.seen = true; if (now.length) persist(); return;
+    }
     const xs = done.filter((x) => { const m = threads[nid(x)] || []; return !x.keep && x.seen && Date.now() - Math.max(x.endAt || 0, Date.parse(m.at(-1)?.at) || 0) > TQ.api.tidyWait; });
     if (!xs.length) return;
     tidying = true;
@@ -1996,10 +1981,9 @@ const RQ = (() => {
   $("rqPops").onchange = () => { SH.set("kit.popReplies", $("rqPops").checked ? "1" : "0"); drawReplies(true); };
   $("rqLines").onchange = () => { SH.set("kit.outlines", $("rqLines").checked ? "1" : "0"); drawPins(); };
   $("lookReset").addEventListener("click", () => { SH.set("kit.sendAfter", ""); SH.set("kit.popReplies", "1"); SH.set("kit.outlines", "1"); setPaint(); drawReplies(true); drawPins(); });
-  setPaint(); mark();
-  addEventListener("storage", (ev) => { // another window of this page, or another Telic page, saved something
+  setPaint();
+  addEventListener("storage", (ev) => { // another window, or another Telic page, changed a setting
     if (!ev.key || ev.key.startsWith("kit.")) { setPaint(); drawPins(); drawReplies(true); }
-    if (merge()) { if (queue.length && !held && !due) arm(); refresh(); } // the window that added the note can close
   });
   TQ.api.rq = { lists: () => ({ queue, sent, ended, gone, old }), threads: () => threads, poll: pollThreads, save: persist, refresh, file: kitFile }; // for the tests
   return { sendAll, sentTick, inLine, ledger, persist, refresh, renderList, replaceNote, waitMs, waitText, since, lateTrash, pollThreads, setPaint, setErr, fileNotes, known: () => [...notes(), ...(trash?.items || []).map((t) => t.x)], row: (x) => rows[nid(x)] };
