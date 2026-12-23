@@ -85,7 +85,7 @@ const N = {
   shift: "Shift-click on two parts, then a click, makes a group of 3 with one comment box",
   dragOut: "a drag frame over two parts picks both, with eight handles on each, and opens the box",
   dark: "Settings > Dark turns the kit dark, and it stays dark after a reload",
-  wList: "Settings shows who does the work; its screen lists three AIs, each with a state from its own tool in a shape and a word",
+  wList: "Settings shows who does the work; its screen lists three AIs, each with a state from its own tool in a shape and a word; the full account email is nowhere in the page, its storage or its files",
   wGet: "Get opens the maker's own page and starts nothing else",
   wUse: "after Use, a note starts the chosen AI in the page's folder with file edits only, and no Claude worker",
   wHold: "while that AI runs, a new note waits with a reason and goes by itself when the run ends",
@@ -457,7 +457,7 @@ const RUNS = [
   (brk) => {
     const txt = (id) => `document.getElementById("${id}").textContent`, stp = (k) => `document.querySelector('#aflWhoB [data-ai=${k}] .afl-st')`, note = (sel, w) => ["click=#aflPoint", "click=" + sel, "type=#aflText::" + w, "click=#aflGo", "wait=150"];
     return desk(write(withEmbed(QPAGE('<meta name="telic-agents" content="codex gemini">' + AIS), brk)), [`eval=(__afl.sendWait = 90000, __afl.busyWait = 500, __afl.lostAfter = 100000, "ok")`, "click=#aflFab", "click=#aflSet", "wait=300", "click=#aflWho", "wait=400",
-      check(N.wList, `document.querySelectorAll("#aflWhoB .afl-ar").length === 3 && ${stp("claude")}.dataset.st === "in" && ${stp("codex")}.dataset.st === "missing" && ${stp("gemini")}.dataset.st === "in" && [...document.querySelectorAll("#aflWhoB .afl-st")].every((e) => e.querySelector("svg") && e.textContent) && ${txt("aflWhoB")}.includes("pat@example.com · Max plan") && document.querySelector("#aflWhoB .afl-ar.on").dataset.ai === "claude"`),
+      check(N.wList, `document.querySelectorAll("#aflWhoB .afl-ar").length === 3 && ${stp("claude")}.dataset.st === "in" && ${stp("codex")}.dataset.st === "missing" && ${stp("gemini")}.dataset.st === "in" && [...document.querySelectorAll("#aflWhoB .afl-st")].every((e) => e.querySelector("svg") && e.textContent) && ${txt("aflWhoB")}.includes("p•••@example.com · Max plan") && ![document.getElementById("aflKit").innerHTML, JSON.stringify({ ...localStorage }), JSON.stringify(__mem)].some((s) => s.includes("pat@")) && document.querySelector("#aflWhoB .afl-ar.on").dataset.ai === "claude"`),
       "click=[data-k=ai-codex]", "wait=100", "clicktext=Get", "wait=150",
       check(N.wGet, `__ai.opened.join() === "https://learn.chatgpt.com/docs/codex/cli" && !__ai.starts.length`),
       check(N.wKeys, `[...document.querySelectorAll("#aflWhoPop button, #aflWho")].every((b) => b.title)`), "click=#aflWhoBk", "wait=50", check(N.wKeys, `document.querySelectorAll("#aflWhoB .afl-ar").length === 3 && ROOTACT("ai-codex")`.replace(/ROOTACT\("(.*?)"\)/, 'document.activeElement.dataset.k === "$1"')),
@@ -580,6 +580,7 @@ const BREAKS = [
   ['setLookTheme(b.dataset.th); paintLook();', "paintLook();", N.dark, [5]],
   // who does the work
   ['if (k === "claude") { try { j = JSON.parse(', 'if (false) { try { j = JSON.parse(', N.wList, [23]],
+  ['.replace(/^(.)[^@]*@/, "$1•••@")', '', N.wList, [23]],
   ['() => run("/usr/bin/open", [a.get])', "() => {}", N.wGet, [23]],
   ['if (who !== "claude") return startOther(who, q, only);', "", N.wUse, [23]],
   ['  if (await otherRuns()) throw busy(ranBy(), who);\n  if (await claudeRuns())', "  if (await claudeRuns())", N.wHold, [23]],

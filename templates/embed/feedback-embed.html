@@ -822,7 +822,7 @@ async function lookAt(k) {
   w.bin = await findBin(k); if (!w.bin) return put({ st: "missing" });
   const r = await run(w.bin, AI[k].st); let ok = r.code === 0, j = null;
   if (k === "claude") { try { j = JSON.parse(r.out.slice(r.out.indexOf("{"))); } catch {} ok = !!j?.loggedIn; }
-  put(ok ? { st: "in", acct: j ? String(j.email || "Signed in") : AI[k].acct, more: j ? (j.subscriptionType ? j.subscriptionType[0].toUpperCase() + j.subscriptionType.slice(1) + " plan" : "") : "name not shown" } : { st: "out" });
+  put(ok ? { st: "in", acct: j ? String(j.email || "Signed in").replace(/^(.)[^@]*@/, "$1•••@") : AI[k].acct, more: j ? (j.subscriptionType ? j.subscriptionType[0].toUpperCase() + j.subscriptionType.slice(1) + " plan" : "") : "name not shown" } : { st: "out" });
 }
 async function lookWho() { // called when a panel opens, and while a sign-in runs
   await detect(); await Promise.all(Object.keys(AI).map((k) => lookAt(k).catch(() => {})));
