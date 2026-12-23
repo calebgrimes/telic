@@ -1554,8 +1554,12 @@ const RQ = (() => {
   replyFrom("rqCvIn", "rqCvGo", "rqCvErr", () => cur);
 
   // ---- Settings: Send after, Pop up replies, Outlines (drawPins reads kit.outlines) ----
-  function setPaint() { $("rqWait").value = sendAfter(); $("rqPops").checked = popsOn(); $("rqLines").checked = SH.get("kit.outlines") !== "0"; }
-  $("rqWait").onchange = () => { SH.set("kit.sendAfter", $("rqWait").value); if (queue.length && !held) arm(); };
+  let waitWas; // Send after at the last paint: a new value, from here, from Reset or from another window, acts at once on the notes that wait
+  function setPaint() {
+    const v = sendAfter(); if (waitWas !== undefined && v !== waitWas) { notesDirty(); if (!held) arm(); } waitWas = v;
+    $("rqWait").value = sendAfter(); $("rqPops").checked = popsOn(); $("rqLines").checked = SH.get("kit.outlines") !== "0";
+  }
+  $("rqWait").onchange = () => { SH.set("kit.sendAfter", $("rqWait").value); setPaint(); };
   $("rqPops").onchange = () => { SH.set("kit.popReplies", $("rqPops").checked ? "1" : "0"); drawReplies(true); };
   $("rqLines").onchange = () => { SH.set("kit.outlines", $("rqLines").checked ? "1" : "0"); drawPins(); };
   $("lookReset").addEventListener("click", () => { SH.set("kit.sendAfter", ""); SH.set("kit.popReplies", "1"); SH.set("kit.outlines", "1"); setPaint(); drawReplies(true); drawPins(); });

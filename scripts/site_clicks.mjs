@@ -338,7 +338,7 @@ const fits = (id) => `(() => { const e = document.getElementById("${id}"), r = e
 const escCheck = (btn, pop, label) => [`click=#${btn}`, "wait=500", "click=frame:#title", `eval=(window.__o = !document.getElementById("${pop}").hidden && document.getElementById("${btn}").getAttribute("aria-expanded") === "true", "ok")`, "key=Escape",
   `eval=(() => { try { return (window.__o && document.getElementById("${pop}").hidden && document.getElementById("${btn}").getAttribute("aria-expanded") === "false") ? "✔ PASS Escape from inside the page copy closes the popover and resets its button: ${label}" : "✖ FAIL Escape from inside the page copy closes the popover and resets its button: ${label}"; } catch (e) { return "✖ FAIL Escape from inside the page copy closes the popover and resets its button: ${label} (" + e.message + ")"; } })()`];
 // Delete every waiting note, by the buttons (the panel must have been open once).
-const delAll = `eval=(document.querySelector('[data-tab="waiting"]').click(), document.getElementById("rqAll").click(), document.getElementById("rqDelSel").click(), document.querySelector('[data-tab="all"]').click(), "ok")`;
+const delAll = `eval=(document.querySelector('[data-tab="waiting"]')?.click(), document.getElementById("rqAll").click(), document.getElementById("rqDelSel").click(), document.querySelector('[data-tab="all"]')?.click(), "ok")`;
 const check = (name, js) => `eval=(() => { try { return (${js}) ? "✔ PASS ${name}" : "✖ FAIL ${name}"; } catch (e) { return "✖ FAIL ${name} (" + e.message + ")"; } })()`;
 const F = 'document.querySelector("iframe").contentDocument';
 const steps = [

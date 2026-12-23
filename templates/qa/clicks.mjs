@@ -63,7 +63,7 @@ const circleJs = `(async () => { const bad = []; const set = (id, v, ev) => { co
   document.getElementById("lblChk").click(); return bad.join("; "); })().then((v) => { window.__circ = v; })`;
 const LEDGER = "# Change ledger\n\n## Rows\n| # | Request | Status | Where |\n|---|---|---|---|\n| 1 | First | DONE abc | x |\n| 2 | Second | FAILED | x |\n| 3 | Third | WORKING | x |\n| 4 | Fourth | DONE def | x |\n| 5 | Fifth | DROPPED | x |\n";
 // Delete every waiting note, by the buttons (the panel must have been open once).
-const delAll = `eval=(document.querySelector('[data-tab="waiting"]').click(), document.getElementById("rqAll").click(), document.getElementById("rqDelSel").click(), document.querySelector('[data-tab="all"]').click(), "ok")`;
+const delAll = `eval=(document.querySelector('[data-tab="waiting"]')?.click(), document.getElementById("rqAll").click(), document.getElementById("rqDelSel").click(), document.querySelector('[data-tab="all"]')?.click(), "ok")`;
 const waitNote = (t) => ["clicktext=Point and comment", "click=#starter h2", `type=#pop-text::${t}`, "click=#pop-go", "key=Escape", "wait=300"];
 // 0.28: the Point key turns Point mode on and off; Settings > Point key changes it. Shared by the checks and their breaks.
 // The steps set the page's build key to Ctrl+Alt+J and its own key to Alt+C first, so they pass whatever key a new app was made with.
