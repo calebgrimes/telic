@@ -134,7 +134,7 @@ export function queueRuns(check, c) {
       check(Q_NAMES.stuck, `__s1 === "Clear 1" && __s2 === "n-4" && ${uids("sent")} === "n-4" && !${L}.gone.length`),
       tab("all"), "wait=100", check(Q_NAMES.tips, `[...${n("reqPop")}.querySelectorAll("button, input")].every((b) => (b.title || b.closest("[title]")) && (b.ariaLabel || b.textContent.trim() || b.id || b.closest("[title]")))`)],
     // 2: two sends at once, a delete and an edit during a send
-    [...some(2), js(`(window.__quickDelay = 1500, window.__haiku = "")`), js(`(${c.send}, ${c.send})`), "wait=300", "click=#reqBtn", "wait=200", "click=#rqNow".replace("click=#rqNow", js(`${n("rqNow")}.click()`)), box("n-1"), "click=#rqDelSel", "wait=2500",
+    [...some(2), js(`(window.__quickDelay = 3500, window.__haiku = "")`), js(`(${c.send}, ${c.send})`), "wait=300", "click=#reqBtn", "wait=200", "click=#rqNow".replace("click=#rqNow", js(`${n("rqNow")}.click()`)), box("n-1"), "click=#rqDelSel", "wait=4500", js(`window.__quickDelay = 1500`),
       check(Q_NAMES.once, `__bg.length === 1 && ${uids("sent")} === "n-2" && !${L}.queue.length && !__bg[0].includes("Note 1")`),
       js(`(window.__quickDelay = 0, window.__sizeAsks.length = 0)`), put("n-7", "Note 7", c.sels[0]), live, "wait=200", tab("all"), open("n-7"), "click=#rqCvEdit", "wait=150", js(c.send), "wait=300", `type=#${c.box.text}::Changed`, `click=#${c.box.go}`, "wait=9000",
       check(Q_NAMES.swap, `${thr("n-7")}[0]?.text.startsWith("The person deleted this request") && ${L}.queue.length === 1 && ${L}.queue[0].text.includes("Changed") && !${uids("sent")}.includes("n-7")`),
