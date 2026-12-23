@@ -844,13 +844,13 @@ final class Controller: NSObject, OverlayDelegate {
     }
 
     /// The rows on the screen count as seen once the person leaves the tab or the panel, so a row does not go out of For you under the eyes.
-    private var sighted: (tab: RequestTab, rows: Set<String>) = (.all, [])
+    private var sighted: (tab: RequestTab, rows: [String: String]) = (.all, [:])
     private func look() {
         guard panelOpen, model.open == nil else { return }
         if sighted.tab != model.tab { saw(); sighted.tab = model.tab; return }     // the new tab is measured at the next look
-        if listPanel?.occlusionState.contains(.visible) == true { sighted.rows.formUnion(model.sight.visible) }
+        if listPanel?.occlusionState.contains(.visible) == true { sighted.rows.merge(book.sight(model.sight.visible)) { $1 } }
     }
-    private func saw() { if !sighted.rows.isEmpty { book.saw(Array(sighted.rows)); sighted.rows = [] } }
+    private func saw() { if !sighted.rows.isEmpty { book.saw(sighted.rows); sighted.rows = [:] } }
 
     private var panelOpen: Bool { listPanel?.isVisible == true }
 

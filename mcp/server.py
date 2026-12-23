@@ -312,7 +312,7 @@ def owner_of(surfaces, s, ad, rec):
 def auto_forward(surfaces, s, ad, running=False):
     """Before the dispatcher sees anything: new notes that match a learned line, and the person's new replies on
     handed-off notes, go to their owner. Returns how many notes went. A failure leaves the note for the dispatcher.
-    running: only replies, and only for an owner that runs (--if-running)."""
+    running: only replies, and only for an owner that runs (--if-running). A reply on a deleted note always goes that way."""
     went, by = 0, {}
     lines = [] if running else ad.routes()
     for n in ad.new_notes() if lines else []:
@@ -320,14 +320,14 @@ def auto_forward(surfaces, s, ad, running=False):
         if line:
             by.setdefault(line["project"], {"new": [], "reply": []})["new"].append(str(n["id"]))
     fw = ad.forwards()
-    if running:
-        claude, hears = doorbell.find_claude(), {}
-        for p in {r["project"] for r in fw.values()}:
-            try:
-                hears[p] = doorbell.can_hear(claude, forward_target(surfaces, s, ad, p))
-            except ToolError:
-                hears[p] = False
-        fw = {i: r for i, r in fw.items() if hears[r["project"]]}
+    gone = {str(n.get("id")) for n in ad.saved() if isinstance(n, dict) and n.get("status") == "dropped"} if fw else set()
+    hears = {}  # a deleted note has only a stop message: no owner starts for it
+    for p in {r["project"] for i, r in fw.items() if running or i in gone}:
+        try:
+            hears[p] = doorbell.can_hear(doorbell.find_claude(), forward_target(surfaces, s, ad, p))
+        except ToolError:
+            hears[p] = False
+    fw = {i: r for i, r in fw.items() if not (running or i in gone) or hears[r["project"]]}
     for nid in ad.take_replies(sorted(fw)) if fw else []:
         by.setdefault(fw[nid]["project"], {"new": [], "reply": []})["reply"].append(nid)
     for project, got in by.items():

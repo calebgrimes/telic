@@ -102,7 +102,7 @@ import Foundation
     let d = Desk(), card = d.sent(), row = d.sent(), fail = d.sent()
     d.row(card, "DONE"); d.row(row, "DONE"); d.row(fail, "FAILED")
     func n() -> Int { d.book.requests.filter(RequestTab.needs.holds).count }
-    #expect(n() == 3); d.book.showed(d.key(card)); #expect(n() == 2); d.book.saw([d.key(row), d.key(fail)]); #expect(n() == 0)
+    #expect(n() == 3); d.book.showed(d.key(card)); #expect(n() == 2); d.saw([d.key(row), d.key(fail)]); #expect(n() == 0)
     d.wait(121); d.tidy(); #expect(d.at(row)?.cleared == true && d.at(card)?.cleared == false)      // a card on the screen is not read yet
 }
 @Test func aReadErrorSetsNothingAsideAndIsTriedAgain() throws {

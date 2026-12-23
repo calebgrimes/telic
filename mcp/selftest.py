@@ -140,6 +140,10 @@ BREAKS = {
                          "TV answers and collect hand over the person's thread replies, once each, as kind reply"),
     "reopened row": ("import adapters.desktop as d; d.Desktop.reopen = lambda self, ids: set()",
                      "a reply on an ended desktop note sets its row back to WORKING when answers gives it; a reply on a deleted note does not"),
+    "end record": ("import adapters.desktop as d; del d.Desktop.mark_done",
+                   "desktop mark_done records the time and the count of each end in .kit/ends.json, and a refused call changes no count"),
+    "deleted owner": ("server.doorbell.can_hear = lambda claude, s: True",
+                      "a stop message on a deleted handed-off note starts no owner at a plain --wake or collect"),
     "desktop store": ("import adapters.desktop as d; d.Desktop.kit = property(lambda self: __import__('pathlib').Path(self.s['project']) / '.kit')",
                       "desktop collect reads the store's .kit/notes.json (not the project): the sent and waiting notes, valid, once each, with a WORKING row for each"),
     "question length": ("server.question_ok = lambda text, choices: None",
@@ -675,6 +679,10 @@ def desktop_checks(c, check, valid, tmp):
     row = next(x for x in (store / "changes.md").read_text(encoding='utf-8').splitlines() if x.startswith(f"| {ids[1]} |"))
     check(BREAKS["reopened row"][1], lambda: same and len(g) == 1 and "row" not in g[0] and "| WORKING |" in row and "WORKING" in g2[0]["row"])
     c.call("mark_done", {"surface": "test-desktop", "note_ids": [ids[1]], "commit": "4be91c0"})
+    _, bad = c.call("mark_done", {"surface": "test-desktop", "note_ids": [ids[1], "no-such-note"]})
+    ef = store / ".kit" / "ends.json"
+    ends = json.loads(ef.read_text(encoding='utf-8')) if ef.is_file() else {}
+    check(BREAKS["end record"][1], lambda: bad and list(ends) == [ids[1]] and ends[ids[1]]["count"] == 2 and ends[ids[1]]["at"].endswith("Z"))
 
 
 def desktop_wake_check(check, tmp, env, stub_calls):
@@ -727,6 +735,19 @@ def handoff_checks(c, check, tmp, env, stub_calls):
     rung = (tmp / "calls.jsonl").read_text(encoding='utf-8').splitlines()[n_calls:]
     check(BREAKS["owner replies"][1],
           lambda: not bad and not any(x.get("id") == "p9" for x in a.get("answers", [])) and any(x.startswith(("[\"attach\"", "[\"--bg\"")) for x in rung))
+    nf = store / ".kit" / "notes.json"
+    keep = nf.read_text(encoding='utf-8')
+    nf.write_text(json.dumps({"notes": [dict(n, status="dropped") if n["id"] == ids[1] else n for n in json.loads(keep)["notes"]]}), encoding='utf-8')
+    t["messages"].append({"id": "p10", "from": "person", "text": "The person deleted this request.", "at": "2026-12-20T10:01:00Z"})
+    th.write_text(json.dumps(t), encoding='utf-8')
+    agents = (tmp / "agents.json").read_text(encoding='utf-8')
+    (tmp / "agents.json").write_text("[]", encoding='utf-8')      # the owner does not run now
+    n_calls = len((tmp / "calls.jsonl").read_text(encoding='utf-8').splitlines())
+    a, bad = c.call("answers", {"surface": "test-desktop"})
+    rung = (tmp / "calls.jsonl").read_text(encoding='utf-8').splitlines()[n_calls:]
+    (tmp / "agents.json").write_text(agents, encoding='utf-8')
+    nf.write_text(keep, encoding='utf-8')
+    check(BREAKS["deleted owner"][1], lambda: not bad and not any(x.startswith(("[\"attach\"", "[\"--bg\"", "[\"stop\"")) for x in rung))
     q, _ = c.call("ask", {"surface": "test-desktop", "question": "Send TextEdit notes to app1 from now on?", "choices": ["Yes, always", "No"], "part": ids[1]})
     args = {"surface": "test-desktop", "ask_id": q["id"], "project": str(app1), "bundle_id": "com.apple.TextEdit"}
     n1, bad1 = c.call("route", args)

@@ -22,10 +22,17 @@ final class Desk {
         try! writeAtomic(JSONSerialization.data(withJSONObject: ["ids": ids + [n.id]]), to: store.collectedURL(sf))
     }
     func row(_ n: Note, _ status: String, _ sum: String = "") {
+        if status.hasPrefix("DONE") { end(n) }
         rows.removeAll { $0.id == n.id }; rows.append((n.id, status, sum))
         let text = "## Rows\n| # | Request | Status | Where |\n|---|---|---|---|\n" + rows.map { "| \($0.id) | x | \($0.status) | \($0.sum) |" }.joined(separator: "\n")
         try! writeAtomic(Data(text.utf8), to: store.ledgerURL(sf)); look()
     }
+    /// What the server's mark_done adds (mcp/adapters/desktop.py): the time and the count of the ends.
+    func end(_ n: Note) {
+        var e = store.ends(sf); e[n.id] = Store.End(at: Clock.iso(now), count: (e[n.id]?.count ?? 0) + 1)
+        try! writeAtomic(JSONEncoder().encode(e), to: store.endsURL(sf))
+    }
+    func saw(_ ids: [String]) { book.saw(book.sight(ids)) }
     func says(_ n: Note, _ text: String, from: String = "agent", look l: Bool = true) {
         let url = store.threadURL(sf, note: n.id)
         var ms = ((try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any])?["messages"] as? [[String: Any]] ?? []
@@ -222,7 +229,7 @@ final class Desk {
 @Test func aSeenDoneRequestClearsByItselfAfterTwoMinutes() {
     let d = Desk(), n = d.sent(), blind = d.sent("not seen")
     d.row(n, "DONE"); d.row(blind, "DONE")
-    d.book.saw([d.key(n)])
+    d.saw([d.key(n)])
     d.wait(119); d.tidy(); #expect(d.at(n)?.cleared == false)
     d.wait(2); d.tidy()
     #expect(d.at(n)?.cleared == true && d.at(blind)?.cleared == false)
@@ -244,7 +251,7 @@ final class Desk {
     try d.book.reply(d.key(answer), "Why?", now: d.now); d.says(answer, "Because.")
     try d.book.clear([d.key(back)], now: d.now); try d.book.bringBack([d.key(back)])
     let all = [fail, drop, ask, answer, back, typed, unread]
-    d.book.saw(all.map(d.key)); all.forEach { d.book.markRead(d.key($0)) }
+    d.saw(all.map(d.key)); all.forEach { d.book.markRead(d.key($0)) }
     d.says(unread, "One more thing.")
     d.wait(500); d.tidy([d.key(typed)])
     for n in all { #expect(d.at(n)?.cleared == false) }
@@ -252,7 +259,7 @@ final class Desk {
 
 @Test func aLateReplyKeepsARequestOrBringsItBack() {
     let d = Desk(), n = d.sent()
-    d.row(n, "DONE"); d.book.saw([d.key(n)]); d.wait(121)
+    d.row(n, "DONE"); d.saw([d.key(n)]); d.wait(121)
     d.says(n, "Wait, one more thing.", look: false)          // it came after the last look, right before the move
     d.tidy(); #expect(d.at(n)?.cleared == false && d.at(n)?.unread == 1)
     d.book.markRead(d.key(n)); d.wait(121); d.tidy(); #expect(d.at(n)?.cleared == true)

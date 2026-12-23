@@ -6,6 +6,7 @@ TELIC_DESKTOP_DIR). The overlay writes there; the project folder in the config i
   changes.md           the ledger: collect adds a WORKING row for each note, mark_done sets DONE (as the Blender surface does)
                        A person's reply on a note that ended sets its row back to WORKING when the worker gets the reply, so the
                        next mark_done is a new result for the overlay, also with the same words
+  .kit/ends.json       {note id: {"at", "count"}}: the time of the last mark_done of a note, and how many there were
   ask/<id>.json        questions; the overlay writes answer and answeredAt
 Everything else (collect, ask, answers, reply, mark_done, whats_new) works as in website.py and blender.py.
 For ask, `part` is a part id or a note id from collect_notes: the overlay shows the question at that part.
@@ -63,6 +64,25 @@ class Desktop(Blender):
             if r["note_id"] in again:
                 r["row"] = "WORKING again. Call mark_done when you end, also if the reply needed only words."
         return new
+
+    def mark_done(self, ids, commit, assumed, summary):
+        """Also record each end. ends.json goes first, so the overlay never sees a DONE row without its entry."""
+        f = self.kit / "ends.json"
+        try:
+            old = self._json("ends.json", {})
+        except ToolError:
+            old = {}  # damaged: start again, a lost count must not stop the worker
+        old = old if isinstance(old, dict) else {}
+        def count(i):
+            e = old.get(i)
+            return e["count"] if isinstance(e, dict) and isinstance(e.get("count"), int) else 0
+        now = now_iso()
+        write_atomic(f, json.dumps({**old, **{i: {"at": now, "count": count(i) + 1} for i in ids}}, indent=1))
+        try:
+            return super().mark_done(ids, commit, assumed, summary)
+        except Exception:
+            write_atomic(f, json.dumps(old, indent=1))
+            raise
 
     def reopen(self, ids):
         """Set the ended rows of these notes back to WORKING. Not for a note that the person deleted. Returns the ids set."""

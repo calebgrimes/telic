@@ -124,6 +124,12 @@ public struct Store {
         return rows
     }
 
+    /// .kit/ends.json: {note id: {at, count}}. The server's mark_done writes it: the time of the last end, and how many there were.
+    /// A note that is not in it ended with an older kit, or not at all.
+    public struct End: Codable, Equatable { public var at: String; public var count: Int }
+    public func endsURL(_ surface: String) -> URL { dir(surface).appendingPathComponent(".kit/ends.json") }
+    public func ends(_ surface: String) -> [String: End] { (try? Store.decode([String: End].self, endsURL(surface))) ?? [:] }
+
     // Threads: {"note": id, "messages": [{id, from, text, at}]}. The person writes the "person" messages.
     public struct Message: Equatable { public var id, from, text, at: String }
 
