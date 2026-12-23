@@ -857,8 +857,9 @@ async function readLinks() {
   const c = route === "desktop" ? await jsonOf(CHECKS()) : {};
   for (const k of new Set([...Object.keys(AI), agent])) {
     const w = (WHO[k] ||= { st: "look" }), o = c[k], same = o && o.cmd === cmdOf(k); if (w.st === "wait") continue;
-    w.at = same ? o.at : 0; w.why = same ? String(o.why || "") : "";
+    const was = w.st; w.at = same ? o.at : 0; w.why = same ? String(o.why || "") : "";
     w.st = route !== "desktop" ? "app" : isOther(k) && RINGS ? "no" : isOther(k) && !REG[k] ? "none" : !same ? "new" : o.why ? "bad" : "in";
+    if (was === "none" && w.st !== was && whoCopy === k) whoCopy = "";
   }
 }
 const cmdOf = (k) => (isOther(k) ? JSON.stringify(REG[k]?.start || "") : "claude"); // a changed command needs a new check
@@ -870,7 +871,7 @@ async function lookWho() { // called when a panel opens, and every 3 s while thi
 function useAi(k) { agent = k; save("worker", k); lookWho(); renderList(); }
 async function checkLink(k) { // the proof: the same command that does the work gets a word that only this check knows
   if (checking) return; const w = WHO[k], me = (checking = { k }), word = "telic-" + Math.random().toString(36).slice(2, 10), f = DIR + "/.kit/link-check.txt", cmd = cmdOf(k); let why = "", out = "";
-  w.st = "wait"; drawWho();
+  w.st = "wait"; whoCopy = ""; drawWho();
   try {
     let args;
     if (isOther(k)) { await D.fs.mkdir(DIR + "/.kit", { recursive: true }); await D.fs.writeFile(f, "", "utf8"); args = REG[k].start.map((v) => v.replaceAll("{brief}", () => ALONE_IN(DIR) + `This is a link test from Telic. Write the file ${f} with only this text: ${word}\nThe file is there and it is empty. Change no other file. Then stop.`)); }
