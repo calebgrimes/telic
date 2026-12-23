@@ -1711,13 +1711,17 @@ const RQ = (() => {
   // ---- sending ----
   let line = Promise.resolve(); // one text at a time goes to the worker: a batch, a reply, a stop, or a comment
   const inLine = (fn) => (line = line.catch(() => {}).then(fn)), tell = (...a) => inLine(() => TQ.start(...a));
+  async function alone(fn) { // one window sends at a time, or two windows would each send the same notes. Without the browser's lock, the send goes as before.
+    let ran = false; const go = () => { ran = true; return fn(); };
+    try { return await (navigator.locks ? navigator.locks.request(KEY + "send", go) : go()); } catch (e) { if (ran) throw e; return go(); }
+  }
   // One send at a time: the timer and a click can never start two workers. A failed send holds the notes and does not try again by itself. pick: only these; the rest keep waiting.
   async function sendAll(pick) {
     if (sending || !queue.length) return;
     if (pick) for (const x of queue) x.hold = !pick.includes(x); // the ones you did not pick stay out of the notes file, or the worker could collect them
     sending = true; due = 0; setErr(""); paintChip(); renderList();
-    try {
-      await TQ.connect(); await collectTick(); const all = (pick || queue).filter((x) => queue.includes(x)); if (!all.length) return; // a note the worker already collected is not sent again
+    try { await alone(async () => {
+      merge(); await TQ.connect(); await collectTick(); const all = (pick || queue).filter((x) => queue.includes(x)); if (!all.length) return; // a note the worker already collected is not sent again
       let plan = await quickStep(all); if (plan) all.forEach((x, i) => { x.size = plan.size[i]; });
       const q = all.filter((x) => queue.includes(x)); if (q.length !== all.length) plan = null; if (!q.length) return; // deleted or edited while the sizes came
       const before = (await ledger()) || rows; await writeNotes();
@@ -1727,7 +1731,7 @@ const RQ = (() => {
       if (trash) keepTrash(trash);
       now.forEach((x) => { x.no = TQ.num(x); }); queue = queue.filter((x) => !now.includes(x)); sent.push(...now); held = false; persist(); // clear only what went, only after it went
       toast(`✔ Sent to the change worker ${id}. Watch it with: claude attach ${id}`);
-    } catch (e) { held = true; setErr("✖ Not sent: " + String(e.message || e)); if ($("reqPop").hidden) cur = ""; show(true); }
+    }); } catch (e) { held = true; setErr("✖ Not sent: " + String(e.message || e)); if ($("reqPop").hidden) cur = ""; show(true); }
     finally { sending = false; if (queue.length && !held) arm(); refresh(); }
   }
   async function tellStop(x, waiting) { // a deleted request: the worker stops that one and goes on with the rest. The page starts no worker for it.
@@ -1995,7 +1999,7 @@ const RQ = (() => {
   setPaint(); mark();
   addEventListener("storage", (ev) => { // another window of this page, or another Telic page, saved something
     if (!ev.key || ev.key.startsWith("kit.")) { setPaint(); drawPins(); drawReplies(true); }
-    if (merge()) refresh();
+    if (merge()) { if (queue.length && !held && !due) arm(); refresh(); } // the window that added the note can close
   });
   TQ.api.rq = { lists: () => ({ queue, sent, ended, gone, old }), threads: () => threads, poll: pollThreads, save: persist, refresh, file: kitFile }; // for the tests
   return { sendAll, sentTick, inLine, ledger, persist, refresh, renderList, replaceNote, waitMs, waitText, since, lateTrash, pollThreads, setPaint, setErr, fileNotes, known: () => [...notes(), ...(trash?.items || []).map((t) => t.x)], row: (x) => rows[nid(x)] };

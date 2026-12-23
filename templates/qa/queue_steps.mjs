@@ -71,6 +71,8 @@ export const Q_NAMES = {
   winKeep: "a save from a window with an old list keeps the new note that another window saved",
   winGone: "a note that another window deleted, sent or cleared does not come back through a save of this window",
   winHold: "Only when I press Send, set in another window, stops the send of this window, also with Requests open",
+  winOnce: "two windows never send the same note twice: the second one waits, and then sends only what is left",
+  winArm: "a waiting note from another window gets a countdown here, so it goes when that window closes",
   winSet: "a setting that another window changed shows here at once, and the countdown ends",
   tidyOld: "a reply that was read before the end does not count as seen: a new Done stays until the person saw it",
   tidyLate: "a reply that comes right before the move keeps the Done request in the list",
@@ -214,10 +216,17 @@ export function queueRuns(check, c) {
     [...some(1), ...send, rows("n-1 | a | DONE | abc1234"), "wait=2500", said("n-1", "Look at the footer too."),
       js(`(${L}.ended[0].seen = true, ${L}.ended[0].endAt = 1, ${c.api}.rq.save(), localStorage.setItem("fake.threadDelay", "3000"), localStorage.setItem("fake.mem", JSON.stringify(Object.fromEntries(Object.entries(__mem).filter(([k]) => k.includes("/threads/")).map(([k, v]) => [k, v.replace(/"at":"[^"]*"/g, '"at":"2026-01-01T00:00:00Z"')])))))`), "reload", "wait=7000",
       check(Q_NAMES.tidyFirst, `!${L}.gone.length && ${uids("ended")} === "n-1" && ${n("reqBadge")}.textContent === "1"`)],
+    // 16: two windows send at the same time. The lock is held here as the other window would hold it.
+    [...some(2), js(`Object.defineProperty(navigator, "locks", { value: { request: (k, f) => new Promise((r) => { window.__free = r; }).then(f) } })`), js(c.send), "wait=800", js(other(`L.sent.push(...L.queue.filter((x) => x.uid === "n-1")); L.queue = L.queue.filter((x) => x.uid !== "n-1")`)), js(`__free()`), "wait=1500",
+      check(Q_NAMES.winOnce, `__bg.length === 1 && __bg[0].includes("Note 2") && !__bg[0].includes("Note 1") && ${uids("sent")}.split(",").sort().join() === "n-1,n-2" && !${L}.queue.length`),
+      js(other(`L.queue.push({ ...L.sent[0], uid: "w-1", id: 91, no: 91, text: "From window two" })`)), js(event("x-queue")), "wait=400", check(Q_NAMES.winArm, `${uids("queue")} === "w-1" && /send in/.test(${n("qSend")}.title)`)],
   ];
 }
 // [find, replace, the check that must fail, its run]. The text is in the block that both pages share.
 export const Q_BREAKS = [
+  ["      merge(); await TQ.connect(); await collectTick();", "      await TQ.connect(); await collectTick();", Q_NAMES.winOnce, 16],
+  ["await (navigator.locks ? navigator.locks.request(KEY + \"send\", go) : go());", "await go();", Q_NAMES.winOnce, 16],
+  ["if (queue.length && !held && !due) arm(); refresh();", "refresh();", Q_NAMES.winArm, 16],
   ["typed = inp.value.trim() && ", "typed = false && ", Q_NAMES.typed, 8],
   ["if (here && !$(inId).value) $(inId).value = text; else lost[uid] = text; }", "}", Q_NAMES.backErr, 8],
   ['if (!text.trim()) return; $(inId).value = ""; setText(errId, "");', 'if (!text.trim() || $(goId).disabled) return; $(goId).disabled = true; setTimeout(() => { $(goId).disabled = false; $(inId).value = ""; }, 3000);', Q_NAMES.cross, 8],
