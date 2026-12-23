@@ -224,7 +224,7 @@ const BREAKS = [
   ['M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4', 'M3 3', "the Settings button is an icon button with a sliders drawing"],
   ['held = false; RQ.setErr(""); saveQueue(); arm();', "held = false; saveQueue(); arm();", "a new note clears the old Not sent error"],
   ['if (!queue.length) { held = false; setErr(""); } return it;', "return it;", "Delete of all waiting notes clears the old Not sent error"],
-  ['if (ev.key === "Escape") escapeAll(); });', 'if (ev.key === "Escape") { if (target?.edit) $("popGo").click(); escapeAll(); } });', "Escape in an edit keeps the old words"],
+  ['if (ev.key === "Escape") escapeAll(); });\nrenderTools();', 'if (ev.key === "Escape") { if (target?.edit) $("popGo").click(); escapeAll(); } });\nrenderTools();', "Escape in an edit keeps the old words"],
   ['|| !$("pop").hidden;', "|| false;", "an open edit holds the send timer"],
   // 0.6
   ['id="toolBtn" type="button" aria-pressed="false" aria-label="Comment on this tool"', 'id="toolBtn" type="button" aria-pressed="false"', "the tool note button exists, with an aria-label"],
