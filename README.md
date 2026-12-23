@@ -318,7 +318,7 @@ Content-Type: application/json
 
 ## Requirements
 Both targets:
-- An AI agent on the same computer to run the worker. Claude Code (the `claude` command) is the only one the worker start supports today.
+- An AI agent on the same computer to run the worker. Claude Code (the `claude` command) is the only one that your app, Site Review and the desktop app can start today. The embedded block can also start Codex or Gemini, on a page that allows it.
 - `python3` and `node` 22 or newer for the checks. Google Chrome for screenshots.
 - Before the first change, run `claude` once in the app's folder and accept the trust question. Otherwise Claude Code refuses to start the worker there ("Workspace not trusted").
 - macOS first. The starter app runs its commands through `/bin/zsh`, so it does not work on Windows as is. On Windows, the MCP server, the Blender add-on, and the doorbell work (0.27.2; see Doorbell > Install on Windows), and `python3` must be a real Python (not the Microsoft Store alias).

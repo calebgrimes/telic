@@ -748,8 +748,8 @@ function brief(q, local) { // local: the page is a file in its folder, with no p
     "If you must ask the person, ask in the note's thread: one short question that ends with a question mark, and set its row to NEEDS YOU. Then go on with the next note.",
     ...(local ? [] : ["Stay in this one session for every later note."])].join("\n");
 }
-let line = Promise.resolve(); // one text at a time goes to the worker
-const tell = (...a) => (line = line.catch(() => {}).then(() => startChange(...a)));
+let line = Promise.resolve(), telling = 0; // one text at a time goes to the worker; telling: how many are on the way
+const tell = (...a) => { telling++; return (line = line.catch(() => {}).then(() => startChange(...a)).finally(() => { telling--; })); };
 async function startChange(q, words, only, who = agent) { // only: say it to a worker that runs; never start one
   if (who !== "claude") return startOther(who, q, only);
   if (!only && (await otherRuns())) throw busy(ranBy(), who); // one AI at a time on a page
@@ -791,12 +791,15 @@ async function setRow(x, word) {
 let owed = load("owed", []); // replies that wait until the run ends
 const owe = (uid, text) => { owed.push([uid, text]); save("owed", owed); };
 setInterval(async () => {
-  if (route !== "desktop" || sending || !(owed.length || sent.some((x) => AI[x.by]?.run && !x.done))) return;
+  if (route !== "desktop" || sending || telling || !(owed.length || sent.some((x) => AI[x.by]?.run && !x.done))) return;
   try {
-    if (await otherRuns()) return;
-    const o = owed; owed = []; save("owed", owed);
-    for (const x of sent) if (AI[x.by]?.run && !fin(x) && kindOf(x) !== "asks" && Date.now() - (x.told || x.b || 0) > API.lostAfter && !o.some((v) => v[0] === x.uid)) { await setRow(x, "FAILED"); say(`✖ ${agm(x.by)} stopped before it finished a request. Open Requests to see it.`, true); }
-    const xs = o.map(([u, t]) => [byId(u), t]).filter((v) => v[0]); if (!xs.length) return;
+    if ((await otherRuns()) || sending || telling) return;
+    const now = await ledger(), moved = (x) => { const r = now[x.uid]; return r && r.raw !== x.base && r.st !== "WORKING"; }; // read again: the run can write its last row just before it ends
+    if (sending || telling) return;
+    const first = owed.map((v) => byId(v[0])).find(Boolean), mine = (v) => first && byId(v[0]) && byOf(byId(v[0])) === byOf(first); // one AI's replies at a time: a note never goes to an AI that does not have it
+    const o = owed.filter(mine); owed = owed.filter((v) => byId(v[0]) && !mine(v)); save("owed", owed);
+    for (const x of sent) if (AI[x.by]?.run && !fin(x) && !moved(x) && Date.now() - (x.told || x.b || 0) > API.lostAfter && ![...o, ...owed].some((v) => v[0] === x.uid)) { await setRow(x, "FAILED"); say(`✖ ${agm(x.by)} stopped before it finished a request. Open Requests to see it.`, true); }
+    const xs = o.map(([u, t]) => [byId(u), t]); if (!xs.length) return;
     try { await tell(xs.map(([x, t]) => withReply(x, t)), "", false, byOf(xs[0][0])); for (const [x] of xs) x.told = Date.now(); } catch { owed = [...o, ...owed]; save("owed", owed); }
   } catch {}
 }, 3000);
@@ -837,7 +840,7 @@ async function signOut(k) { const r = await run(WHO[k].bin, AI[k].logout); whoOu
 const btnOf = (text, ic, tip, go, cls = "") => { const b = el("button", "afl-btn " + cls); b.type = "button"; b.title = tip; b.dataset.k = ic; b.append(svg(ic), el("span", null, text)); b.onclick = go; return b; };
 const stOf = (k) => (WHO[k].st === "out" && k === agent ? "again" : WHO[k].st), stPill = (k) => { const v = WS[stOf(k)], e = el("span", "afl-st", v[1]); e.dataset.st = stOf(k); e.dataset.c = v[2]; e.title = v[3]; e.prepend(svg(v[0])); return e; };
 const lineOf = (k) => { const w = WHO[k]; return w.st === "in" ? [w.acct, w.more].filter(Boolean).join(" · ") : w.st === "no" ? "Only Claude can change this page" : AI[k].tool === AI[k].name ? AI[k].maker : `${AI[k].tool} by ${AI[k].maker}`; };
-const pills = (k) => { const e = el("span", "afl-ap"); e.append(stPill(k)); if (AI[k].run && !["no", "app"].includes(WHO[k].st)) { const t = el("span", "afl-st", "New"); t.dataset.c = "line"; t.title = "Telic has little experience with this AI. It can change files in this page's folder, and it cannot run commands."; t.prepend(svg("flask")); e.append(t); } return e; };
+const pills = (k) => { const e = el("span", "afl-ap"); e.append(stPill(k)); if (AI[k].run && !["no", "app"].includes(WHO[k].st)) { const t = el("span", "afl-st", "New"); t.dataset.c = "line"; t.title = "Telic has little experience with this AI. It changes files in this page's folder."; t.prepend(svg("flask")); e.append(t); } return e; };
 const tellBox = (ic, ...c) => { const e = el("div", "afl-tell"), d = el("div"); e.setAttribute("role", "status"); d.append(...c); e.append(svg(ic), d); return e; };
 function actOf(k) { // the one next step
   const w = WHO[k], a = AI[k];
