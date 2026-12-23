@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.31.4 (2026-12-22)
+Fixes from a review of the ticket queue in the embed block (v16). The app page and Site Review get them in a later version.
+- **A reply goes to its own request.** Text that you type and do not send stays with its request, also when another request gets a reply, or when you open another conversation. You can type the next reply while the first one goes out. A reply that was not saved comes back in the field.
+- **Send after counts at once.** "Only when I press Send" stops the wait in every window and takes the waiting notes out of the notes file. Defaults starts the wait again.
+- **A second window keeps the notes of the first.** Before, a save in an old window could delete a new note from storage.
+- **A Done request goes to Cleared only after you saw its result.** A reply that you read before the end does not count. A late reply keeps the request in the list, or brings it back.
+- **A delete from before a reload is finished** when you delete another request. Before, the first one came back.
+- **The keyboard focus stays in place** after Undo ends, after Send, and after Escape.
+
+## 0.31.3 (2026-12-22)
+The owner's words: "Just have it show if it's linked, verify the link works ... give us the option to be able to switch between the other AI agents, Gemini, Codex, etc. But we don't need to have the login baked in." He picked design A, in Settings.
+- **Settings > who does the work.** The top of Settings shows the AI that does the work, and if it is linked. A click opens the list: Claude, Codex, Gemini, and any other AI that you linked. Pick one with one click.
+- **An agent sets up its own link.** Copy instructions gives you one text for every AI. Paste it to the agent. It adds its start command to `~/.telic/agents.json`, and it shows in the list by itself. The same text is in `docs/link-an-agent.md`.
+- **Check link proves it.** Telic starts the AI with a small test. The AI must write a word that only this test knows. A link that fails shows the reason.
+- **No sign-in in Telic.** You sign in to each AI in its own app. Telic reads no password, key or account.
+- **The choice is real now.** Before, it changed only the icon and the name, and Claude did all the work. Now the AI that you pick changes a copy of the page. Claude then compares the copy with the page before the change, and publishes it, because only Claude can publish a Claude artifact.
+- **One AI at a time.** After a change of AI, the first one finishes its requests, and the new ones wait. If a run ends and leaves a request open, that request shows Failed.
+- **Limits.** Gemini made one real change on a small test page. Codex is not tested, and the screen says so. A page with its own worker, such as a game with its own app, uses only Claude. The app page, Site Review and the desktop app get this in a later version.
+- The marks are plain shapes with two letters, in place of the makers' logos. The embed block is v15.
+
+## 0.31.2 (2026-12-22)
+The owner's words: "lets also adjust teh queue to auto archive completed items in telic."
+- **Done requests go to Cleared by themselves.** This happens two minutes after the result, and only after you saw it: you read the reply, or the request was in the open list. Nothing moves while Requests is open. A reply in Cleared opens the request again, as before.
+- **These stay in the list:** a Done one with a reply that you did not read, Failed, Dropped, Asks you, Answered, and one that you brought back.
+- The embed block is v14. The app page and Site Review get this in a later version.
+
+## 0.31.1 (2026-12-22)
+The owner's words: "i want to be able to toggle the pending outline things on and off, so I don't have to see them if I don't want to."
+- **Settings > Outlines.** Off hides the outlines and numbers on the parts that have an open request. Requests still lists them, and Point still frames the part under the pointer. The choice is shared with the other Telic apps on the computer.
+- **Notes no longer wait behind a worker that is finished.** Claude Code calls a worker "blocked" also when it ended its turn with a question in words, so the page kept every new note back. Now the live status decides: only a worker that really waits gets nothing.
+- The embed block is v13. The app page and Site Review get both in a later version.
+
+## 0.31.0 (2026-12-22)
+The owner's words: "It should be a ticket queue ... You can see what you can send, open each thread, delete it, have a select all, select each pending request. It's like a conversational thread system." He picked layout A.
+- **Requests is a ticket queue (embed block v12).** One corner panel lists every request with a shape, a word, the part, and the time. Views: All, For you, Waiting, Working, Finished, Cleared. Pick one, some, or all, then Send, Clear, or Delete. Clear and Delete have Undo.
+- **Each request is a conversation.** A click opens it in the same panel, with your words, the replies, and what happened. A reply on a finished or cleared request opens it again, and the worker hears it.
+- **Old conversations come back.** Cleared keeps what you cleared, and shows older rows of `changes.md` with their messages.
+- **Delete tells the worker.** When Undo is over, the worker gets a stop message for a request that it still had. It goes on with the others.
+- **Edit** changes a waiting request before it goes. **Shift-click** adds a part while the comment box is open.
+- **Settings:** Send after (5 to 60 s, or only when you press Send), Pop up replies, and Text size are new. All are shared with the other Telic apps on the computer.
+- **The page's styles stay out.** A page rule for `.row`, `.btn`, `input` or `p` no longer changes the kit.
+- **After a second review:** a picked send keeps the others out of the notes file, a reload does not end an open Undo, two sends never overlap, and Undo gets the keyboard focus.
+- For a host app: `__afl.sendNow()` holds while Requests is open and keeps to Send after. A host that rings the worker itself sets `window.__afl_rings = true`.
+- Not here yet: the app page, Site Review, and Telic Desktop still have the old list.
+
+## 0.30.23 (2026-12-22)
+The owner's words: "The queue and clearing the queue, clear finished ... I can't clear it."
+- **Clear finished works while a reply waits.** In the embed block, the reply window had the same place as Requests and sat on top of it, so it covered Clear finished and most of the list. Now the reply window waits while Requests or Settings is open, and comes back when you close it.
+- **The answer shows in the panel.** "Cleared" and "Nothing finished to clear" were written behind the panel, so a click looked dead. They now show inside it, with the count of requests that are still with the worker.
+- **FAILED and DROPPED requests are finished too.** The block knew only DONE, so a failed or dropped request showed "sent" for ever and never cleared. Each now has its own shape and word, as in the app and Site Review. A FAILED one can still become DONE.
+- The block is v11. Checks: `node scripts/embed_clicks.mjs` has a new run with 5 breaks.
+
+## Mac download (2026-12-22)
+- **Telic Desktop is a download.** The GitHub release has a ready-made Mac app for Apple silicon and Intel, so no one has to build it in Terminal. It is the 0.30.22 app with no change in what it does. Apple has not notarized it; the README has the first-open steps.
+- **`scripts/make-app.sh --zip`** makes the release file. It stops if the signing key is missing.
+- **The README says how to give the notes a worker.** Before, a new user's first note failed with "No surfaces config", and no install step said why.
+
 ## 0.30.22 (2026-12-21)
 The owner's words: "I get duplicate menu items sometimes, like the icons showing up twice in the menu bar."
 - **One Telic icon in the menu bar (Mac).** Nothing stopped a second copy of Telic Desktop, and each copy added its own icon. Now one copy holds a lock and shows the icon. A second start passes its request (`--settings`, `--review`, `--point`) to the running copy and quits. The lock ends with the app, also after a crash.

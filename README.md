@@ -113,7 +113,7 @@ Limits: the app template still publishes a new version for each change, and a ne
 
 ## Every artifact gets the loop
 A page you publish as a Claude artifact (a report, a doc, a one-off page) can carry a **minimized** feedback loop: one small, quiet circle in the corner. One click opens the bar (Point and comment, notes, Requests, Settings, Collapse). It remembers open or collapsed for each page.
-- **The block.** `templates/embed/feedback-embed.html` is one self-contained block (one style, markup, one script, all under `#aflKit`). It never restyles the page. `python3 scripts/embed_feedback.py PAGE.html` puts it before `</body>` (or at the end of a fragment), and replaces an older block. `--check PAGE.html` exits 0 when the page has the current block or opted out.
+- **The block.** `templates/embed/feedback-embed.html` is one self-contained block (one style, markup, one script, all under `#aflKit`). It never restyles the page. `python3 scripts/embed_feedback.py PAGE.html` puts it before `</body>` (or at the end of a fragment), and replaces an older block. `--check PAGE.html` exits 0 when the page has the current block or opted out. Another AI, such as Gemini or Codex, can make the changes: see [docs/link-an-agent.md](docs/link-an-agent.md).
 - **How a note travels.** (a) If the page runs as an installed desktop app with full access, the note waits 15 s, the page writes `.kit/notes.json` in `~/telic/<page name>/` (or the folder in `<meta name="telic-dir" content="...">`), and ONE worker "<page title> page change" starts or is messaged. (b) Else, on an artifact that also declares `sample` and `artifact` (`{"comments": {}, "sample": {}, "artifact": {}}`), the **quick path** runs: the Point click opens the kit's box, and Send asks Haiku (on your own Claude account) for a small text or style edit to the page's stored source. The page checks the edit (at most 6 find-and-replace edits, each found once, no scripts, links, URLs or handlers, the kit block untouched) and publishes it; the page reloads with the change, usually within seconds. If Haiku says the ask is not small, or the edit fails a check, the button turns to Send to Claude, which opens Claude's comment box with your words copied. A quick change makes the live artifact newer than any local copy: a session must read the live artifact before it publishes the page again. Without `sample` and `artifact`, a Point click opens Claude's own comment box on that part. You write the note there and press **Send to Claude**. The note must go this way: a comment that the page's code posts does not count as your own send, so a Claude session that watches the artifact does not act on it. If the comment box does not open, the kit's box shows; its Send tries again and copies your words, so you can paste them. (c) Only if the page cannot open the comment box but has `sendToClaude`, the kit sends the notes itself, as in 0.24.2. (d) Else Send shows "✖ Cannot send here" and a Copy button.
 - **The hook.** The plugin has a PostToolUse hook (`scripts/artifact_hook.py`). After `publish_files`, `publish_version`, or `edit_version` of an artifact (or a tool named `Artifact`), it checks the published page. If the page has no current block and did not opt out, it tells Claude, in plain words, to run `embed_feedback.py` on the page and publish the same artifact once more, declaring the comments capability as the feedback-controls skill says. If the page has the block or opted out, it prints nothing. It never blocks a publish. Pages made from an artifact type (a deck, a doc) cannot take raw HTML: the hook says so and skips them.
 - **Replies.** On the desktop route, the block reads `.kit/threads/<note id>.json` (the files that the worker's `reply` tool writes) about every 6 s. When a note has a Claude message that you have not marked as read, a small window shows the last 3 messages. You can answer in it (Reply) or close it (Got it). A page that has its own reader sets `window.__afl_threads = false`, and the block then reads no thread and shows no window.
@@ -124,6 +124,19 @@ A page you publish as a Claude artifact (a report, a doc, a one-off page) can ca
 ## Point at anything on your screen (Mac)
 Telic Desktop is a small menu bar app that puts a see-through layer over your screens, so you can point at any app, not only a review page.
 
+### Get the Mac app
+**[Download Telic Desktop for the Mac](https://github.com/calebgrimes/telic/releases/latest/download/Telic-Desktop-mac.zip)** (macOS 14 or newer, Apple silicon and Intel)
+
+The app takes your notes. An AI worker on your Mac answers them, so you also need Claude Code and the Telic plugin.
+
+1. **Install the plugin.** See [Install](#install). The app finds it by itself.
+2. **Give the notes a worker.** Open Claude Code in the folder that holds your project. Accept the trust question. Then type: `Add this folder as the "desktop" surface in ~/.config/telic/surfaces.json, as the Telic README says`. If you prefer to do it by hand, see [Set up the worker by hand](#set-up-the-worker-by-hand). Without this step the app keeps your notes, but no one answers them.
+3. **Open the app.** Open the zip and move Telic Desktop to your Applications folder. Double-click it.
+4. **Let it past the first-open block.** Apple has not checked (notarized) this app, so macOS stops it the first time. Click Done on the warning, not Move to Trash. Open System Settings > Privacy & Security, scroll down, and click Open Anyway next to Telic Desktop. If you do not want to do this, [build it yourself](#build-it-yourself): the source is all here.
+5. **Turn on Accessibility.** Telic shows one card with a button that opens the right pane. Screen Recording is optional: it adds a picture of the part.
+6. Press Option+C and click something.
+
+### How it works
 1. **Point.** Press the Point key (Option+C). Click a part of any app: a button, a window, a file on the desktop. Drag a frame to pick one whole area (a widget, a panel), with its picture and the names of the parts inside it. Hold Shift to add more parts; each one gets a number. Shift-click a picked part, or its ✕ in the comment box, to take it out.
 2. **Write.** Type what should change and press Command+Return. The note waits 20 seconds in the notes list, so you can make several notes in one pass, edit them, or send now.
 ![Claude answers on a card next to the button it is changing](docs/images/desktop-answer-light.gif)
@@ -160,16 +173,32 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 | Spec | Telic Desktop for the Mac |
 |---|---|
 | Version | 0.30.22 |
-| Runs on | macOS 14 (Sonoma) or newer. The app is built on the Mac that runs it |
-| Size | About 2.4 MB, one menu bar app, no Dock icon |
+| Runs on | macOS 14 (Sonoma) or newer, Apple silicon and Intel. The Intel part was tested only through Rosetta on an Apple silicon Mac |
+| Signature | Signed with the project's own key, not notarized by Apple. macOS blocks the first open |
+| Size | About 6 MB, one menu bar app, no Dock icon |
 | Built with | Swift, SwiftUI and AppKit. Command Line Tools are enough; no Xcode |
 | Permissions | Accessibility (required). Screen Recording (optional: a picture of the part). The app never asks by itself; it shows one card that names the pane. Per app: Off, Name only, Name and text, or Full |
 | Point key | Option+C by default. Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. The same key as the Point key in every Telic page |
 | Wait before sending | 20 s by default, 5 to 600 s |
 | Settings | Point key, wait, picture, text excerpt, Appearance (System, Light, Dark), card text size, dictation app (Superwhisper or Wispr Flow) and its key, a level for each app |
 | Network | None: no listener, no telemetry. The app rings the worker with `python3 mcp/server.py --wake` |
-| Tests | `swift test`: 42 tests (geometry, AX paths, routes, the Point key, the wait, the store, the icon path reader, the app levels) |
+| Tests | `swift test`: 43 tests (geometry, AX paths, routes, the Point key, the wait, the store, the icon path reader, the app levels) |
 
+### Set up the worker by hand
+Write `~/.config/telic/surfaces.json`. Set `project` to the folder where the worker works. If the file exists, add only the `desktop` entry to its list.
+
+```json
+{
+  "surfaces": [
+    { "id": "desktop", "name": "Desktop", "adapter": "desktop", "agent": "claude",
+      "worker": "Desktop change", "model": "sonnet", "project": "~/code/my-project" }
+  ]
+}
+```
+
+Run `claude` once in that folder and accept the trust question. The app also needs a working `python3`. If the Mac has none, `xcode-select --install` adds it.
+
+### Build it yourself
 - **Build it:** `cd templates/desktop/mac && swift build`. `scripts/make-app.sh` makes `.build/Telic Desktop.app`. It installs nothing and adds no login item. Run `scripts/make-signing-key.sh` once per Mac, so a rebuild keeps the permission switches.
 - **Routes:** `~/.config/telic/desktop/routes.json` says which app goes to which surface (by bundle id, window title or localhost port). An app with no route goes to the surface `desktop`. Add a surface with adapter `desktop` to `~/.config/telic/surfaces.json` (see `mcp/surfaces.example.json`).
 - **Pictures for a review:** `TelicDesktop --panels-png DIR` draws every panel in light and dark, with sample data and no permission.
@@ -289,7 +318,7 @@ Content-Type: application/json
 
 ## Requirements
 Both targets:
-- An AI agent on the same computer to run the worker. Claude Code (the `claude` command) is the only one the worker start supports today.
+- An AI agent on the same computer to run the worker. Claude Code (the `claude` command) is the only one that your app, Site Review and the desktop app can start today. The embedded block can also start another AI that you linked ([docs/link-an-agent.md](docs/link-an-agent.md)); it still needs Claude Code to publish the page.
 - `python3` and `node` 22 or newer for the checks. Google Chrome for screenshots.
 - Before the first change, run `claude` once in the app's folder and accept the trust question. Otherwise Claude Code refuses to start the worker there ("Workspace not trusted").
 - macOS first. The starter app runs its commands through `/bin/zsh`, so it does not work on Windows as is. On Windows, the MCP server, the Blender add-on, and the doorbell work (0.27.2; see Doorbell > Install on Windows), and `python3` must be a real Python (not the Microsoft Store alias). Telic Desktop also has a Windows build, with limits (see below).
@@ -299,7 +328,7 @@ Artifact:
 - Each person publishes their own copy of their app. The "full access" permission works only on an artifact from the person's own organization.
 
 Telic Desktop (the screen overlay):
-- Mac: macOS 14 or newer, and the Xcode Command Line Tools to build it.
+- Mac: macOS 14 or newer, `python3`, Claude Code, and the Telic plugin. You need the Xcode Command Line Tools only to build the app yourself.
 - Windows: Windows 10 or 11, and Python 3.9 or newer on the PATH. Build it with the C# compiler that ships with Windows. See the [Windows build](templates/desktop/windows/README.md) and its limits.
 
 Mac app:
@@ -313,7 +342,7 @@ Mac app:
 - **A Site Review publish** sends a copy of every file in the site's served folder, except dotfiles, `.git`, `node_modules`, `__pycache__`, and the `--exclude` globs, to your own Claude account as one private artifact, with the `desktop` capability. It happens only when you ask for it. The page runs the same `claude` commands as an app, in the site's folder, reads `changes.md` there, and reads and answers questions in the review folder's `ask/`. `changes.md` is never in the publish list.
 - **The Mac app install**: `npm install` in `electron/` downloads Electron and the packager from the npm registry. A Mac app publishes nothing.
 - **The artifact hook** (`scripts/artifact_hook.py`) runs after each artifact publish tool call. It reads the published page (the file you published, or the content in the call), makes no network call, writes nothing, and prints at most one message to Claude.
-- **The embedded block** in a page runs, only on the desktop route, the same commands as your app (below), in `~/telic/<page name>/`. On the comments route it opens Claude's own comment box (`openComposer`, see above). It keeps its state in the page's own `localStorage`.
+- **The embedded block** in a page runs, only on the desktop route, the same commands as your app (below), in `~/telic/<page name>/`. On the comments route it opens Claude's own comment box (`openComposer`, see above). It keeps its state in the page's own `localStorage`. Settings > who does the work reads the linked AIs from `~/.telic/agents.json` ([docs/link-an-agent.md](docs/link-an-agent.md)). It signs nobody in, and it reads no password, key or account. Check link starts that AI one time with a small test. If you choose another AI than Claude, the page starts its command in `~/telic/<page name>/` on a copy of the page, so your notes and the page go to the maker of that AI, on your own account. Claude then checks the change and publishes it.
 - **Your app** runs, through `/bin/zsh -lc`, the `claude` command: `claude agents --json` (to find its change worker), `claude --bg -n "<App name> change" "<brief>"` (to start the worker in the app's folder), `claude attach <id>` (to type a new batch into that worker), and, once for each batch, `claude -p --model haiku --tools "" --no-session-persistence --strict-mcp-config --setting-sources "" "<prompt>"` (the quick step: the notes' text and the plain names of what they point at go to Claude, on your own account, with no tools). If the gear's AI row says Gemini and the page maker set a quick model, the quick step runs `gemini -p "<prompt>" -m <model> -o json` instead. It reads `changes.md`, the `ask/` folder, and your app's own data files in the app's folder, and `~/.claude/sessions/<pid>.json` (to see if the worker waits on a question). It writes your answers into `ask/`. The starter page loads no external script or font.
 - **The Mac app** also opens a debug port on 127.0.0.1 (for `tools/app_drive.py`), and, with Connect Claude, a second local port with a token in `.connect.json`. Neither listens on the network.
 - **The doorbell** (only if you install it) listens on the port in its config, on your network. A ring runs `claude agents --json`, then `claude attach <id>` or `claude --bg -n "<worker name>" "<brief>"` in the project folder. It writes `~/Library/Logs/telic/doorbell.log`. It sends nothing out.

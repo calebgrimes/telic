@@ -8,6 +8,7 @@ swift build                 # a bare binary: .build/debug/TelicDesktop
 swift test                  # the core tests
 scripts/make-signing-key.sh # once per Mac: a local signing key, so a rebuild keeps the Accessibility and Screen Recording switches
 scripts/make-app.sh         # .build/Telic Desktop.app (no Dock icon). Open it with: open ".build/Telic Desktop.app"
+scripts/make-app.sh --zip   # the release file for both Mac types: .build/Telic-Desktop-mac.zip (needs the signing key)
 ```
 The build installs nothing. It adds no login item and changes no setting. Quit from the menu bar item.
 
