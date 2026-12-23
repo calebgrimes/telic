@@ -172,9 +172,9 @@ class Desktop(Blender):
         self.reopen(got)
         return sorted(got)
 
-    def replies_waiting(self):
-        """True if any person message in a thread is unread (read only). The stop message of a deleted note does not count: it starts no worker."""
-        gone = {str(n.get("id")) for n in self.saved() if isinstance(n, dict) and n.get("status") == "dropped"}
+    def replies_waiting(self, stops=False):
+        """True if any person message in a thread is unread (read only). The stop message of a deleted note counts only with stops: it must reach a worker that runs, and start none."""
+        gone = set() if stops else {str(n.get("id")) for n in self.saved() if isinstance(n, dict) and n.get("status") == "dropped"}
         seen_f = self.threads / ".seen"
         seen = set(seen_f.read_text().split()) if seen_f.is_file() else set()
         for f in sorted(self.threads.glob("*.json")) if self.threads.is_dir() else []:

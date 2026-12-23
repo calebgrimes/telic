@@ -476,7 +476,7 @@ def main(argv=None):
                 ad = ADAPTERS["desktop"](s)
                 went = auto_forward(surfaces, s, ad, a.if_running)
                 left = len(ad.new_notes())
-                if went and not left and not ad.replies_waiting():
+                if went and not left and not ad.replies_waiting(stops=a.if_running):
                     print(json.dumps({"action": "handed-off", "notes": went}))
                     return
                 if went:

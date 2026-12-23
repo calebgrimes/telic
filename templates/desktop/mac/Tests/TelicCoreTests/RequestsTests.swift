@@ -25,8 +25,10 @@ final class Desk {
         if status.hasPrefix("DONE") { end(n) }
         rows.removeAll { $0.id == n.id }; rows.append((n.id, status, sum))
         let text = "## Rows\n| # | Request | Status | Where |\n|---|---|---|---|\n" + rows.map { "| \($0.id) | x | \($0.status) | \($0.sum) |" }.joined(separator: "\n")
-        try! writeAtomic(Data(text.utf8), to: store.ledgerURL(sf)); look()
+        try! writeAtomic(Data(text.utf8), to: store.ledgerURL(sf)); stamp(); look()
     }
+    /// changes.md changed at the time of this test clock.
+    func stamp() { try! FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: store.ledgerURL(sf).path) }
     /// What the server's mark_done adds (mcp/adapters/desktop.py): the time and the count of the ends.
     func end(_ n: Note) {
         var e = store.ends(sf); e[n.id] = Store.End(at: Clock.iso(now), count: (e[n.id]?.count ?? 0) + 1)

@@ -24,6 +24,7 @@ public struct Mark: Codable, Equatable {
     public var sentAt: String?
     public var end: RequestState?      // done, failed or dropped, once the ledger row said so
     public var endAt: String?          // when the overlay saw that; nil for a result from before this file
+    public var past: String?           // when the newest result came; it stays after a reply, so a question from before it stays closed
     public var count: Int?             // the count in ends.json at that end, or at a reply: a new count is a new result, also with the same row
     public var base: String?           // the row at the time of a reply on a finished request: that same row is not a new result
     public var seen: Bool?             // the person saw the result
@@ -195,9 +196,7 @@ public final class RequestBook {
     /// This question is open on this request. A result that is newer than the question replaces it: the worker went on without the answer.
     private func asks(_ q: Store.Question, _ id: String, _ s: Shelf) -> Bool {
         guard q.answer == nil, owner(q, s)?.id == id else { return false }
-        // endAt is the server's time for mark_done. A result that the worker set by hand has none there, so it counts from when this app saw it.
-        let m = s.file.requests[id], at = m?.end != nil ? m?.endAt : s.ends[id]?.at
-        guard let end = Clock.date(at) else { return true }
+        guard let end = [s.file.requests[id]?.past, s.ends[id]?.at].compactMap({ Clock.date($0) }).max() else { return true }
         return end <= (Clock.date(q.created) ?? .distantPast)
     }
 
@@ -244,17 +243,30 @@ public final class RequestBook {
 
     /// The data of a version with no requests.json. That version showed only the newest 30 sent notes: a finished one below them goes to Cleared,
     /// but one with a reply that the person did not see stays in the list. A result whose card the person closed counts as seen, as does a Failed one, which had no card.
+    /// A reply that no worker read yet opens its request again, or it would go out of view.
     private func old(_ name: String, _ s: inout Shelf, now: Date) {
         let ledger = store.ledger(name), ends = store.ends(name)
+        let heard = Set(((try? String(contentsOf: store.heardURL(name), encoding: .utf8)) ?? "").split(whereSeparator: \.isWhitespace).map(String.init))
         for (i, n) in s.sent.enumerated() {
             guard let end = ledger[n.id]?.end else { continue }
-            let last = store.thread(name, note: n.id).last { $0.from == "agent" }
+            let all = store.thread(name, note: n.id), last = all.last { $0.from == "agent" }
+            if let p = all.last, p.from == "person", !heard.contains("\(n.id)/\(p.id)") {
+                var m = Mark(); m.base = ledger[n.id]?.raw; m.count = ends[n.id]?.count; m.past = ends[n.id]?.at ?? handTime(name, now)
+                s.file.requests[n.id] = m; rings[name] = true
+                continue
+            }
             let unread = !firstRun && last.map { !seen.contains("m:\(name)/\(n.id)/\($0.id)") } == true
-            var m = Mark(); m.end = end; m.count = ends[n.id]?.count
+            var m = Mark(); m.end = end; m.count = ends[n.id]?.count; m.past = ends[n.id]?.at ?? handTime(name, now)
             m.seen = firstRun || end != .done || seen.contains("d:\(name)/\(n.id)") ? true : nil
             if i < s.sent.count - 30, !unread { m.cleared = Clock.iso(now) }
             s.file.requests[n.id] = m
         }
+    }
+
+    /// The time of a result that the worker set by hand: changes.md has no times, so its last change counts. This app can start much later.
+    private func handTime(_ name: String, _ now: Date) -> String {
+        let t = (try? FileManager.default.attributesOfItem(atPath: store.ledgerURL(name).path))?[.modificationDate] as? Date
+        return Clock.iso(min(t ?? now, now))
     }
 
     private func read(_ name: String) {
@@ -301,7 +313,7 @@ public final class RequestBook {
         }
         let e = s.ends[id], again = e != nil && e!.count != m.count ?? 0
         if !again, row.raw == m.base || m.end == end { return false }
-        m.end = end; m.endAt = again ? e!.at : Clock.iso(now); m.count = e?.count; m.base = nil; m.seen = nil; m.shown = nil
+        m.end = end; m.endAt = again ? e!.at : Clock.iso(now); m.past = again ? e!.at : handTime(s.file.surface, now); m.count = e?.count; m.base = nil; m.seen = nil; m.shown = nil
         return true
     }
 
@@ -424,7 +436,7 @@ public final class RequestBook {
             markRead(id)
             if r.cleared || r.state.finished || shelves[r.surface]?.file.requests[r.note.id]?.end != nil {
                 save { try change(r.surface) { s in
-                    var m = Mark(); m.sentAt = s.file.requests[r.note.id]?.sentAt; m.base = raw; m.count = ends?.count
+                    var m = Mark(); m.sentAt = s.file.requests[r.note.id]?.sentAt; m.past = s.file.requests[r.note.id]?.past; m.base = raw; m.count = ends?.count
                     s.file.requests[r.note.id] = m
                 } }
                 if seen.remove("d:" + id) != nil { seenList.removeAll { $0 == "d:" + id }; save { try saveSeen() } }   // its next result shows a card again
@@ -480,8 +492,9 @@ public final class RequestBook {
     public func undoLast() throws {
         guard let u = undo else { return }
         if let marks = u.cleared {                              // as it was, unread marks too; it stays until the person clears it
-            for (name, notes) in groups(Array(marks.keys)) { try change(name) { s in for id in notes where s.file.requests[id]?.cleared != nil { s.file.requests[id] = marks[name + "/" + id]; s.file.requests[id]!.keep = true } } }   // a reply after the clear took one back already
-            seen.subtract(u.read); seenList.removeAll { u.read.contains($0) }; save { try saveSeen() }
+            let back = marks.keys.filter { request($0)?.cleared == true }, read = u.read.filter { k in back.contains { k == "d:" + $0 || k.hasPrefix("m:" + $0 + "/") } }
+            for (name, notes) in groups(back) { try change(name) { s in for id in notes { s.file.requests[id] = marks[name + "/" + id]; s.file.requests[id]!.keep = true } } }   // a reply after the clear took one back already
+            seen.subtract(read); seenList.removeAll { read.contains($0) }; save { try saveSeen() }
         } else {
             for name in shelves.keys.sorted() {
                 // The worker was rung for these when they went out, and it can have looked while they were away.

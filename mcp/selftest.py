@@ -699,9 +699,9 @@ def desktop_wake_check(check, tmp, env, stub_calls):
     (ad.threads / "n1.json").write_text('{"messages": [{"id": "p1", "from": "person", "text": "Stop"}]}', encoding="utf-8")
     heard = []
     for st in ("sent", "dropped"):
-        (ad.kit / "notes.json").write_text(json.dumps({"notes": [{"id": "n1", "status": st}]}), encoding="utf-8"); heard.append(ad.replies_waiting())
+        (ad.kit / "notes.json").write_text(json.dumps({"notes": [{"id": "n1", "status": st}]}), encoding="utf-8"); heard += [ad.replies_waiting(), ad.replies_waiting(stops=True)]
     os.environ.pop("TELIC_DESKTOP_DIR") if real is None else os.environ.__setitem__("TELIC_DESKTOP_DIR", real)
-    check("the stop message of a deleted note does not count as a waiting reply", lambda: heard == [True, False])
+    check("the stop message of a deleted note counts as a waiting reply only for a worker that runs", lambda: heard == [True, True, False, True])
     r = subprocess.run([sys.executable, str(MCP / "server.py"), "--config", str(tmp / "surfaces.json"), "--wake", "test-desktop", "--count", "2"],
                        env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
     b = stub_calls("--bg")
