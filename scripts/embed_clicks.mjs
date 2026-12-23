@@ -94,6 +94,8 @@ const N = {
   wNone: "Telic runs no sign-in, sign-out or account command, and no account shows on the page",
   wUse: "after Use, a note starts the linked command on a copy of the page, and no Claude worker",
   wPub: "when the change is READY, Claude gets one publish task with both files and the request, and DONE comes only after that",
+  wNext: "after a publish, a note for Claude goes to the same worker with the full steps, not with the publish steps",
+  wTwice: "a reply during the publish does not send the publish task a second time",
   wStuck: "a publish that Claude left sets the request to FAILED",
   wHold: "while that AI runs, a new note waits with a reason and goes by itself when the run ends",
   wOwed: "a reply given while the AI runs is kept, and goes to it when the run ends",
@@ -202,7 +204,7 @@ const AIS = (links = LINKED, checked = true) => `<script>{ const F = window.__de
   if (${checked}) window.__mem[H + "agent-checks.json"] ||= ${JSON.stringify(JSON.stringify(Object.fromEntries(Object.entries(links).map(([k, a]) => [k, { at: 1798000000000, cmd: JSON.stringify(a.start) }]))))};
   F.childProcess.spawn = (sh, args, opts) => { const a = args.slice(2), h = {}, end = (out, code) => { h.out && h.out(out); h.close && h.close(code); }, p = { stdout: { on: (e, f) => (h.out = f) }, stderr: { on: () => {} }, on: (e, f) => (h[e] = f), kill: async () => { ai.kills++; end("", 1); } }, say = (out, code = 0, ms = 5) => (setTimeout(() => end(out, code), ms), p), last = String(a.at(-1));
     (ai.all ||= []).push(a.join(" "));
-    if (a[0] === "/bin/ps") return ai.alive ? say("${AGY} -p x") : say("", 1);
+    if (a[0] === "/bin/ps") return ai.alive ? say("Tue Dec 22 23:00:00 2026" + (a.includes("command=") ? " /usr/bin/other -p x" : "")) : say("", 1);
     if (a[0] === "/bin/sh") { ai.starts.push({ argv: a.slice(3), cwd: opts.cwd }); ai.alive = true; window.__mem[a[3] + "/.kit/agent.pid"] = "4242"; return say("4242"); }
     if (a[1] === "agents" && ai.slow) return say("[]", 0, ai.slow);
     if (last.startsWith("Reply with only this text: ")) return say(ai.answer ? last.slice(27) : "Please sign in");
@@ -493,9 +495,12 @@ const RUNS = [
         check(N.wMine, `__m === "1|1" && __ai.starts.length === 2 && __ai.starts.every((s) => !s.argv[3].includes("Secret")) && __bg.length === 2 && __bg[1].includes("Now bold") && !__bg[1].includes("navy")`)]),
       ...desk(page(), [fast, "click=#aflFab", ...note("#lead", "Shorten this"), "wait=600", set("DONE"), "wait=2500", ...use("gemini"), ...say("Shorten this", "Shorter still"), "wait=600",
         check(N.wAgain, `__ai.starts.length === 1 && __ai.starts[0].argv[3].includes("Shorter still") && __afl.sent()[0].by === "gemini"`)]),
-      ...desk(page(), [fast, "click=#aflFab", ...use("gemini"), ...note("#lead", "Shorten this"), "wait=500", set("READY"), "wait=3500", `eval=(window.__b0 = __bg.length, __ai.alive = false, "ok")`, "wait=7500", `eval=(window.__b1 = __bg.length + "|" + !!__afl.sent()[0].done, "ok")`,
+      ...desk(page(), [fast, "click=#aflFab", ...use("gemini"), ...note("#lead", "Shorten this"), "wait=500", set("READY"), "wait=3500", `eval=(window.__b0 = __bg.length, __ai.alive = false, "ok")`, "wait=3500", `eval=(window.__agents = [{ id: "f0f0f0f0", name: "Quarterly report page change", state: "running", status: "busy", pid: 1 }], "ok")`, "wait=4000", `eval=(window.__b1 = __bg.length + "|" + !!__afl.sent()[0].done, "ok")`,
         check(N.wPub, `__b0 === 0 && __b1 === "1|false" && ["Publish a finished change", "${QD}/page.html", "${QD}/.kit/page-before.html", "Shorten this", __afl.sent()[0].uid].every((v) => __bg[0].includes(v)) && !${md}.includes("FAILED")`),
-        `eval=(__afl.pubAfter = 100, "ok")`, "wait=5500", check(N.wStuck, `__bg.length === 1 && ${md}.includes("| FAILED |") && __afl.sent()[0].end === "FAILED"`)])];
+        ...say("Shorten this", "Shorter still"), "wait=4000", check(N.wTwice, `__bg.length === 1 && !__pty.join("").includes("Publish a finished change") && __ai.starts.length === 1`)]), // the worker of the publish is still busy
+      ...desk(page(), [fast, "click=#aflFab", ...use("gemini"), ...note("#lead", "Shorten this"), "wait=500", set("READY"), `eval=(__afl.pubAfter = 100, __ai.alive = false, "ok")`, "wait=9000", check(N.wStuck, `__bg.length === 1 && ${md}.includes("| FAILED |") && __afl.sent()[0].end === "FAILED"`)]),
+      ...desk(page(), [fast, "click=#aflFab", ...use("gemini"), ...note("#lead", "Shorten this"), "wait=500", set("DONE"), `eval=(__ai.alive = false, window.__agents = [{ id: "f0f0f0f0", name: "Quarterly report page change", state: "blocked", status: "idle", pid: 1 }], "ok")`, "wait=2500", ...use("claude"), ...note("#second", "Make it bold"), "wait=4500",
+        check(N.wNext, `__pty.join("").includes("Make it bold") && __pty.join("").includes("Add one row to") && !__pty.join("").includes("same steps as before")`)])];
   },
   // 25: link, check, a failed check, a changed command, the turn from Claude to another AI, and a page with its own worker
   (brk) => {
@@ -605,6 +610,9 @@ const BREAKS = [
   ['&& !moved(x) && Date', '&& Date', N.wLast, [24]],
   ['const who = again ? agent : byOf(x);', 'const who = byOf(x);', N.wAgain, [24]],
   ['for (const x of go) x.pub = Date.now();', "", N.wPub, [24]],
+  ['ran && !first && !only ? brief(q) : words', 'words', N.wNext, [24]],
+  ['if (c && ran?.pid === n && ran.at) return c.startsWith(ran.at);', '', N.wHold, [23]],
+  ['x.told = Date.now(); persist(); // an open', 'x.told = Date.now(); x.pub = 0; persist(); // an open', N.wTwice, [24]],
   ['for (const x of stuck) { await setRow(x, "FAILED");', "for (const x of stuck) {", N.wStuck, [24]],
   ['const LINK_TEXT = `Link an', 'const LINK_TEXT = `Link  an', N.wText, [25]],
   ['&& a.start[0][0] === "/"', "", N.wSelf, [25]],

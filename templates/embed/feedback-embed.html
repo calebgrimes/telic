@@ -757,7 +757,7 @@ async function startChange(q, words, only, who = agent, first = "") { // only: s
   const w = await findWorker();
   if (w) {
     if (await workerWaits(w)) throw new Error(`The worker waits on a question. Answer it first: claude attach ${w.id}`);
-    if (!(await attachSend(w.id, words || `Another batch of notes for the page "${TITLE}":\n\n${q.map(noteLine).join("\n\n")}\n\nUse the same steps as before.`))) throw new Error(`Could not reach the worker ${w.id}.`);
+    if (!(await attachSend(w.id, ran && !first && !only ? brief(q) : words || `Another batch of notes for the page "${TITLE}":\n\n${q.map(noteLine).join("\n\n")}\n\nUse the same steps as before.`))) throw new Error(`Could not reach the worker ${w.id}.`);
     return w.id;
   }
   if (only) return null;
@@ -770,7 +770,7 @@ async function startChange(q, words, only, who = agent, first = "") { // only: s
 const busy = (now, next) => Object.assign(new Error(now === next ? `${agm(now)} finishes its last batch first. These go next.` : `${agm(now)} finishes its requests first. Then ${agm(next)} gets these.`), { busy: true });
 let ran = load("ran", null); const ranBy = () => ran?.k || agent;
 const PID = () => DIR + "/.kit/agent.pid"; // the same file that the doorbell uses for its own AI
-async function otherRuns() { let n = 0; try { n = parseInt(await D.fs.readFile(PID(), "utf8"), 10); } catch {} const c = n > 1 ? (await run("/bin/ps", ["-p", String(n), "-o", "command="])).out : ""; return !!c && [ran?.bin, ...Object.values(REG).map((a) => a.start[0])].some((b) => b && c.includes(b)); } // the name too: after a restart another program can have the number
+async function otherRuns() { let n = 0; try { n = parseInt(await D.fs.readFile(PID(), "utf8"), 10); } catch {} const c = n > 1 ? (await run("/bin/ps", ["-p", String(n), "-o", "lstart=", "-o", "command="])).out.trim() : ""; if (c && ran?.pid === n && ran.at) return c.startsWith(ran.at); return !!c && [ran?.bin, ...Object.values(REG).map((a) => a.start[0])].some((b) => b && c.includes(b)); } // the start time too: after a restart another program can have the number. The name is not enough: a command can start another program in its place
 const claudeRuns = async () => { CLAUDE ||= await findClaude(); const w = CLAUDE && (await findWorker()); return !!w && (w.status ? w.status !== "idle" : w.state !== "blocked"); };
 const ALONE_IN = (dir) => `No person can approve a step while you run. Use only your file tools, only on files in ${dir}. Do not run shell commands and do not open files outside that folder: that can end your turn.\n\n`;
 async function startOther(who, q, only) {
@@ -787,14 +787,14 @@ async function startOther(who, q, only) {
   const start = REG[who].start, args = start.map((v) => v.replaceAll("{brief}", () => ALONE_IN(DIR) + brief(q, true)));
   const r = await run("/bin/sh", ["-c", 'cd "$0" && mkdir -p .kit && { nohup "$@" </dev/null >.kit/agent.log 2>&1 & echo $! | tee .kit/agent.pid; }', DIR, ...args], DIR);
   if (r.code !== 0 || !/^\d+/.test(r.out.trim())) throw new Error((r.err || r.out).trim().slice(0, 600) || agm(who) + " did not start.");
-  save("ran", (ran = { k: who, bin: start[0] })); return who;
+  const pid = parseInt(r.out.trim(), 10); ran = { k: who, bin: start[0], pid }; ran.at = (await run("/bin/ps", ["-p", String(pid), "-o", "lstart="])).out.trim(); save("ran", ran); return who;
 }
 function publishText(xs) { // Claude's part: it also looks at what the other AI made before it goes live
   const file = ENTRY ? "index.html" : location.pathname.split("/").slice(3).join("/") || "index.html";
-  return [`Publish a finished change of the page "${TITLE}" (a page published as a Claude artifact; it was open at ${location.href}). ${agm(byOf(xs[0]))} made the change. You only check it and publish it.`, "",
+  return [`Publish a finished change of the page "${TITLE}" (a page published as a Claude artifact; it was open at ${location.href}). ${agm(byOf(xs[0]))} made the change. You only check it and publish it. Do only the requests in this message.`, "",
     `The changed page: ${DIR}/page.html. The page before the change: ${DIR}/.kit/page-before.html. Its file name in the artifact: ${file}.`, "", "The requests:", "", xs.map(noteLine).join("\n\n"), "", "Steps:",
-    "1. Compare the two files. The difference must be only what the requests ask for. The Telic embed block must stay. If there is something else, for example a script from another site, do not publish.",
-    "2. Read the live page. If it is the same as the page before the change, publish the changed page as it is, one time, to the same link. If it is different, put only the difference into the live page and publish that.",
+    "1. Compare the two files. Publish only what the requests ask for. If there is another change, for example one for a request that the person deleted, leave it out. If you cannot separate it, or if there is a script from another site, do not publish. The Telic embed block must stay.",
+    "2. Read the live page. If it is the same as the page before the change, and you left nothing out, publish the changed page as it is, one time, to the same link. If not, put only the requested changes into the live page and publish that.",
     `3. In ${DIR}/changes.md, set the row of each request to DONE when it is live. If you did not publish, set it to FAILED and say why in ${DIR}/.kit/threads/<note id>.json: keep the old messages and add {"id": "a" + 8 hex digits, "from": "agent", "text": "...", "at": "<ISO time>"} at the end of "messages".`].join("\n");
 }
 let pubErr = "";
@@ -1154,8 +1154,8 @@ async function sendReply(uid, text) {
   if (again) { x.done = false; x.end = null; x.endAt = 0; x.re = Date.now(); x.base = base; x.keep = x.seen = false; x.at ||= new Date().toISOString(); tab = "all"; }
   for (const m of unread(uid)) read.add(uid + "/" + m.id); save("read", [...read]); persist(); await writeNotes(); await pollThreads(); drawReplies(true);
   if (RINGS || queue.includes(x)) return "";
-  const who = again ? agent : byOf(x); x.by = who; x.told = Date.now(); x.pub = 0; persist(); // an open note stays with the AI that has it
-  try { await tell([withReply(x, text)], `The person replied on note ${uid} of the page "${TITLE}" (the note: ${x.text.slice(0, 200)}):\n\n${text}\n\nSet its row in ${DIR}/changes.md to WORKING first. Then do what the reply asks, answer in the note's thread, and set the row again when you end.`, false, who); return ""; }
+  const who = again ? agent : byOf(x); x.by = who; x.told = Date.now(); persist(); // an open note stays with the AI that has it
+  try { await tell([withReply(x, text)], `The person replied on note ${uid} of the page "${TITLE}" (the note: ${x.text.slice(0, 200)}):\n\n${text}\n\nSet its row in ${DIR}/changes.md to WORKING first. Then do what the reply asks, answer in the note's thread, and set the row again when you end.`, false, who); x.pub = 0; persist(); return ""; }
   catch (e) { if (e.busy) { owe(uid, text); return "◐ Saved. " + e.message; } return "◐ Saved, but the AI did not hear it yet: " + String(e.message || e); }
 }
 async function tellStop(x, waiting) { // a deleted request: the worker stops that one and goes on with the rest. The page starts no worker for it.
