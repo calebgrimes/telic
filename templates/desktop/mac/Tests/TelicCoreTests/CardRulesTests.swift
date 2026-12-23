@@ -8,6 +8,8 @@ import Foundation
     #expect(CardRules.floats(kind: .reply, word: "DONE"))
     #expect(!CardRules.floats(kind: .reply, word: "WORKING"))
     #expect(!CardRules.floats(kind: .reply, word: "SENT"))
+    // Settings > Pop up replies off: nothing pops up.
+    for k in [CardKind.question, .done, .reply] { #expect(!CardRules.floats(kind: k, word: "DONE", pops: false)) }
 }
 
 @Test func cardTextSizeDefaultsToSystemAndGrows() throws {

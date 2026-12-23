@@ -4,8 +4,10 @@ public enum CardKind { case reply, question, done }
 
 public enum CardRules {
     /// What decides a pop-up: only a question, or a finished change (a done card, or a reply on a note whose ledger row is DONE).
-    /// A progress reply ("working") goes quietly to the review list: no float, no Mac notification.
-    public static func floats(kind: CardKind, word: String) -> Bool {
+    /// A progress reply ("working") goes quietly to Requests > For you: no float, no Mac notification.
+    /// Settings > Pop up replies off: nothing pops up, only the count changes.
+    public static func floats(kind: CardKind, word: String, pops: Bool = true) -> Bool {
+        guard pops else { return false }
         switch kind {
         case .question, .done: return true
         case .reply: return word == "DONE"

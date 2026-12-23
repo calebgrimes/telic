@@ -145,3 +145,39 @@ import Foundation
     #expect(w.tick(now: t0.addingTimeInterval(50), count: 2, busy: false) == .fire)
     #expect(w.tick(now: t0.addingTimeInterval(51), count: 0, busy: false) == .idle)
 }
+
+@Test func sendAfterAndPopRepliesUseThePagesOwnForm() throws {
+    let f = FileManager.default.temporaryDirectory.appendingPathComponent("telic-set-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: f) }
+    #expect(SharedSettings.sendAfter(f) == "" && SharedSettings.popReplies(f))       // no file: Normal, and replies pop up
+    try #"{"kit.agent": "claude", "kit.sendAfter": "30", "kit.popReplies": "0"}"#.write(to: f, atomically: true, encoding: .utf8)
+    #expect(SharedSettings.sendAfter(f) == "30" && !SharedSettings.popReplies(f))
+    try SharedSettings.setSendAfter("0", f); try SharedSettings.setPopReplies(true, f)
+    let o = try JSONSerialization.jsonObject(with: Data(contentsOf: f)) as! [String: String]
+    #expect(o == ["kit.agent": "claude", "kit.sendAfter": "0", "kit.popReplies": "1"])   // plain text, as embed's SH.set writes it; the rest is kept
+    #expect(SharedSettings.waitSeconds("", own: 45) == 45)                            // Normal: this app's own wait
+    #expect(SharedSettings.waitSeconds("5", own: 45) == 5)
+    #expect(SharedSettings.waitSeconds("0", own: 45) == nil)
+    try #"{"kit.sendAfter": "7"}"#.write(to: f, atomically: true, encoding: .utf8)
+    #expect(SharedSettings.sendAfter(f) == "")
+}
+
+@Test func aNewSendAfterCountsAtOnceAndOnlySendNeverFires() {
+    var w = Wait(seconds: 60)
+    let t0 = Date(timeIntervalSince1970: 1000)
+    #expect(w.tick(now: t0, count: 1, busy: false) == .counting(seconds: 60))
+    w.change(to: 5, now: t0.addingTimeInterval(10))
+    #expect(w.tick(now: t0.addingTimeInterval(10), count: 1, busy: false) == .counting(seconds: 5))
+    w.change(to: nil, now: t0.addingTimeInterval(11))
+    #expect(w.tick(now: t0.addingTimeInterval(9999), count: 1, busy: false) == .manual)
+    w.change(to: 5, now: t0.addingTimeInterval(10_000))
+    #expect(w.tick(now: t0.addingTimeInterval(10_000), count: 1, busy: false) == .counting(seconds: 5))
+}
+
+@Test func theWaitNeverEndsWhileThePanelIsOpen() {
+    var w = Wait(seconds: 5)
+    let t0 = Date(timeIntervalSince1970: 1000)
+    _ = w.tick(now: t0, count: 1, busy: false)
+    for s in 1...600 { #expect(w.tick(now: t0.addingTimeInterval(Double(s)), count: 1, busy: true) == .paused) }
+    #expect(w.tick(now: t0.addingTimeInterval(601), count: 1, busy: false) == .counting(seconds: 5))
+}

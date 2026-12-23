@@ -45,8 +45,7 @@ struct HeroScene: View {
 
     func card(_ kind: CardKind, _ text: String, word: String, tail: Edge) -> some View {
         let item = CardItem(id: "\(step)", kind: kind, surface: "s", note: "n", text: text, part: "Book button", app: "Trip Planner", you: "Make this button wider and say Book trip", shot: shot)
-        let b = TextBox(); b.tail = tail
-        return CardView(item: item, box: b, reply: { _ in }, choose: { _ in }, dismiss: {}, mic: {}).frame(width: 380)
+        return CardView(item: item, box: TextBox(), tail: Tail(tail), reply: { _ in nil }, choose: { _ in }, dismiss: {}, mic: {}).frame(width: 380)
     }
 }
 

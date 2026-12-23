@@ -11,7 +11,7 @@ class DragPanel: NSPanel {
         switch e.type {
         case .leftMouseDown:
             moving = false; downMouse = nil
-            if let c = contentView, !(c.hitTest(c.convert(e.locationInWindow, from: nil)) is NSTextView) {
+            if let c = contentView, case let hit = c.hitTest(c.convert(e.locationInWindow, from: nil)), !(hit is NSTextView), !(hit is NSScroller) {
                 downMouse = NSEvent.mouseLocation; downOrigin = frame.origin
             }
         case .leftMouseDragged:
@@ -58,8 +58,13 @@ final class CommentPanel: DragPanel {
 }
 final class ListPanel: DragPanel {
     var onCancel: (() -> Void)?
+    var onKey: ((NSEvent) -> Bool)?     // true: the panel used the key
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { onCancel?() }
+    /// The words that are being composed (Japanese, a dead key) own every key until they are done.
+    private var composing: Bool { (firstResponder as? NSTextView)?.hasMarkedText() == true }
+    override func sendEvent(_ e: NSEvent) { if e.type == .keyDown, !composing, onKey?(e) == true { return }; super.sendEvent(e) }
+    override func performKeyEquivalent(with e: NSEvent) -> Bool { (e.type == .keyDown && !composing && onKey?(e) == true) || super.performKeyEquivalent(with: e) }
 }
 final class CardPanel: DragPanel {
     override var canBecomeKey: Bool { true }
@@ -67,7 +72,8 @@ final class CardPanel: DragPanel {
 
 /// The whole sensor: point mode, the notes, the wait, the wake, and the cards for what comes back.
 final class Controller: NSObject, OverlayDelegate {
-    let store = Store(root: Store.defaultRoot())
+    let store: Store
+    let book: RequestBook        // every request, and the rules of the Requests panel
     let model = Model()
     var settings = Settings()
     var routes = Routes()
@@ -88,20 +94,20 @@ final class Controller: NSObject, OverlayDelegate {
     private var commentPanel: CommentPanel?
     private var chipPanel: NSPanel?
     private var listPanel: ListPanel?
+    var requestsPanel: NSPanel? { listPanel }
     private var permPanel: NSWindow?
     private var setPanel: NSWindow?
     private let setModel = SettingsModel()
     let perm = PermissionModel()
     private var permAuto = false   // the card opened by itself at start: it closes by itself once both are on
     private var keyMon: Any?
-    private var cards: [String: (panel: CardPanel, item: CardItem, box: TextBox)] = [:]
-    /// Cards whose app or window is not open: they wait in the menu bar count until the person reviews them.
-    let review = ReviewModel()
-    var onInbox: ((Int) -> Void)?
-    private var reviewPanel: CardPanel?
+    private var cards: [String: (panel: CardPanel, item: CardItem, box: TextBox, tail: Tail)] = [:]
+    private var boxes: [String: TextBox] = [:]          // what the person types, by request
+    private var hidden = Set<String>()                  // question cards the person closed: the question waits in Requests
+    var onInbox: ((Int) -> Void)?      // how many requests are in For you
+    private(set) var needs = 0
 
     // notes
-    private var queues: [String: [Note]] = [:]
     private var wait = Wait()
     private var statusUntil = Date.distantPast
     private var firstRefresh = true
@@ -111,8 +117,6 @@ final class Controller: NSObject, OverlayDelegate {
     private var routesStamp: Date?
     private var placed: [String: NSPoint] = [:]       // where the app last put each card: a different origin means the person dragged it
     private var dragged = Set<String>()                // cards the person moved: they stay there while the card is open
-    private var reviewPlaced: NSPoint?
-    private var reviewDragged = false
     private var cardSize: CardTextSize { CardTextSize.from(settings.card_text) }
     private var timer: Timer?
 
@@ -122,16 +126,21 @@ final class Controller: NSObject, OverlayDelegate {
 
     // MARK: start
 
+    /// `root`: the folder of all files.
+    init(root: URL = Store.defaultRoot()) {
+        store = Store(root: root); book = RequestBook(store: store)
+        super.init()
+    }
+
     func start() {
         loadConfig()
-        for s in store.surfaces() { queues[s] = store.queue(s) }
-        wait = Wait(seconds: settings.wait)
+        wait = Wait(seconds: waitSeconds)
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer!, forMode: .common)
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             if self?.pointMode == true { self?.exitPoint() }
         }
-        if !AXHit.trusted() { showPermissions(); permAuto = true }
+        if !AXHit.trusted(), !isTestCopy { showPermissions(); permAuto = true }
         refresh()
     }
 
@@ -141,6 +150,9 @@ final class Controller: NSObject, OverlayDelegate {
         routesStamp = Self.modified(store.routesURL)
         applyKey(); applyLook()
     }
+
+    /// Settings > Send after, shared with the Telic pages; Normal is this app's own debounce_seconds. nil: only when the person presses Send.
+    private var waitSeconds: Int? { SharedSettings.waitSeconds(SharedSettings.sendAfter(), own: settings.wait) }
 
     /// The Appearance setting: light or dark panels, or nil to follow the Mac. Every panel takes it from the app.
     func applyLook() {
@@ -168,7 +180,7 @@ final class Controller: NSObject, OverlayDelegate {
 
     func showSettings() {
         setModel.key = (PointKey.parse(model.point) ?? .default).symbols
-        setModel.wait = settings.wait; setModel.picture = settings.picture != false; setModel.excerpt = settings.text_excerpt != false
+        setModel.normal = settings.wait; setModel.sendAfter = SharedSettings.sendAfter(); setModel.pops = SharedSettings.popReplies(); setModel.picture = settings.picture != false; setModel.excerpt = settings.text_excerpt != false
         setModel.cardText = cardSize; setModel.look = settings.appearance ?? ""
         setModel.appDefault = settings.access(nil); setModel.apps = settings.app_rules ?? []
         setModel.engine = settings.dictation_engine ?? ""
@@ -213,7 +225,7 @@ final class Controller: NSObject, OverlayDelegate {
         }
     }
 
-    /// `--panels-png DIR`: draw every panel (comment box with one and three picks, chip, notes list, the three cards, review, settings, permissions)
+    /// `--panels-png DIR`: draw every panel (comment box with one and three picks, chip, Requests in each state, the three cards, settings, permissions)
     /// in light and in dark, as DIR/<name>-light.png and DIR/<name>-dark.png, for the look check. No permission needed.
     @MainActor func renderPanels(to dir: String) {
         for look in ["light", "dark"] {
@@ -227,26 +239,36 @@ final class Controller: NSObject, OverlayDelegate {
                 if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(name)-\(look).png")) }
                 w.orderOut(nil)
             }
-            let one = Model(); one.draftNames = ["Usage widget"]; one.draftText = "Put the percent signs on the left of the bars"
+            let one = Model(); one.draftNames = ["Usage widget"]; one.draftText = "Put the percent signs on the left of the bars"; one.canDictate = true
+            one.draftShot = NSImage(systemSymbolName: "chart.bar.fill", accessibilityDescription: nil)
             snap("comment-one", CommentView(m: one, send: {}, cancel: {}))
             let three = Model(); three.draftNames = ["Report", "Budget.xlsx", "Notes.txt"]; three.pictureNote = "Screen Recording is off"; three.error = "Write a note first."
             snap("comment-three", CommentView(m: three, send: {}, cancel: {}))
             let chip = Model(); chip.waiting = 2; chip.seconds = 14; chip.status = StatusLine(glyph: "◐", word: "SENT", good: true)
             snap("chip", ChipView(m: chip, open: {}))
-            let list = Model(); list.waiting = 1
-            list.rows = [Row(id: "1", surface: "desktop", word: "WAITING", title: "Usage widget · Übersicht", text: "Put the percent signs on the left of the bars", queued: true),
-                         Row(id: "2", surface: "desktop", word: "WORKING", title: "Card picture · Telic", text: "If you hover over the image it should show it bigger", queued: false),
-                         Row(id: "3", surface: "desktop", word: "DONE", title: "Desktop file · Finder", text: "Telic should pick desktop files", queued: false)]
-            snap("list", ListView(m: list, edit: { _ in }, delete: { _ in }, deleteAll: {}, sendNow: {}, close: {}))
+            // The Requests panel and its conversations: the real Controller on a made-up store.
+            let desk = demoDesk(FileManager.default.temporaryDirectory.appendingPathComponent("telic-panels-\(UUID().uuidString)"))
+            defer { try? FileManager.default.removeItem(at: desk.store.root) }
+            func shot(_ name: String) { desk.refresh(); snap(name, RequestsView(m: desk.model, c: desk)) }
+            func id(_ text: String) -> String { desk.book.requests.first { $0.note.text.hasPrefix(text) }!.id }
+            shot("requests")
+            desk.model.tab = .needs; shot("requests-for-you")
+            desk.model.tab = .all; desk.model.picked = [id("Make the search"), id("The total"), id("Use my")]; desk.model.cursor = id("The total"); shot("requests-picked")
+            desk.model.cursor = nil; desk.deleteRequests([id("Dark mode")]); shot("requests-undo"); desk.undoLast()
+            desk.model.tab = .cleared; shot("requests-cleared"); desk.model.tab = .all
+            for (name, text) in [("talk-done", "The total"), ("talk-asks", "Put the legend"), ("talk-failed", "Use my"), ("talk-waiting", "Make the search"), ("talk-cleared", "Columns")] {
+                desk.openTalk(id(text))
+                if name == "talk-failed" { desk.box(id(text)).text = "It is in the Media folder"; desk.box(id(text)).error = "Not saved: The thread file is damaged. Nothing was written." }
+                shot(name); desk.backToList()
+            }
+            desk.model.requests = []; desk.model.tab = .all; snap("requests-empty", RequestsView(m: desk.model, c: desk))
             let sample = [
                 CardItem(id: "1", kind: .reply, surface: "s", note: "n", text: "I'll make the widgets follow the screen size, so they stop overlapping on the laptop screen alone.", part: "Usage widget", app: "Übersicht", you: "the usage widgets are overlapping when my macbook is unplugged"),
                 CardItem(id: "2", kind: .question, surface: "s", note: "n", text: "", choices: ["Below", "Left side"], question: "Move the Duet widget below the usage widget, or to the left side?", part: "Duet widget", app: "Übersicht"),
                 CardItem(id: "3", kind: .done, surface: "s", note: "n", text: "The widgets now stack in one column when only the laptop screen is on.", part: "Usage widget", app: "Übersicht", you: "the usage widgets are overlapping"),
             ]
             let tails: [Edge?] = [.leading, .top, nil]
-            snap("cards", VStack(spacing: 4) { ForEach(0..<3, id: \.self) { i in CardView(item: sample[i], box: { let b = TextBox(); b.tail = tails[i]; return b }(), reply: { _ in }, choose: { _ in }, dismiss: {}, mic: {}) } })
-            let rm = ReviewModel(); rm.items = sample; rm.index = 1
-            snap("review", ReviewView(m: rm, box: TextBox(), reply: { _, _ in }, dismiss: { _ in }, close: {}, moved: {}))
+            snap("cards", VStack(spacing: 4) { ForEach(0..<3, id: \.self) { i in CardView(item: sample[i], box: TextBox(), tail: Tail(tails[i]), reply: { _ in nil }, choose: { _ in }, dismiss: {}, mic: {}) } })
             let pm = PermissionModel(); pm.ax = true; pm.scr = false
             let sm = SettingsModel(); sm.key = "⌥C"; sm.engine = "superwhisper"; sm.dictKey = "⌥Space"; sm.look = look
             sm.apps = [AppRule(bundle_id: "com.apple.mail", name: "Mail", level: "off"), AppRule(bundle_id: "com.apple.Notes", name: "Notes", level: "name")]
@@ -285,35 +307,23 @@ final class Controller: NSObject, OverlayDelegate {
         let tails: [Edge?] = [.leading, .top, nil]
         let shot = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("shot.png")   // a sample picture, if one sits next to the output
         if FileManager.default.fileExists(atPath: shot.path) { sample[0].shot = shot; sample[2].shot = shot }
-        let v = NSHostingView(rootView: VStack(spacing: 4) { ForEach(0..<3, id: \.self) { i in CardView(item: sample[i], box: { let b = TextBox(); b.tail = tails[i]; return b }(), reply: { _ in }, choose: { _ in }, dismiss: {}, size: size) } }
+        let v = NSHostingView(rootView: VStack(spacing: 4) { ForEach(0..<3, id: \.self) { i in CardView(item: sample[i], box: TextBox(), tail: Tail(tails[i]), reply: { _ in nil }, choose: { _ in }, dismiss: {}, size: size) } }
             .padding(16).background(Color(red: 0.55, green: 0.62, blue: 0.70)))
         let w = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
         w.appearance = NSAppearance(named: .darkAqua); w.contentView = v; w.setContentSize(v.fittingSize); w.orderFrontRegardless()
         v.layoutSubtreeIfNeeded(); v.display()
         if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
-        // The review list too, next to it: <path without .png>-review.png
-        let rm = ReviewModel(); rm.items = sample; rm.index = 2
-        let rv = NSHostingView(rootView: ReviewView(m: rm, box: TextBox(), reply: { _, _ in }, dismiss: { _ in }, close: {}, moved: {}, size: size).padding(16).background(Color(red: 0.55, green: 0.62, blue: 0.70)))
-        w.contentView = rv; w.setContentSize(rv.fittingSize); rv.layoutSubtreeIfNeeded(); rv.display()
-        let out = path.hasSuffix(".png") ? String(path.dropLast(4)) + "-review.png" : path + "-review.png"
-        if let rep = rv.bitmapImageRepForCachingDisplay(in: rv.bounds) { rv.cacheDisplay(in: rv.bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out)) }
     }
 
     /// Test for the hover zoom: show one card with a picture, move the real pointer onto the picture, and say if the large panel is on screen.
     /// Prints HOVER-OK or HOVER-FAIL, then quits. `--hover-test FILE.png` (FILE is the sample picture).
-    @MainActor func hoverTest(shot: URL, inReview: Bool = false, atEdge: Bool = false) {
+    @MainActor func hoverTest(shot: URL, atEdge: Bool = false) {
         let box = TextBox()
         let item = CardItem(id: "hover", kind: .done, surface: "s", note: "n", text: "Test card.", part: "Test", app: "Test", shot: shot)
         let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
         let zoom: (NSImage?) -> Void = { [weak self, weak p] img in self?.zoomPicture(img, beside: p) }
-        let host: NSHostingView<AnyView>
-        if inReview {   // the review list: the panel the person sees for changes whose app is closed
-            let rm = ReviewModel(); rm.items = [item]
-            host = NSHostingView(rootView: AnyView(ReviewView(m: rm, box: box, reply: { _, _ in }, dismiss: { _ in }, close: {}, moved: {}, size: cardSize, zoom: zoom)))
-        } else {
-            host = NSHostingView(rootView: AnyView(CardView(item: item, box: box, reply: { _ in }, choose: { _ in }, dismiss: {}, size: cardSize, zoom: zoom)))
-        }
+        let host = NSHostingView(rootView: AnyView(CardView(item: item, box: box, reply: { _ in nil }, choose: { _ in }, dismiss: {}, size: cardSize, zoom: zoom)))
         p.contentView = host; p.setContentSize(host.fittingSize)
         p.setFrameOrigin(NSPoint(x: atEdge ? 0 : 900, y: 300)); p.orderFrontRegardless()
         func spot(_ v: NSView) -> NSView? { v.className.contains("HoverSpot") ? v : v.subviews.lazy.compactMap(spot).first }
@@ -414,7 +424,7 @@ final class Controller: NSObject, OverlayDelegate {
     }
 
     func settingsChanged() {
-        settings.debounce_seconds = setModel.wait; settings.picture = setModel.picture; settings.text_excerpt = setModel.excerpt
+        settings.picture = setModel.picture; settings.text_excerpt = setModel.excerpt
         let engineChanged = (settings.dictation_engine ?? "") != setModel.engine
         settings.dictation_engine = setModel.engine.isEmpty ? nil : setModel.engine
         let sizeChanged = cardSize != setModel.cardText || engineChanged
@@ -422,11 +432,14 @@ final class Controller: NSObject, OverlayDelegate {
         settings.app_default = setModel.appDefault == .full ? nil : setModel.appDefault.rawValue
         if (settings.appearance ?? "") != setModel.look { settings.appearance = setModel.look.isEmpty ? nil : setModel.look; applyLook() }
         do { try settings.save(store.settingsURL) } catch { setModel.problem = "Not saved: \(error.localizedDescription)" }
-        wait = Wait(seconds: settings.wait)
+        do {
+            if setModel.sendAfter != SharedSettings.sendAfter() { try SharedSettings.setSendAfter(setModel.sendAfter) }
+            if setModel.pops != SharedSettings.popReplies() { try SharedSettings.setPopReplies(setModel.pops); refresh() }
+        } catch { setModel.problem = "Not saved: \(error.localizedDescription)" }
+        wait.change(to: waitSeconds, now: Date())
         if sizeChanged {   // open cards are drawn again at the new size
             for (_, c) in cards { c.panel.orderOut(nil) }
             cards = [:]; dragged = []; placed = [:]
-            reviewPanel?.orderOut(nil); reviewPanel = nil; reviewPlaced = nil; reviewDragged = false
             refresh()
         }
     }
@@ -624,7 +637,7 @@ final class Controller: NSObject, OverlayDelegate {
                 Task { [weak self] in
                     let (png, why) = await Shot.crop(r, displayID: id, displayFrame: disp.frame, scale: disp.scale)
                     await MainActor.run {
-                        if let png = png { self?.pictures[p.id] = png } else { self?.model.pictureNote = why }
+                        if let png = png { self?.pictures[p.id] = png; if self?.draft.first?.id == p.id { self?.model.draftShot = NSImage(data: png) } } else { self?.model.pictureNote = why }
                         self?.model.objectWillChange.send()
                     }
                 }
@@ -639,16 +652,16 @@ final class Controller: NSObject, OverlayDelegate {
     // MARK: the comment box
 
     func showComment() {
-        model.draftNames = draft.map { $0.name }
+        if editing == nil { model.draftNames = draft.map { $0.name }; model.draftShot = draft.first.flatMap { pictures[$0.id] }.flatMap { NSImage(data: $0) } }
         if commentPanel == nil {
             let p = CommentPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 190), styleMask: [.borderless], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.comment)
             p.onCancel = { [weak self] in self?.cancelComment() }
-            let host = NSHostingView(rootView: CommentView(m: model, send: { [weak self] in self?.sendDraft() }, cancel: { [weak self] in self?.cancelComment() },
-                                                       remove: { [weak self] i in self?.removePick(i) }))
-            p.contentView = host
+            p.contentView = NSHostingView(rootView: CommentView(m: model, send: { [weak self] in self?.sendDraft() }, cancel: { [weak self] in self?.cancelComment() },
+                                                                remove: { [weak self] i in self?.removePick(i) }, mic: { [weak self] in self?.mic(from: self?.commentPanel) }))
             commentPanel = p
         }
+        model.canDictate = canDictate
         guard let p = commentPanel, let host = p.contentView else { return }
         p.setContentSize(host.fittingSize)
         if let first = draftRects.first {
@@ -698,12 +711,9 @@ final class Controller: NSObject, OverlayDelegate {
     func sendDraft() {
         let text = model.draftText.trimmingCharacters(in: .whitespacesAndNewlines)
         if let e = editing {                      // edit a waiting note: only its words change
-            var q = queues[e.surface] ?? []
-            guard let i = q.firstIndex(where: { $0.id == e.id }) else { model.error = "That note is gone."; return }
             if text.isEmpty { model.error = "Write a few words first."; return }
             if text.count > Limits.textChars { model.error = "\(Limits.textChars) characters at most. Your words are kept."; return }
-            q[i].text = text
-            saveQueue(e.surface, q)
+            do { try book.edit(e.surface + "/" + e.id, text: text) } catch { model.error = "Not saved: \(error.localizedDescription) Your words are kept."; return }
             editing = nil; model.editing = false; closeComment(); wait.restart(now: Date()); refresh(); return
         }
         guard !draft.isEmpty else { model.error = "Pick a part first."; return }
@@ -719,9 +729,7 @@ final class Controller: NSObject, OverlayDelegate {
         }
         let problems = Limits.problems(note)
         if let first = problems.first { model.error = first; return }
-        var q = queues[surface] ?? []; q.append(note)
-        do { try store.saveQueue(surface, q) } catch { model.error = "The note was not saved: \(error.localizedDescription). Your words are kept."; return }
-        queues[surface] = q
+        do { try book.add(note, surface: surface) } catch { model.error = "The note was not saved: \(error.localizedDescription). Your words are kept."; return }
         model.draftText = ""; model.error = nil
         exitPoint()                              // Send ends point mode; exitPoint also starts the wait again
         refresh()
@@ -732,13 +740,17 @@ final class Controller: NSObject, OverlayDelegate {
     private var busy: Bool { pointMode || commentPanel?.isVisible == true || listPanel?.isVisible == true || editing != nil }
 
     func tick() {
-        let count = queues.values.reduce(0) { $0 + $1.count }
-        switch wait.tick(now: Date(), count: count, busy: busy) {
-        case .idle: model.waiting = 0; model.seconds = nil; model.paused = false
-        case .paused: model.waiting = count; model.seconds = nil; model.paused = true
-        case .counting(let s): model.waiting = count; model.seconds = s; model.paused = false
-        case .fire: sendAll()
+        let now = Date(), count = book.requests.filter(\.queued).count
+        wait.change(to: waitSeconds, now: now)       // a Telic page changed Settings > Send after
+        model.waiting = count; model.held = book.held; model.seconds = nil; model.paused = false; model.manual = wait.seconds == nil
+        switch wait.tick(now: now, count: book.held ? 0 : count, busy: busy) {   // after a failed send nothing goes by itself
+        case .idle, .manual: break
+        case .paused: model.paused = true
+        case .counting(let s): model.seconds = s
+        case .fire: send(nil)
         }
+        if panelOpen { if model.open == nil, listPanel?.occlusionState.contains(.visible) == true { book.saw(model.sight.visible) } }
+        else { book.tidy(now: now, drafts: Set(boxes.filter { $0.value.typed }.keys)) }
         if model.status != nil, Date() > statusUntil, count == 0 { model.status = nil }
         let m = Self.modified(store.routesURL)
         if m != routesStamp { routes = Routes.load(store.routesURL); routesStamp = m }   // a new route line works within a second
@@ -750,27 +762,18 @@ final class Controller: NSObject, OverlayDelegate {
         updateChip()
     }
 
-    func sendAll() {
-        var notes = 0
-        for (surface, q) in queues where !q.isEmpty {
-            do {
-                let r = try store.send(surface)
-                queues[surface] = store.queue(surface)
-                notes += r.sent
-                if r.sent > 0 { wake(surface: surface, count: r.sent) }
-                if let p = r.problems.first { setStatus("✖", "\(p)", good: false, seconds: 10) }
-            } catch { setStatus("✖", "Not sent: \(error.localizedDescription). The notes are kept.", good: false, seconds: 10) }
-        }
-        if notes > 0 { setStatus("◐", "sent", good: true, seconds: 8) }
+    /// Send the waiting requests, or only these; the others keep waiting. Returns what went wrong.
+    @discardableResult func send(_ ids: [String]?) -> String? {
+        let r = book.send(ids, now: Date())
+        for (surface, n) in r.went.sorted(by: { $0.key < $1.key }) { wake(surface: surface, count: n) }
+        if let p = r.problem { setStatus("✖", "Not sent: \(p) The notes are kept.", good: false, seconds: 10) }
+        else if !r.went.isEmpty { setStatus("◐", "sent", good: true, seconds: 8) }
         refresh()
+        return r.problem
     }
 
     func setStatus(_ g: String, _ w: String, good: Bool, seconds: Double) {
         model.status = StatusLine(glyph: g, word: w, good: good); statusUntil = Date().addingTimeInterval(seconds)
-    }
-
-    func saveQueue(_ surface: String, _ q: [Note]) {
-        do { try store.saveQueue(surface, q); queues[surface] = q } catch { setStatus("✖", "Not saved: \(error.localizedDescription)", good: false, seconds: 10) }
     }
 
     /// The server path: settings, the TELIC_KIT variable, or the app's own place inside the kit (the repo layout).
@@ -788,10 +791,11 @@ final class Controller: NSObject, OverlayDelegate {
     }
 
     /// Ring the surface's worker: the same wake path as the MCP tool (mcp/server.py --wake). A count only, never note text.
-    func wake(surface: String, count: Int) {
-        if ProcessInfo.processInfo.environment["TELIC_NO_WAKE"] != nil { setStatus("✖", "not rung (wake is off)", good: false, seconds: 8); return }
+    /// `failed`: called with the reason when the worker did not hear it.
+    func wake(surface: String, count: Int, failed: ((String) -> Void)? = nil) {
+        if ProcessInfo.processInfo.environment["TELIC_NO_WAKE"] != nil || isDrawing { setStatus("✖", "not rung (wake is off)", good: false, seconds: 8); failed?("wake is off"); return }
         guard let server = serverPath() else {
-            setStatus("✖", "not rung: no kit folder. Set kit_dir in settings.json", good: false, seconds: 12); return
+            setStatus("✖", "not rung: no kit folder. Set kit_dir in settings.json", good: false, seconds: 12); failed?("no kit folder"); return
         }
         DispatchQueue.global().async { [weak self] in
             let p = Process()
@@ -809,18 +813,19 @@ final class Controller: NSObject, OverlayDelegate {
                 let text = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
                 if p.terminationStatus == 0 { result = "" } else if let r = text.range(of: #""error": ?"([^"]*)""#, options: .regularExpression) { result = "not rung: " + String(text[r].dropFirst(9).dropLast()) } else { result = "not rung (exit \(p.terminationStatus))" }
             } catch { result = "not rung: \(error.localizedDescription)" }
-            DispatchQueue.main.async { self?.setStatus(result.isEmpty ? "✔" : "✖", result.isEmpty ? "rung" : String(result.prefix(90)), good: result.isEmpty, seconds: result.isEmpty ? 8 : 20) }
+            DispatchQueue.main.async { self?.setStatus(result.isEmpty ? "✔" : "✖", result.isEmpty ? "rung" : String(result.prefix(90)), good: result.isEmpty, seconds: result.isEmpty ? 8 : 20)
+                if !result.isEmpty { failed?(String(result.prefix(90))) } }
         }
     }
 
-    // MARK: the chip and the notes list
+    // MARK: the chip and the Requests panel
 
     func updateChip() {
         let show = model.waiting > 0 || model.status != nil
         if chipPanel == nil {
             let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 160, height: 32), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
-            p.contentView = NSHostingView(rootView: ChipView(m: model, open: { [weak self] in self?.toggleList() }))
+            p.contentView = NSHostingView(rootView: ChipView(m: model, open: { [weak self] in self?.toggleRequests() }))
             chipPanel = p
         }
         guard let p = chipPanel, let host = p.contentView else { return }
@@ -832,160 +837,188 @@ final class Controller: NSObject, OverlayDelegate {
         } else { p.orderOut(nil) }
     }
 
-    func toggleList() {
-        if listPanel?.isVisible == true { listPanel?.orderOut(nil); wait.restart(now: Date()); return }
+    private var panelOpen: Bool { listPanel?.isVisible == true }
+
+    func toggleRequests() { if panelOpen { closeRequests() } else { showRequests() } }
+
+    /// The one Requests panel, in the top right corner under the menu bar. It opens where the person dragged it before.
+    func showRequests(_ tab: RequestTab? = nil) {
+        if let tab { model.tab = tab; model.open = nil; model.picked = [] }
         if listPanel == nil {
-            let p = ListPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
+            let p = ListPanel(contentRect: NSRect(origin: .zero, size: RequestsView.size), styleMask: [.borderless], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.comment)
-            p.onCancel = { [weak self] in self?.toggleList() }
-            p.contentView = NSHostingView(rootView: ListView(m: model, edit: { [weak self] r in self?.editNote(r) }, delete: { [weak self] r in self?.deleteNote(r) },
-                                                             deleteAll: { [weak self] in self?.deleteAll() }, sendNow: { [weak self] in self?.sendAll() },
-                                                             close: { [weak self] in self?.toggleList() }))
+            p.onCancel = { [weak self] in self?.escape() }
+            p.onKey = { [weak self] e in self?.panelKey(e) ?? false }
+            p.contentView = NSHostingView(rootView: RequestsView(m: model, c: self))
+            let v = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+            p.setFrameOrigin(NSPoint(x: v.maxX - RequestsView.size.width - 12, y: v.maxY - RequestsView.size.height - 6))
             listPanel = p
         }
-        guard let p = listPanel, let host = p.contentView else { return }
+        guard let p = listPanel else { return }
+        if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(p.frame) }) { p.center() }   // its display is gone
         refresh()
-        p.setContentSize(host.fittingSize)
-        let v = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-        p.setFrameOrigin(NSPoint(x: v.midX - p.frame.width / 2, y: v.minY + 60))
         NSApp.activate(ignoringOtherApps: true)
         p.makeKeyAndOrderFront(nil)
     }
 
-    func editNote(_ r: Row) {
-        guard let n = queues[r.surface]?.first(where: { $0.id == r.id }) else { return }
-        editing = (r.surface, r.id); model.editing = true; model.draftText = n.text; model.error = nil
-        model.draftNames = n.parts.map { $0.name }
-        listPanel?.orderOut(nil)
-        showComment()
-        if let first = n.parts.first { commentPanel?.setFrameOrigin(place(size: commentPanel!.frame.size, near: cgRect(of: first))) }
-    }
+    private func escape() { if model.open != nil { backToList() } else { closeRequests() } }
 
-    func deleteNote(_ r: Row) {
-        guard var q = queues[r.surface] else { return }
-        if let n = q.first(where: { $0.id == r.id }) { removePictures(r.surface, n) }
-        q.removeAll { $0.id == r.id }
-        saveQueue(r.surface, q); refresh()
-    }
-
-    func deleteAll() {
-        for (s, q) in queues { q.forEach { removePictures(s, $0) }; saveQueue(s, []) }
-        refresh()
-    }
-
-    private func removePictures(_ surface: String, _ n: Note) {
-        for p in n.parts { if let pic = p.state?.picture { try? FileManager.default.removeItem(at: store.dir(surface).appendingPathComponent(pic)) } }
+    /// The keys of the panel. The arrow keys move in the list; every button has a key, so none needs the pointer.
+    func panelKey(_ e: NSEvent) -> Bool {
+        let mods = e.modifierFlags.intersection([.command, .shift, .option, .control]), key = e.charactersIgnoringModifiers?.lowercased() ?? ""
+        let l = model.list, typing = listPanel?.firstResponder is NSTextView
+        if mods.isEmpty, e.keyCode == 53 { escape(); return true }
+        if let r = model.current {                                        // one conversation
+            guard mods == .command else { return false }
+            switch key {
+            case "k" where !r.cleared && r.state.finished: clearRequests([r.id])
+            case "b" where r.cleared: bringBack([r.id])
+            case "\r" where r.queued: sendNow([r.id])
+            default: return false
+            }
+            return true
+        }
+        guard !typing else { return false }
+        if mods == .command {
+            switch key {
+            case "a": model.picked = l.all == true ? [] : Set(l.rows.map(\.id))
+            case "z" where model.undo != nil: undoLast()
+            case "\r": let go = l.picked.isEmpty ? l.waiting : l.sendable; if !go.isEmpty { sendNow(l.picked.isEmpty ? nil : go.map(\.id)) }
+            case "k": clearRequests((l.picked.isEmpty ? l.finished : l.clearable).map(\.id))
+            case "b": bringBack(l.restorable.map(\.id))
+            default: return false
+            }
+            return true
+        }
+        guard mods.isEmpty else { return false }
+        let at = l.rows.firstIndex { $0.id == model.cursor }
+        switch e.keyCode {
+        case 125: model.cursor = l.rows.isEmpty ? nil : l.rows[min((at ?? -1) + 1, l.rows.count - 1)].id                      // down
+        case 126: model.cursor = l.rows.isEmpty ? nil : l.rows[max((at ?? l.rows.count) - 1, 0)].id                          // up
+        case 123, 124:                                                                                                       // left, right: the tabs
+            let all = RequestTab.allCases, i = all.firstIndex(of: model.tab)! + (e.keyCode == 124 ? 1 : -1)
+            if all.indices.contains(i) { model.tab = all[i]; model.picked = []; model.cursor = nil }
+        case 48: model.cursor = nil; return false                                                                            // Tab: the Mac's own keyboard navigation
+        case 49 where at != nil: model.picked.formSymmetricDifference([model.cursor!])                                       // Space
+        case 36 where at != nil, 76 where at != nil: openTalk(model.cursor!)                                                 // Return, Enter
+        case 51 where !l.picked.isEmpty, 117 where !l.picked.isEmpty: deleteRequests(l.picked.map(\.id))                     // Delete
+        default: return false
+        }
+        return true
     }
 
     // MARK: what comes back: the list rows and the cards
 
     func refresh() {
-        var rows: [Row] = []
-        var cardItems: [CardItem] = []
-        var state = store.appState()
-        let seen = Set(state.seen)
-        for surface in Set(store.surfaces()).union(queues.keys).sorted() {
-            let ledger = store.ledger(surface)
-            for n in queues[surface] ?? [] {
-                rows.append(Row(id: n.id, surface: surface, word: "WAIT", title: n.parts.first?.name ?? "", text: n.text, queued: true))
-            }
-            let sent = store.sent(surface)
-            func about(_ id: String) -> (part: String, app: String, you: String, shot: URL?) {
-                guard let n = sent.first(where: { $0.id == id }) else { return ("", "", "", nil) }
-                let p = n.parts.first
-                return (p?.name ?? "", p?.state?.app ?? "", n.text, p?.state?.picture.map { store.dir(surface).appendingPathComponent($0) })
-            }
-            func card(_ c: CardItem) -> CardItem { var c = c; (c.part, c.app, c.you, c.shot) = about(c.note); return c }
-            for n in sent.suffix(30) {
-                let row = ledger[n.id]
-                let word = Store.stateWord(queued: false, row: row)
-                rows.append(Row(id: n.id, surface: surface, word: word, title: n.parts.first?.name ?? "", text: n.text, queued: false))
-                // an agent message the person has not seen
-                let msgs = store.thread(surface, note: n.id)
-                // On a DONE note the done card says it: no second card for the same words.
-                let doneCard = word == "DONE" && !seen.contains("d:\(surface)/\(n.id)")
-                if let last = msgs.last(where: { $0.from == "agent" }), !doneCard, !seen.contains("m:\(surface)/\(n.id)/\(last.id)") {
-                    cardItems.append(card(CardItem(id: "m:\(surface)/\(n.id)/\(last.id)", kind: .reply, surface: surface, note: n.id, text: last.text, word: word)))
-                }
-                if word == "DONE", !seen.contains("d:\(surface)/\(n.id)") {
-                    let said = msgs.last(where: { $0.from == "agent" })?.text
-                    cardItems.append(card(CardItem(id: "d:\(surface)/\(n.id)", kind: .done, surface: surface, note: n.id, text: row?.summary.isEmpty == false ? row!.summary : (said ?? "The change is made."))))
-                }
-            }
-            for q in store.openQuestions(surface) {
-                let note = sent.first { $0.id == q.point } ?? sent.last { $0.parts.contains { $0.id == q.point } } ?? sent.last
-                cardItems.append(card(CardItem(id: "q:\(surface)/\(q.id)", kind: .question, surface: surface, note: note?.id ?? "", text: q.text, choices: q.choices, question: q.text)))
-            }
+        let now = Date(), ended = book.refresh(now: now), pops = SharedSettings.popReplies()
+        if !firstRefresh, let r = ended.last(where: { $0.state == .failed || $0.state == .dropped }) {   // a finished change has its card
+            setStatus("✖", "\(r.state.look.word): open Requests to see it", good: false, seconds: 10)
         }
-        rows.sort { ($0.queued ? 0 : 1, $0.id) < ($1.queued ? 0 : 1, $1.id) }
-        if rows != model.rows { model.rows = rows }
-        // The first run with no memory file: old answers are history, not news. Questions stay, since they still wait for an answer.
-        if firstRefresh, !FileManager.default.fileExists(atPath: store.appStateURL.path) {
-            state.seen = cardItems.filter { $0.kind != .question }.flatMap(seenKeys)
-            do { try store.saveAppState(state) } catch { setStatus("✖", "Not saved: \(error.localizedDescription)", good: false, seconds: 10) }
-            cardItems.removeAll { $0.kind != .question }
+        ringWorkers()
+        if let t = book.takeTrouble() { setStatus("✖", t, good: false, seconds: 15) }
+
+        // The panel. A value is set only when it changed, so an open panel is not drawn again each second.
+        if model.requests != book.requests { model.requests = book.requests }
+        let ids = Set(book.requests.map(\.id))
+        if !model.picked.isSubset(of: ids) { model.picked.formIntersection(ids) }
+        boxes = boxes.filter { ids.contains($0.key) || !$0.key.contains("/") }
+        if let id = model.open, !ids.contains(id) { model.open = nil }
+        let undo = book.undo?.text; if model.undo != undo { model.undo = undo }
+        let minute = Int(now.timeIntervalSince1970 / 60); if model.minute != minute { model.minute = minute }
+        if panelOpen, let r = model.current { showTalk(r, now: now) }
+        let n = book.requests.filter(RequestTab.needs.holds).count
+        if n != needs { needs = n; onInbox?(n) }
+
+        // The cards: a new reply, a finished change, an open question. Not for the conversation that is open now.
+        var items: [CardItem] = []
+        for r in book.requests where !r.queued && !r.cleared && !(panelOpen && model.open == r.id) {
+            func card(_ id: String, _ kind: CardKind, _ text: String, _ q: Store.Question? = nil) {
+                let p = r.note.parts.first
+                items.append(CardItem(id: id, kind: kind, surface: r.surface, note: r.note.id, text: text, choices: q?.choices ?? [], question: q?.text ?? "",
+                                      part: p?.name ?? "", app: p?.state?.app ?? "", you: r.note.text, shot: shot(r), word: r.state == .done ? "DONE" : ""))
+            }
+            let said = book.messages(r).last { $0.from == "agent" }
+            if r.state == .done, !book.resultSeen(r) {       // the done card says it: no second card for the same words
+                let sum = book.row(r)?.summary ?? ""
+                card("d:" + r.id, .done, sum.isEmpty ? said?.text ?? "The change is made." : sum)
+            } else if r.unread > 0, let said { card("m:\(r.id)/\(said.id)", .reply, said.text) }
+            if let q = book.question(r) { card("q:\(r.surface)/\(q.id)", .question, q.text, q) }
         }
-        syncCards(cardItems, state: &state)
+        for (surface, q) in book.looseQuestions {
+            items.append(CardItem(id: "q:\(surface)/\(q.id)", kind: .question, surface: surface, note: "", text: q.text, choices: q.choices, question: q.text))
+        }
+        syncCards(items.filter { !hidden.contains($0.id) }, pops: pops)
     }
 
-    /// Every memory key one card settles: its own, and for a done change also the done stamp and the last message, so none comes back as a second card.
-    private func seenKeys(_ item: CardItem) -> [String] {
-        var keys = [item.id]
-        guard item.kind != .question, item.kind == .done || item.word == "DONE" else { return keys }
-        keys.append("d:\(item.surface)/\(item.note)")
-        if let m = store.thread(item.surface, note: item.note).last(where: { $0.from == "agent" }) { keys.append("m:\(item.surface)/\(item.note)/\(m.id)") }
-        return keys
+    /// The conversation on show. Its replies count as read.
+    private func showTalk(_ r: Request, now: Date) {
+        book.markRead(r.id)
+        if model.requests != book.requests { model.requests = book.requests }
+        let t = book.talk(r, now: now); if model.talk != t { model.talk = t }
+        let q = book.question(r); if model.question != q { model.question = q }
+        let s = shot(r); if model.thumb != s { model.thumb = s }
+        let e = book.unreadable(r); if e != nil, model.panelError != e { model.panelError = e }
+    }
+
+    private func shot(_ r: Request) -> URL? { r.note.parts.first?.state?.picture.map { store.dir(r.surface).appendingPathComponent($0) } }
+
+    /// Ring each worker that must hear of something. If it did not hear a reply, the request says so.
+    private func ringWorkers(for id: String? = nil) {
+        for surface in book.takeRings() {
+            wake(surface: surface, count: 1) { [weak self] why in
+                guard let self, let id, id.hasPrefix(surface + "/"), let b = self.boxes[id], b.error == nil else { return }
+                b.error = "Saved, but Claude did not hear it yet: \(why)"
+            }
+        }
     }
 
     /// A card shows at its part only when the part can be found on the screen now; else it waits in the review list.
     private func onScreen(_ item: CardItem) -> Bool {
-        guard let part = store.sent(item.surface).first(where: { $0.id == item.note })?.parts.first else { return false }
+        guard let part = part(of: item) else { return item.note.isEmpty }   // a question with no request has no other place
         if AXHit.resolve(selector: part.selector) != nil { return true }
         let picOnly = ["AXScreenSpot", "AXArea"].contains(part.state?.role ?? "")   // a spot or an area has no path to find again: its app is enough
         return picOnly && !(part.state.map { NSRunningApplication.runningApplications(withBundleIdentifier: $0.bundle_id).isEmpty } ?? true)
     }
 
-    private func syncCards(_ all: [CardItem], state: inout Store.AppState) {
+    private func part(of item: CardItem) -> Part? { book.request("\(item.surface)/\(item.note)")?.note.parts.first }
+
+    private func syncCards(_ all: [CardItem], pops: Bool) {
         clearNotices(keeping: Set(all.map { $0.id }))
-        // A progress reply, and any card whose part is not on screen, waits in the review list. Only a floating kind pops up or notifies.
-        let waiting = all.filter { !CardRules.floats(kind: $0.kind, word: $0.word) || !onScreen($0) }
-        let away = Set(waiting.map { $0.id })
-        let items = all.filter { !away.contains($0.id) }
-        for item in waiting where !firstRefresh && !notified.contains(item.id) {
-            notified.insert(item.id)
-            guard CardRules.floats(kind: item.kind, word: item.word) else { continue }
+        // A progress reply, and any card whose part is not on screen, waits in Requests > For you. Only a floating kind pops up or notifies.
+        let up = all.filter { $0.note.isEmpty || CardRules.floats(kind: $0.kind, word: $0.word, pops: pops) }
+        var items = up.filter(onScreen)
+        for item in up where !items.contains(item) && !firstRefresh && notified.insert(item.id).inserted {
             notify(item.id, item.kind == .question ? "? Claude asks: \(item.part)" : "✔ DONE: \(item.part)", item.kind == .question ? item.question : item.text)
         }
-        if review.items != waiting {
-            review.items = waiting; review.index = min(review.index, max(0, waiting.count - 1))
-            onInbox?(waiting.count)
-            if waiting.isEmpty { reviewPanel?.orderOut(nil); reviewPlaced = nil; reviewDragged = false } else { fitReview() }
+        // A card with a half-typed reply keeps its place until the person sends it or leaves it: a newer one would take the keyboard away.
+        for (id, c) in cards where c.panel.isKeyWindow && c.box.typed && !items.contains(where: { $0.id == id }) && part(of: c.item) != nil {
+            items.removeAll { $0.surface == c.item.surface && $0.note == c.item.note }; items.append(c.item)
         }
         let ids = Set(items.map { $0.id })
         for (id, c) in cards where !ids.contains(id) { zoomPanel?.orderOut(nil); c.panel.orderOut(nil); cards[id] = nil; placed[id] = nil; dragged.remove(id) }
         for (i, item) in items.enumerated() {
             if let c = cards[item.id] {
                 if let o = placed[item.id], abs(o.x - c.panel.frame.origin.x) > 1 || abs(o.y - c.panel.frame.origin.y) > 1 { dragged.insert(item.id) }
-                if dragged.contains(item.id) { if c.box.tail != nil { c.box.tail = nil }; continue }   // the person put it there: it stays
-                c.panel.setFrameOrigin(cardOrigin(item, size: c.panel.frame.size, slot: i, box: c.box))
+                if dragged.contains(item.id) { if c.tail.edge != nil { c.tail.edge = nil }; continue }   // the person put it there: it stays
+                c.panel.setFrameOrigin(cardOrigin(item, size: c.panel.frame.size, slot: i, tail: c.tail))
                 placed[item.id] = c.panel.frame.origin
                 continue
             }
-            let box = TextBox()
+            let box = self.box(item.note.isEmpty ? item.id.replacingOccurrences(of: "/", with: " ") : "\(item.surface)/\(item.note)"), tail = Tail()
             let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
-            var view = CardView(item: item, box: box,
-                                reply: { [weak self] t in self?.cardReply(item, t) }, choose: { [weak self] c in self?.cardReply(item, c) },
+            var view = CardView(item: item, box: box, tail: tail,
+                                reply: { [weak self] t in self?.cardReply(item, t) }, choose: { [weak self, weak box] c in if let why = self?.cardReply(item, c) { box?.error = why } },
                                 dismiss: { [weak self] in self?.cardDismiss(item) }, size: cardSize,
                                 zoom: { [weak self, weak p] img in self?.zoomPicture(img, beside: p) })
-            if settings.dictation_engine != nil, settings.dictation_key != nil { view.mic = { [weak self, weak p] in self?.mic(from: p) } }
+            if canDictate { view.mic = { [weak self, weak p] in self?.mic(from: p) } }
             let host = NSHostingView(rootView: view)
             p.contentView = host
             p.setContentSize(host.fittingSize)
-            p.setFrameOrigin(cardOrigin(item, size: p.frame.size, slot: i, box: box))
+            p.setFrameOrigin(cardOrigin(item, size: p.frame.size, slot: i, tail: tail))
             placed[item.id] = p.frame.origin
             p.orderFrontRegardless()
-            cards[item.id] = (p, item, box)
+            cards[item.id] = (p, item, box, tail)
             if !firstRefresh, !notified.contains(item.id) {
                 notified.insert(item.id)
                 notify(item.id, item.kind == .done ? "✔ DONE" : item.kind == .question ? "? Claude asks" : "✔ DONE", item.kind == .question ? item.question : item.text)
@@ -1015,22 +1048,21 @@ final class Controller: NSObject, OverlayDelegate {
     /// A card that is seen, answered, or gone takes its Mac notification with it. At start, the notices of cards that are no longer open go too.
     private func clearNotices(keeping open: Set<String>) {
         for id in posted where !open.contains(id) { posted.remove(id); removeNotice([id]) }
-        guard firstRefresh, Bundle.main.bundleIdentifier != nil else { return }
+        guard firstRefresh, !isTestCopy, Bundle.main.bundleIdentifier != nil else { return }
         UNUserNotificationCenter.current().getDeliveredNotifications { list in
             let stale = list.map { $0.request.identifier }.filter { !open.contains($0) }
             if !stale.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: stale) }
         }
     }
     private func removeNotice(_ ids: [String]) {
-        guard Bundle.main.bundleIdentifier != nil else { return }   // a bare binary has no notices of its own
+        guard !isTestCopy, Bundle.main.bundleIdentifier != nil else { return }   // a bare binary has no notices of its own
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
     }
 
     /// The card sits at its part: found again by its AX path, else by its stored box.
-    private func cardOrigin(_ item: CardItem, size: NSSize, slot: Int, box: TextBox) -> NSPoint {
-        let part = store.sent(item.surface).first { $0.id == item.note }?.parts.first
+    private func cardOrigin(_ item: CardItem, size: NSSize, slot: Int, tail: Tail) -> NSPoint {
         var cg: Rect?
-        if let p = part { cg = AXHit.resolve(selector: p.selector) ?? cgRect(of: p) }
+        if let p = part(of: item) { cg = AXHit.resolve(selector: p.selector) ?? cgRect(of: p) }
         guard let r = cg else {
             let v = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
             return NSPoint(x: v.maxX - size.width - 16, y: v.maxY - size.height - 16 - CGFloat(slot) * (size.height + 8))
@@ -1039,75 +1071,35 @@ final class Controller: NSObject, OverlayDelegate {
         o.y -= CGFloat(slot % 4) * 14; o.x += CGFloat(slot % 4) * 14
         // The pointer faces the part: on the side of the card that is next to it.
         let a = Flip.rect(r, primaryHeight: primaryHeight)
-        let tail: Edge? = o.x >= a.x + a.w - 1 ? .leading : o.x + size.width <= a.x + 1 ? .trailing : o.y + size.height <= a.y + 1 ? .top : o.y >= a.y + a.h - 1 ? .bottom : nil
-        if box.tail != tail { box.tail = tail }
+        let edge: Edge? = o.x >= a.x + a.w - 1 ? .leading : o.x + size.width <= a.x + 1 ? .trailing : o.y + size.height <= a.y + 1 ? .top : o.y >= a.y + a.h - 1 ? .bottom : nil
+        if tail.edge != edge { tail.edge = edge }
         return o
     }
 
-    func cardReply(_ item: CardItem, _ text: String) {
+    /// The words of a card: an answer to its question, or a reply. Returns why they were not saved, or nil.
+    func cardReply(_ item: CardItem, _ text: String) -> String? {
         do {
-            switch item.kind {
-            case .question:
-                try store.answer(item.surface, question: String(item.id.split(separator: "/").last ?? ""), text: text)
-            default:
-                try store.addPersonMessage(item.surface, note: item.note, text: text)
-                markSeen(seenKeys(item))
-                wake(surface: item.surface, count: 1)
-            }
-            cards[item.id]?.panel.orderOut(nil); cards[item.id] = nil
-        } catch { setStatus("✖", "Not saved: \(error.localizedDescription)", good: false, seconds: 10) }
+            if item.kind == .question {
+                try book.answer(item.surface, question: String(item.id.split(separator: "/").last ?? ""), text, now: Date())
+            } else { try book.reply("\(item.surface)/\(item.note)", text, now: Date()) }
+        } catch { return "Not saved: \(error.localizedDescription)" }
+        ringWorkers(for: "\(item.surface)/\(item.note)")
+        cards[item.id]?.panel.orderOut(nil); cards[item.id] = nil
         refresh()
-    }
-
-    /// The review list: one card at a time, near the menu bar, with ‹ › to step through. Reply, answer, or ✔ Got it on each.
-    func showReview() {
-        guard !review.items.isEmpty else { return }
-        if reviewPanel == nil {
-            let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
-            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.floatAbove(level: Levels.card)
-            p.contentView = NSHostingView(rootView: ReviewView(m: review, box: reviewBox,
-                reply: { [weak self] i, t in self?.cardReply(i, t) }, dismiss: { [weak self] i in self?.cardDismiss(i) },
-                close: { [weak self] in self?.reviewPanel?.orderOut(nil) }, moved: { [weak self] in self?.fitReview() }, size: cardSize,
-                zoom: { [weak self, weak p] img in self?.zoomPicture(img, beside: p) }))
-            reviewPanel = p
-        }
-        fitReview()
-        NSApp.activate(ignoringOtherApps: true)
-        reviewPanel?.makeKeyAndOrderFront(nil)
-    }
-    private let reviewBox = TextBox()
-
-    /// Size the review panel to its card. It starts at the top right of the main display; once the person drags it, it keeps its top left corner.
-    private func fitReview() {
-        guard let p = reviewPanel, let host = p.contentView else { return }
-        host.layoutSubtreeIfNeeded()
-        let old = p.frame
-        if let rp = reviewPlaced, abs(rp.x - old.minX) > 1 || abs(rp.y - old.minY) > 1 { reviewDragged = true }
-        p.setContentSize(host.fittingSize)
-        if reviewDragged {
-            p.setFrameOrigin(NSPoint(x: old.minX, y: old.maxY - p.frame.height))
-        } else {
-            let v = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-            p.setFrameOrigin(NSPoint(x: v.maxX - p.frame.width - 12, y: v.maxY - p.frame.height - 6))
-        }
-        reviewPlaced = p.frame.origin
+        return nil
     }
 
     func cardDismiss(_ item: CardItem) {
-        if item.kind != .question { markSeen(seenKeys(item)) }
+        if item.kind != .question { book.markRead("\(item.surface)/\(item.note)") } else if !item.note.isEmpty { hidden.insert(item.id) }
         cards[item.id]?.panel.orderOut(nil); cards[item.id] = nil
         refresh()
-    }
-
-    private func markSeen(_ keys: [String]) {
-        var s = store.appState(); for key in keys where !s.seen.contains(key) { s.seen.append(key) }
-        do { try store.saveAppState(s) } catch { setStatus("✖", "Not saved: \(error.localizedDescription)", good: false, seconds: 10) }
     }
 
     // MARK: notifications and permissions
 
     /// The card id is the notice id, so the notice can be removed when the card is seen.
     func notify(_ id: String, _ title: String, _ body: String) {
+        if isTestCopy { return }                  // it has the bundle id of the real app, so its notices would be mixed with the real ones
         if Bundle.main.bundleIdentifier != nil {
             let c = UNUserNotificationCenter.current()
             let m = UNMutableNotificationContent(); m.title = title; m.body = String(body.prefix(200))
@@ -1168,7 +1160,7 @@ final class Controller: NSObject, OverlayDelegate {
     func debugSend(_ text: String) {
         model.draftText = text
         sendDraft()
-        sendAll()
+        send(nil)
         print("SENT problems=\(model.error ?? "none") sent=\(store.surfaces().map { "\($0):\(store.sent($0).count)" })"); fflush(stdout)
     }
 
@@ -1181,5 +1173,58 @@ final class Controller: NSObject, OverlayDelegate {
                         state: PartState(app: "Telic demo", bundle_id: "demo", window: "", role: "AXGroup", display: DisplayRef(index: 0, origin: Origin(x: d.frame.x, y: d.frame.y), scale: d.scale)))
         add([part], additive: false)
         model.draftText = "Why is this part here?"
+    }
+}
+
+// MARK: the Requests panel
+
+extension Controller: RequestActions {
+    func box(_ id: String) -> TextBox { boxes[id] ?? { let b = TextBox(); boxes[id] = b; return b }() }
+    var canDictate: Bool { settings.dictation_engine != nil && settings.dictation_key != nil }
+    func dictate() { mic(from: listPanel) }
+    func zoom(_ img: NSImage?) { zoomPicture(img, beside: listPanel) }
+
+    func openTalk(_ id: String) {
+        guard let r = book.request(id) else { return }
+        model.panelError = nil; model.talk = []; model.question = nil; model.thumb = nil
+        if model.cursor != nil { model.cursor = id }      // only a person who uses the keys sees the frame around a row
+        showTalk(r, now: Date())
+        model.open = id
+        refresh()
+    }
+    func backToList() { zoomPicture(nil, beside: nil); model.open = nil; model.panelError = nil; listPanel?.makeFirstResponder(nil) }
+    func closeRequests() {
+        zoomPicture(nil, beside: nil); listPanel?.orderOut(nil); model.open = nil; model.picked = []; model.cursor = nil; model.panelError = nil
+        wait.restart(now: Date()); refresh()
+    }
+
+    func editNote(_ r: Request) {
+        editing = (r.surface, r.note.id); model.editing = true; model.draftText = r.note.text; model.error = nil; model.pictureNote = nil
+        model.draftNames = r.note.parts.map { $0.name }; model.draftShot = shot(r).flatMap { NSImage(contentsOf: $0) }
+        closeRequests()
+        showComment()
+        if let first = r.note.parts.first { commentPanel?.setFrameOrigin(place(size: commentPanel!.frame.size, near: cgRect(of: first))) }
+    }
+
+    func sendNow(_ ids: [String]?) { let why = send(ids); act(stay: true) { if let why { throw NSError(domain: "telic", code: 7, userInfo: [NSLocalizedDescriptionKey: "Not sent: \(why)"]) } } }
+    func bringBack(_ ids: [String]) { act(stay: true) { try book.bringBack(ids) } }
+    func clearRequests(_ ids: [String]) { act { try book.clear(ids, now: Date()) } }
+    func deleteRequests(_ ids: [String]) { act { try book.delete(ids, now: Date()) } }
+    func undoLast() { act { try book.undoLast(); wait.restart(now: Date()) } }
+
+    /// Do it, and show what went wrong in the panel. The keyboard stays in the panel: the button that was pressed can be gone now.
+    /// `stay`: an open conversation stays open.
+    private func act(stay: Bool = false, _ f: () throws -> Void) {
+        do { try f(); model.panelError = nil; model.picked = []; if !stay { model.open = nil } } catch { model.panelError = error.localizedDescription }
+        if model.open == nil { listPanel?.makeFirstResponder(nil) }
+        refresh()
+    }
+
+    func reply(_ id: String, _ text: String) -> String? {
+        let again = book.request(id).map { $0.cleared || $0.state.finished } == true
+        do { try book.reply(id, text, now: Date()) } catch { return "Not saved: \(error.localizedDescription)" }
+        if again { model.tab = .all }                // it is open again: Back shows it in the list
+        ringWorkers(for: id); refresh()
+        return nil
     }
 }

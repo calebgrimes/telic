@@ -70,6 +70,25 @@ public enum Clock {
     public static func iso(_ d: Date) -> String {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f.string(from: d)
     }
+    /// Reads the form above, and the one with parts of a second that a page writes.
+    public static func date(_ s: String?) -> Date? {
+        guard let s else { return nil }
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.date(from: s)
+    }
+    /// The age on a row: "now", "6 min", "2 h", then the day.
+    public static func ago(_ s: String?, now: Date) -> String {
+        guard let d = date(s) else { return "" }
+        let n = now.timeIntervalSince(d)
+        return n < 60 ? "now" : n < 3600 ? "\(Int(n / 60)) min" : n < 86_400 ? "\(Int(n / 3600)) h" : d.formatted(.dateTime.month(.abbreviated).day())
+    }
+    /// The time in a conversation: "4:49 PM", with the day when it is not from the last 20 hours.
+    public static func time(_ s: String?, now: Date) -> String {
+        guard let d = date(s) else { return "" }
+        let t = d.formatted(date: .omitted, time: .shortened)
+        return now.timeIntervalSince(d) < 72_000 ? t : t + ", " + d.formatted(.dateTime.month(.abbreviated).day())
+    }
 }
 
 /// The hard limits of the protocol (note.schema.json and rule R8).
