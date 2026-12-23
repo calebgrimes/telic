@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.33.0 (2026-12-23)
+Telic Desktop for the Mac gets the ticket queue. Windows still has the old list.
+- **One Requests panel** replaces the notes list and the review list. It has the same six views, select all, Send, Clear, Delete with Undo, and Bring back as the pages.
+- **Each request opens as a conversation in the panel**, also a cleared one. Text that you type and do not send stays with its request. Edit and Delete have keys.
+- **Questions join their request.** A question from the worker shows as "Asks you", with its choices in the conversation.
+- **Done requests go to Cleared by themselves** 2 minutes after the end, and only after you saw the result.
+- **Delete tells the worker to stop** when Undo is over, if it had the request.
+- **Settings:** Send after and Pop up replies, with the same shared keys as the pages.
+- **For workers:** `mark_done` writes `.kit/ends.json`, a reply on an ended note sets its row to WORKING, and `server.py --wake --if-running` wakes only a worker that runs.
+
 ## 0.32.0 (2026-12-22)
 The owner's words: "lets also adjust teh queue to auto archive completed items in telic."
 - **The app page and Site Review have the ticket queue.** One panel replaces the notes list and the old Requests list. It has the look and the behavior of the embed block: six views, select all, Send, Clear, Delete with Undo, Bring back, and a conversation for each request with a reply field.
