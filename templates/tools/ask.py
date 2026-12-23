@@ -3,12 +3,13 @@
 The channel is a folder: <app folder>/ask/. Each question is one JSON file. The app reads the folder every second,
 shows the question in its "Claude asks" card, and writes the answer back into the same file.
 
-  ask.py ask "QUESTION" [--point "#css"] [--choices "A|B"] [--demo dx,dy,dw,dh] [--row N] [--wait SECS]
+  ask.py ask "QUESTION" [--point "#css"] [--choices "A|B"] [--demo dx,dy,dw,dh] [--row ID] [--wait SECS]
       Write a question (at most 25 words; aim for 10 to 20). --point outlines that part of the app (a CSS selector,
       or a name as Point and comment records it). --choices gives 2 to 4 buttons; without it the app shows a text box.
       --demo "dx,dy,dw,dh" adds a small animation: a ghost of the pointed part moves right and down and grows by
       those pixels, to show the idea (for example "0,0,0,40" = 40 px taller). Use it with --point.
-      --row is the changes.md row. Prints the answer if --wait gets one, else the question id.
+      --row is the # column of the changes.md row (the note's id, or a row number): the question then shows in that
+      request's conversation. Prints the answer if --wait gets one, else the question id.
       Exit 2 when --wait runs out of time (the id is printed; read the answer later with `answers`).
   ask.py answers
       List answers that came in since the last call (an answer that --wait printed is not listed again).
@@ -17,7 +18,7 @@ shows the question in its "Claude asks" card, and writes the answer back into th
 
 ask and answers need only the standard library (any python3).
 """
-import json, os, secrets, sys, time
+import json, os, re, secrets, sys, time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -80,9 +81,9 @@ def ask(args):
             sys.exit("✖ --demo needs four numbers in pixels: dx,dy,dw,dh (move right, move down, wider, taller)")
         q["demo"] = {"dx": dx, "dy": dy, "dw": dw, "dh": dh}
     if row is not None:
-        if not row.isdigit():
-            sys.exit("✖ --row is a changes.md row number")
-        q["request"] = int(row)
+        if not re.fullmatch(r"[\w-]{1,80}", row):
+            sys.exit("✖ --row is the # column of a changes.md row: the note's id, or a row number")
+        q["request"] = int(row) if row.isdigit() else row
     q["created"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     DIR.mkdir(parents=True, exist_ok=True)
     path = DIR / (q["id"] + ".json")
