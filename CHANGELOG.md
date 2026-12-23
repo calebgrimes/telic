@@ -1,14 +1,15 @@
 # Changelog
 
 ## 0.31.3 (2026-12-22)
-The owner's words: "we need a way to actually set up / change the ai agent that is using telic." He picked design A, in Settings.
-- **Settings > who does the work.** The top of Settings shows the AI that does the work and if you are signed in. A click opens the list: Claude, Codex, and Gemini. Each has one next step: Get, Sign in, or Use. Sign out asks first.
-- **The sign-in is the maker's own.** Telic starts the AI's own tool (Claude Code, Codex, or Google Antigravity), and you sign in on the maker's page in your browser. You can use Google there. Telic never sees a password and keeps no key. The screen shows only the first letter of your Claude email, so a screenshot does not give it away. The state comes from the tool itself.
-- **The choice is real where a page allows it.** Before, it changed only the icon and the name, and Claude did all the work. Now the requests on such a page go to the AI that you chose. Every other page still uses Claude, and says so. An old icon choice does not carry over, so each page starts with Claude.
+The owner's words: "Just have it show if it's linked, verify the link works ... give us the option to be able to switch between the other AI agents, Gemini, Codex, etc. But we don't need to have the login baked in." He picked design A, in Settings.
+- **Settings > who does the work.** The top of Settings shows the AI that does the work, and if it is linked. A click opens the list: Claude, Codex, Gemini, and any other AI that you linked. Pick one with one click.
+- **An agent sets up its own link.** Copy instructions gives you one text for every AI. Paste it to the agent. It adds its start command to `~/.telic/agents.json`, and it shows in the list by itself. The same text is in `docs/link-an-agent.md`.
+- **Check link proves it.** Telic starts the AI with a small test. The AI must write a word that only this test knows. A link that fails shows the reason.
+- **No sign-in in Telic.** You sign in to each AI in its own app. Telic reads no password, key or account.
+- **The choice is real now.** Before, it changed only the icon and the name, and Claude did all the work. Now the AI that you pick changes a copy of the page. Claude then compares the copy with the page before the change, and publishes it, because only Claude can publish a Claude artifact.
 - **One AI at a time.** After a change of AI, the first one finishes its requests, and the new ones wait. If a run ends and leaves a request open, that request shows Failed.
-- **Codex and Gemini are new here.** They work only on a page that allows it with `<meta name="telic-agents" content="codex gemini">` in its head: a page with its files in its Telic folder and no publish step. Telic asks them to change only files in that folder. Gemini refuses a shell command here; Codex can run one inside its own sandbox. A published Claude artifact needs Claude. Gemini made one real change on a small test page, with the start command that the block builds. Codex was not tested: it was not on the test computer.
-- The marks are plain shapes with two letters, in place of the makers' logos.
-- The embed block is v15. The app page, Site Review, and the desktop app get this in a later version.
+- **Limits.** Gemini made one real change on a small test page. Codex is not tested, and the screen says so. A page with its own worker, such as a game with its own app, uses only Claude. The app page, Site Review and the desktop app get this in a later version.
+- The marks are plain shapes with two letters, in place of the makers' logos. The embed block is v15.
 
 ## 0.31.2 (2026-12-22)
 The owner's words: "lets also adjust teh queue to auto archive completed items in telic."

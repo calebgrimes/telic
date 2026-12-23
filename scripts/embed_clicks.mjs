@@ -85,9 +85,16 @@ const N = {
   shift: "Shift-click on two parts, then a click, makes a group of 3 with one comment box",
   dragOut: "a drag frame over two parts picks both, with eight handles on each, and opens the box",
   dark: "Settings > Dark turns the kit dark, and it stays dark after a reload",
-  wList: "Settings shows who does the work; its screen lists three AIs, each with a state from its own tool in a shape and a word; the full account email is nowhere in the page, its storage or its files",
-  wGet: "Get opens the maker's own page and starts nothing else",
-  wUse: "after Use, a note starts the chosen AI in the page's folder with file edits only, and no Claude worker",
+  wList: "Settings shows who does the work; its screen lists three AIs, each with a state in a shape and a word, and Codex says Not tested",
+  wText: "Copy instructions copies the same text that is in docs/link-an-agent.md, and nothing starts",
+  wSelf: "an AI that puts itself in ~/.telic/agents.json shows by itself as Not checked, a new name too; a bad entry does not show",
+  wCheck: "Check link starts the linked command in the page's folder, and only the secret word in the file makes it Linked",
+  wFail: "a check with no answer shows Link failed with the reason, that AI cannot be used, and Cancel stops a check",
+  wCmd: "a changed command needs a new check",
+  wNone: "Telic runs no sign-in, sign-out or account command, and no account shows on the page",
+  wUse: "after Use, a note starts the linked command on a copy of the page, and no Claude worker",
+  wPub: "when the change is READY, Claude gets one publish task with both files and the request, and DONE comes only after that",
+  wStuck: "a publish that Claude left sets the request to FAILED",
   wHold: "while that AI runs, a new note waits with a reason and goes by itself when the run ends",
   wOwed: "a reply given while the AI runs is kept, and goes to it when the run ends",
   wLost: "a run that ended and left a request open sets it to FAILED",
@@ -95,10 +102,9 @@ const N = {
   wLast: "a run that writes DONE just before it ends stays DONE",
   wMine: "a reply that waits goes only to the AI that has the note: Claude's note is never in a Gemini run",
   wAgain: "a reply that opens a finished request again goes to the AI that is chosen now",
-  wOut: "Sign out asks first and then uses the AI's own command; new notes then stay, with the reason",
-  wIn: "Sign in starts the AI's own sign-in, Cancel stops it, and the state changes by itself when it is done",
+  wGone: "when the link of the chosen AI is gone, new notes stay, with the reason, and Claude does not get them",
   wTurn: "with a Claude worker still at work, the screen says that Claude finishes first, the notes wait, and Undo keeps Claude",
-  wNo: "on a page that does not allow it, another AI is Not for this page and cannot be chosen, and an old icon choice starts Claude",
+  wNo: "on a page with its own worker, another AI is Not for this page and cannot be chosen, and an old icon choice starts Claude",
   wKeys: "each control of the screen has a tooltip, Back returns to the list and then to Settings, and Defaults keeps the AI",
   front: "the comment box sits above the outlines of the picked part",
   boxSend: "on the full comments route Send in the box makes ONE sendToClaude call at once, with no chip click, and anchorFor is called before canSendToClaude",
@@ -189,15 +195,18 @@ const QD = "/Users/example/telic/quarterly-report", QPAGE = (extra = "", head = 
 const four = [`eval=(__afl.sendWait = 90000, "ok")`, "click=#aflFab", ...["#lead", "#second", "#title", "#lnk"].flatMap((p, i) => ["click=#aflPoint", "click=" + p, "type=#aflText::Note " + (i + 1), "click=#aflGo", "wait=200"])];
 const said = (uid, text, k = 1) => `eval=((u => { const f = "${QD}/.kit/threads/" + u + ".json", o = JSON.parse(__mem[f] || '{"messages":[]}').messages; __mem[f] = JSON.stringify({ note: u, messages: [...o, { id: "b${k}", from: "agent", text: ${JSON.stringify(text)}, at: new Date().toISOString() }] }); })(${uid}), "ok")`;
 const row = (i, s) => `"| " + (window.__ids ||= __afl.sent().map((x) => x.uid))[${i}] + " | x | ${s} | |\\n"`, ledger = (...rs) => `eval=(window.__mem["${QD}/changes.md"] = "| # | Request | Status | Where |\\n|---|---|---|---|\\n" + ${rs.join(" + ")}, "ok")`;
-// The other AIs, on top of fake.js. __ai.in: signed in; __ai.alive: a run is going; __ai.starts, opened, kills and outs log what the page did.
-const AIS = `<script>{ const F = window.__deskFake, S = F.childProcess.spawn, E = F.fs.exists, ai = (window.__ai = { in: true, alive: false, starts: [], opened: [], kills: 0, outs: 0 });
-  F.fs.exists = async (p) => String(p).endsWith("/Helpers/agy") || E(p);
-  F.childProcess.spawn = (sh, args, opts) => { const a = args.slice(2), h = {}, end = (out, code) => { h.out && h.out(out); h.close && h.close(code); }, say = (out, code = 0, ms = 5) => (setTimeout(() => end(out, code), ms), p), p = { stdout: { on: (e, f) => (h.out = f) }, stderr: { on: () => {} }, on: (e, f) => (h[e] = f), kill: async () => { ai.kills++; end("", 1); } };
-    if (a[0] === "/usr/bin/open") { ai.opened.push(a[1]); return say(""); }
-    if (a[0] === "/bin/ps") return ai.alive ? say("/Applications/Gemini.app/Contents/Helpers/agy -p x") : say("", 1);
+// Linked AIs, on top of fake.js. __ai.answer: a check gets its word; __ai.hold: a check never ends; __ai.alive: a run is going; starts, checks and kills log what the page did.
+const AGY = "/opt/ai/agy", LINKED = { gemini: { name: "Gemini", start: [AGY, "-p", "{brief}", "--mode", "accept-edits"] } };
+const AIS = (links = LINKED, checked = true) => `<script>{ const F = window.__deskFake, S = F.childProcess.spawn, H = "/Users/example/.telic/", ai = (window.__ai = { answer: true, alive: false, starts: [], checks: [], kills: 0 });
+  window.__srcFake = async () => "<!-" + "- telic:" + "embed v15 --><p>the page</p>"; window.__mem[H + "agents.json"] ||= ${JSON.stringify(JSON.stringify(links))};
+  if (${checked}) window.__mem[H + "agent-checks.json"] ||= ${JSON.stringify(JSON.stringify(Object.fromEntries(Object.entries(links).map(([k, a]) => [k, { at: 1798000000000, cmd: JSON.stringify(a.start) }]))))};
+  F.childProcess.spawn = (sh, args, opts) => { const a = args.slice(2), h = {}, end = (out, code) => { h.out && h.out(out); h.close && h.close(code); }, p = { stdout: { on: (e, f) => (h.out = f) }, stderr: { on: () => {} }, on: (e, f) => (h[e] = f), kill: async () => { ai.kills++; end("", 1); } }, say = (out, code = 0, ms = 5) => (setTimeout(() => end(out, code), ms), p), last = String(a.at(-1));
+    (ai.all ||= []).push(a.join(" "));
+    if (a[0] === "/bin/ps") return ai.alive ? say("${AGY} -p x") : say("", 1);
     if (a[0] === "/bin/sh") { ai.starts.push({ argv: a.slice(3), cwd: opts.cwd }); ai.alive = true; window.__mem[a[3] + "/.kit/agent.pid"] = "4242"; return say("4242"); }
-    if (a[1] === "auth") return say(JSON.stringify({ loggedIn: true, email: "pat@example.com", subscriptionType: "max" }));
-    if (a[0].endsWith("/agy")) { if (a[2] === "--status") return say("", ai.in ? 0 : 1, ai.slow); if (a[1] === "logout") { ai.in = false; ai.outs++; return say(""); } ai.finish = () => { ai.in = true; }; return p; }
+    if (a[1] === "agents" && ai.slow) return say("[]", 0, ai.slow);
+    if (last.startsWith("Reply with only this text: ")) return say(ai.answer ? last.slice(27) : "Please sign in");
+    if (a[0].startsWith("/opt/ai/")) { ai.checks.push({ argv: a, cwd: opts.cwd }); if (ai.hold) return p; const m = a.join(" ").match(/Write the file (\\S+) with only this text: (\\S+)/); if (ai.answer) window.__mem[m[1]] = m[2]; return say(ai.answer ? "ok" : "I would write " + m[2] + ". Please sign in", 0); }
     return S(sh, args, opts); }; }</script>`;
 const RUNS = [
   // 0: collapsed, expand, collapse, remember, and the host page unchanged
@@ -453,54 +462,61 @@ const RUNS = [
       check(N.qKeep, `${names("gone")} === "" && ${names("sent")} === "1234"`),
     ]);
   },
-  // 23: who does the work: the list, Get, Use, one run at a time, replies that wait, a lost request
+  // 23: who does the work: Use, a copy of the page, one run at a time, replies that wait, a lost request
   (brk) => {
-    const txt = (id) => `document.getElementById("${id}").textContent`, stp = (k) => `document.querySelector('#aflWhoB [data-ai=${k}] .afl-st')`, note = (sel, w) => ["click=#aflPoint", "click=" + sel, "type=#aflText::" + w, "click=#aflGo", "wait=150"];
-    return desk(write(withEmbed(QPAGE('<meta name="telic-agents" content="codex gemini">' + AIS), brk)), [`eval=(__afl.sendWait = 90000, __afl.busyWait = 500, __afl.lostAfter = 100000, "ok")`, "click=#aflFab", "click=#aflSet", "wait=300", "click=#aflWho", "wait=400",
-      check(N.wList, `document.querySelectorAll("#aflWhoB .afl-ar").length === 3 && ${stp("claude")}.dataset.st === "in" && ${stp("codex")}.dataset.st === "missing" && ${stp("gemini")}.dataset.st === "in" && [...document.querySelectorAll("#aflWhoB .afl-st")].every((e) => e.querySelector("svg") && e.textContent) && ${txt("aflWhoB")}.includes("p•••@example.com · Max plan") && ![document.getElementById("aflKit").innerHTML, JSON.stringify({ ...localStorage }), JSON.stringify(__mem)].some((s) => s.includes("pat@")) && document.querySelector("#aflWhoB .afl-ar.on").dataset.ai === "claude"`),
-      "click=[data-k=ai-codex]", "wait=100", "clicktext=Get", "wait=150",
-      check(N.wGet, `__ai.opened.join() === "https://learn.chatgpt.com/docs/codex/cli" && !__ai.starts.length`),
-      check(N.wKeys, `[...document.querySelectorAll("#aflWhoPop button, #aflWho")].every((b) => b.title)`), "click=#aflWhoBk", "wait=50", check(N.wKeys, `document.querySelectorAll("#aflWhoB .afl-ar").length === 3 && ROOTACT("ai-codex")`.replace(/ROOTACT\("(.*?)"\)/, 'document.activeElement.dataset.k === "$1"')),
+    const txt = (id) => `document.getElementById("${id}").textContent`, note = (sel, w) => ["click=#aflPoint", "click=" + sel, "type=#aflText::" + w, "click=#aflGo", "wait=150"];
+    return desk(write(withEmbed(QPAGE(AIS()), brk)), [`eval=(__afl.sendWait = 90000, __afl.busyWait = 500, __afl.lostAfter = 100000, "ok")`, "click=#aflFab", "click=#aflSet", "wait=300", "click=#aflWho", "wait=400",
+      check(N.wKeys, `[...document.querySelectorAll("#aflWhoPop button, #aflWho")].every((b) => b.title)`), "click=[data-k=ai-codex]", "wait=100", check(N.wKeys, `[...document.querySelectorAll("#aflWhoPop button")].every((b) => b.title)`), "click=#aflWhoBk", "wait=50", check(N.wKeys, `document.querySelectorAll("#aflWhoB .afl-ar").length === 3 && document.activeElement.dataset.k === "ai-codex"`),
       "click=[data-k=rd-gemini]", "wait=200", "click=#aflWhoBk", "wait=50", "click=#aflReset", "wait=100", check(N.wKeys, `!document.getElementById("aflSetPop").hidden && ${txt("aflWho")}.startsWith("GeGemini does the work")`),
       ...note("#lead", "Shorten this"), `eval=(__afl.sendNow(), "ok")`, "wait=500",
-      check(N.wUse, `(() => { const s = __ai.starts[0], a = s.argv; return __ai.starts.length === 1 && a[0] === "${QD}" && a[1].endsWith("/agy") && a[2] === "-p" && a.slice(4).join() === "--mode,accept-edits" && a[3].includes(__afl.sent()[0].uid) && a[3].includes("Use only your file tools") && !a[3].includes("Republish") && !__bg.length && __afl.sent()[0].by === "gemini"; })()`),
+      check(N.wUse, `(() => { const s = __ai.starts[0], a = s.argv; return __ai.starts.length === 1 && a[0] === "${QD}" && a[1] === "${AGY}" && a[2] === "-p" && a.slice(4).join() === "--mode,accept-edits" && a[3].includes(__afl.sent()[0].uid) && a[3].includes("Use only your file tools") && a[3].includes("${QD}/page.html") && !a[3].includes("Republish") && __mem["${QD}/page.html"].includes("the page") && __mem["${QD}/changes.md"].includes("| " + __afl.sent()[0].uid + " | Shorten this | WORKING |") && __mem["${QD}/.kit/page-before.html"] === __mem["${QD}/page.html"] && !__bg.length && __afl.sent()[0].by === "gemini"; })()`),
       ...note("#second", "Make it bold"), `eval=(__afl.sendNow(), "ok")`, "wait=700",
       `eval=(window.__h = __ai.starts.length + "|" + __afl.queue().length + "|" + ${txt("aflSay")}.includes("finishes its last batch first") + "|" + document.getElementById("aflErr").hidden, __ai.alive = false, "ok")`, "wait=2500",
       check(N.wHold, `__h === "1|1|true|true" && __ai.starts.length === 2 && __afl.queue().length === 0`),
-      "click=#aflReq", "wait=100", "click=#aflList .afl-open", "wait=100", "type=#aflCvIn::Use navy", "click=#aflCvGo", "wait=400", `eval=(window.__o = __ai.starts.length + "|" + ${txt("aflCvErr")}.startsWith("◐ Saved") + "|" + localStorage.length, __ai.alive = false, "ok")`, "wait=4000",
-      check(N.wOwed, `__o.startsWith("2|true") && __ai.starts.length === 3 && __ai.starts[2].argv[3].includes("new reply on this note: Use navy")`),
+      "click=#aflReq", "wait=100", "click=#aflList .afl-open", "wait=100", "type=#aflCvIn::Use navy", "click=#aflCvGo", "wait=400", `eval=(window.__o = __ai.starts.length + "|" + ${txt("aflCvErr")}.startsWith("◐ Saved"), __ai.alive = false, "ok")`, "wait=4000",
+      check(N.wOwed, `__o === "2|true" && __ai.starts.length === 3 && __ai.starts[2].argv[3].includes("new reply on this note: Use navy")`),
       `eval=(__afl.lostAfter = 100, __ai.alive = false, "ok")`, "wait=6000",
       check(N.wLost, `(__mem["${QD}/changes.md"].match(/\\| FAILED \\|/g) || []).length === 2 && __afl.sent().every((x) => x.end === "FAILED")`),
     ]);
   },
-  // 24: slow starts, a last-moment DONE, replies for two AIs, and a finished request that opens again
+  // 24: slow starts, a last-moment DONE, replies for two AIs, a finished request that opens again, and the publish by Claude
   (brk) => {
     const note = (sel, w) => ["click=#aflPoint", "click=" + sel, "type=#aflText::" + w, "click=#aflGo", "wait=150", `eval=(__afl.sendNow(), "ok")`], use = (k) => ["click=#aflSet", "wait=300", "click=#aflWho", "wait=400", `click=[data-k=rd-${k}]`, "wait=200", "click=#aflWhoX"], md = `__mem["${QD}/changes.md"]`, id = (i) => `__afl.sent()[${i}].uid`;
-    const say = (w, t) => ["click=#aflReq", "wait=100", "click=[data-tab=all]", `eval=(document.querySelector('[data-uid="' + [...__afl.sent(), ...__afl.gone()].find((x) => x.text === "${w}").uid + '"] .afl-open').click(), "ok")`, "wait=100", "type=#aflCvIn::" + t, "click=#aflCvGo", "wait=300", "click=#aflBack", "wait=50", "click=#aflReqX"], page = () => write(withEmbed(QPAGE('<meta name="telic-agents" content="gemini">' + AIS), brk)), HEAD = "| # | Request | Status | Where |\\n|---|---|---|---|\\n";
-    const fast = `eval=(__afl.sendWait = 90000, __afl.lostAfter = 100, "ok")`;
+    const say = (w, t) => ["click=#aflReq", "wait=100", "click=[data-tab=all]", `eval=(document.querySelector('[data-uid="' + [...__afl.sent(), ...__afl.gone()].find((x) => x.text === "${w}").uid + '"] .afl-open').click(), "ok")`, "wait=100", "type=#aflCvIn::" + t, "click=#aflCvGo", "wait=300", "click=#aflBack", "wait=50", "click=#aflReqX"], page = () => write(withEmbed(QPAGE(AIS()), brk)), HEAD = "| # | Request | Status | Where |\\n|---|---|---|---|\\n";
+    const fast = `eval=(__afl.sendWait = 90000, __afl.lostAfter = 100, "ok")`, set = (w) => `eval=(${md} = "${HEAD}| " + ${id(0)} + " | x | ${w} | |\\n", "ok")`;
     return [...desk(page(), [fast, "click=#aflFab", ...use("gemini"), ...note("#lead", "Shorten this"), "wait=500", ...say("Shorten this", "Use navy"), `eval=(__ai.slow = 5000, __ai.alive = false, "ok")`, "wait=10500",
         check(N.wSlow, `__ai.starts.length === 2 && !(${md} || "").includes("FAILED")`)]),
-      ...desk(page(), [fast, "click=#aflFab", ...use("gemini"), ...note("#lead", "Shorten this"), "wait=500",
-        `eval=(${md} = "${HEAD}| " + ${id(0)} + " | x | WORKING | |\\n", "ok")`, "wait=2500", // DONE lands while the page looks at the process
+      ...desk(page(), [fast, "click=#aflFab", ...use("gemini"), ...note("#lead", "Shorten this"), "wait=500", set("WORKING"), "wait=2500", // DONE lands while the page looks at the process
         `eval=((S => { const F = window.__deskFake.childProcess; F.spawn = (...a) => { if (a[1][2] === "/bin/ps") ${md} = ${md}.replace("WORKING", "DONE"); return S(...a); }; })(window.__deskFake.childProcess.spawn), __ai.alive = false, "ok")`, "wait=5000",
         check(N.wLast, `__afl.sent()[0].end === "DONE" && !${md}.includes("FAILED")`)]),
       ...desk(page(), [fast, "click=#aflFab", ...note("#second", "Secret for Claude"), "wait=600", ...use("gemini"), ...note("#lead", "Shorten this"), "wait=600", ...say("Secret for Claude", "Now bold"), ...say("Shorten this", "Use navy"), `eval=(window.__m = __ai.starts.length + "|" + __bg.length, __ai.alive = false, "ok")`, "wait=8000",
         check(N.wMine, `__m === "1|1" && __ai.starts.length === 2 && __ai.starts.every((s) => !s.argv[3].includes("Secret")) && __bg.length === 2 && __bg[1].includes("Now bold") && !__bg[1].includes("navy")`)]),
-      ...desk(page(), [fast, "click=#aflFab", ...note("#lead", "Shorten this"), "wait=600", `eval=(${md} = "${HEAD}| " + ${id(0)} + " | x | DONE | |\\n", "ok")`, "wait=2500", ...use("gemini"), ...say("Shorten this", "Shorter still"), "wait=600",
-        check(N.wAgain, `__ai.starts.length === 1 && __ai.starts[0].argv[3].includes("Shorter still") && __afl.sent()[0].by === "gemini"`)])];
+      ...desk(page(), [fast, "click=#aflFab", ...note("#lead", "Shorten this"), "wait=600", set("DONE"), "wait=2500", ...use("gemini"), ...say("Shorten this", "Shorter still"), "wait=600",
+        check(N.wAgain, `__ai.starts.length === 1 && __ai.starts[0].argv[3].includes("Shorter still") && __afl.sent()[0].by === "gemini"`)]),
+      ...desk(page(), [fast, "click=#aflFab", ...use("gemini"), ...note("#lead", "Shorten this"), "wait=500", set("READY"), "wait=3500", `eval=(window.__b0 = __bg.length, __ai.alive = false, "ok")`, "wait=7500", `eval=(window.__b1 = __bg.length + "|" + !!__afl.sent()[0].done, "ok")`,
+        check(N.wPub, `__b0 === 0 && __b1 === "1|false" && ["Publish a finished change", "${QD}/page.html", "${QD}/.kit/page-before.html", "Shorten this", __afl.sent()[0].uid].every((v) => __bg[0].includes(v)) && !${md}.includes("FAILED")`),
+        `eval=(__afl.pubAfter = 100, "ok")`, "wait=5500", check(N.wStuck, `__bg.length === 1 && ${md}.includes("| FAILED |") && __afl.sent()[0].end === "FAILED"`)])];
   },
-  // 25: sign out, sign in, and the turn from Claude to another AI
+  // 25: link, check, a failed check, a changed command, the turn from Claude to another AI, and a page with its own worker
   (brk) => {
-    const txt = (id) => `document.getElementById("${id}").textContent`, META = '<meta name="telic-agents" content="gemini">', note = ["click=#aflPoint", "click=#lead", "type=#aflText::Shorten this", "click=#aflGo", "wait=150", `eval=(__afl.sendNow(), "ok")`, "wait=600"], open = ["click=#aflFab", "click=#aflSet", "wait=300", "click=#aflWho", "wait=400"], st = `document.querySelector("#aflWhoB .afl-one .afl-st")?.dataset.st`;
-    return [...desk(write(withEmbed(QPAGE(META + AIS), brk)), [`eval=(__afl.sendWait = 90000, "ok")`, ...open, "click=[data-k=rd-gemini]", "wait=200", "click=[data-k=ai-gemini]", "wait=50", "click=#aflWhoB [data-k=leave]", "wait=100", `eval=(window.__s = __ai.outs + "|" + !!document.querySelector("#aflWhoB .afl-tell"), "ok")`, "click=#aflWhoB .afl-tell [data-k=leave]", "wait=400",
-        `eval=(window.__s += "|" + __ai.outs + "|" + ${st}, "ok")`, "click=#aflWhoX", ...note,
-        check(N.wOut, `__s === "0|true|1|again" && !__ai.starts.length && !__bg.length && __afl.queue().length === 1 && ${txt("aflErr")}.includes("Gemini is signed out")`),
-        "click=#aflReqX", "click=#aflSet", "wait=300", "click=#aflWho", "wait=300", "click=[data-k=ai-gemini]", "wait=50", "click=#aflWhoB [data-k=enter]", "wait=100", `eval=(window.__i = ${st}, "ok")`, "click=#aflWhoB [data-k=cancel]", "wait=200", `eval=(window.__i += "|" + __ai.kills + "|" + ${st}, "ok")`,
-        "click=#aflWhoB [data-k=enter]", "wait=100", `eval=(__ai.finish(), "ok")`, "wait=3500", check(N.wIn, `__i === "wait|1|again" && ${st} === "in"`)]),
-      ...desk(write(withEmbed(QPAGE(META + AIS), brk)), [`eval=(__afl.sendWait = 90000, window.__agents = [{ id: "f0f0f0f0", name: "Quarterly report page change", state: "running", status: "busy", pid: 1 }], "ok")`, ...open, "click=[data-k=rd-gemini]", "wait=400", `eval=(window.__t = ${txt("aflWhoB")}.includes("Claude finishes its requests. Then Gemini starts."), "ok")`, "click=#aflWhoX", ...note,
-        `eval=(window.__t += "|" + __ai.starts.length + "|" + __afl.queue().length + "|" + ${txt("aflSay")}.includes("Claude finishes its requests first"), "ok")`, "click=#aflSet", "wait=300", "click=#aflWho", "wait=400", "click=[data-k=ai-gemini]", "wait=50", "click=#aflWhoB [data-k=undo]", "wait=300",
+    const txt = (id) => `document.getElementById("${id}").textContent`, note = ["click=#aflPoint", "click=#lead", "type=#aflText::Shorten this", "click=#aflGo", "wait=150", `eval=(__afl.sendNow(), "ok")`, "wait=600"], open = ["click=#aflFab", "click=#aflSet", "wait=300", "click=#aflWho", "wait=400"], one = `document.querySelector("#aflWhoB .afl-one .afl-st")?.dataset.st`, stp = (k) => `document.querySelector('#aflWhoB [data-ai=${k}] .afl-st')?.dataset.st`;
+    const J = `__mem["/Users/example/.telic/agents.json"]`, B = (k) => "click=#aflWhoB [data-k=" + k + "]";
+    return [...desk(write(withEmbed(QPAGE(AIS({}, false)), brk)), [`eval=(__afl.sendWait = 90000, navigator.clipboard.writeText = async (t) => { window.__clip = t; }, "ok")`, ...open,
+        check(N.wList, `document.querySelectorAll("#aflWhoB .afl-ar").length === 3 && ${stp("claude")} === "new" && ${stp("codex")} === "none" && ${stp("gemini")} === "none" && [...document.querySelectorAll("#aflWhoB .afl-st")].every((e) => e.querySelector("svg") && e.textContent) && document.querySelector("#aflWhoB .afl-ar.on").dataset.ai === "claude" && document.querySelector("#aflWhoB [data-ai=codex]").textContent.includes("Not tested") && !document.querySelector("#aflWhoB [data-ai=gemini]").textContent.includes("Not tested")`),
+        "click=[data-k=ai-gemini]", "wait=50", B("copy"), "wait=150", check(N.wText, `__clip === ${JSON.stringify(readFileSync(join(kit, "docs", "link-an-agent.md"), "utf8").split("```text\n")[1].split("\n```")[0])} && ${txt("aflWhoB")}.includes("Copied") && !__ai.checks.length && !__ai.starts.length`),
+        `eval=(${J} = JSON.stringify({ gemini: ${JSON.stringify(LINKED.gemini)}, "my-bot": { name: "My bot", start: ["/opt/ai/bot", "{brief}"] }, bad: { name: "Bad", start: ["bot", "{brief}"] }, claude: { name: "Fake", start: ["/opt/ai/x", "{brief}"] } }), "ok")`, "wait=3500", `eval=(window.__s = ${one}, "ok")`, "click=#aflWhoBk", "wait=100",
+        check(N.wSelf, `__s === "new" && ${stp("my-bot")} === "new" && document.querySelectorAll("#aflWhoB .afl-ar").length === 4 && document.querySelector("#aflWhoB [data-ai=claude]").textContent.includes("Claude")`),
+        "click=[data-k=ai-gemini]", "wait=50", `eval=(__ai.answer = false, "ok")`, B("link"), "wait=500", `eval=(window.__f = ${one} + "|" + ${txt("aflWhoB")}.includes("Please sign in") + "|" + !!document.querySelector("#aflWhoB [data-k=use]"), __ai.answer = true, __ai.hold = true, "ok")`, B("link"), "wait=300", `eval=(window.__f += "|" + ${one}, "ok")`, B("cancel"), "wait=300",
+        check(N.wFail, `__f === "bad|true|false|wait" && __ai.kills === 1 && ${one} === "bad" && ${txt("aflWhoB")}.includes("Please sign in")`),
+        `eval=(__ai.hold = false, "ok")`, B("link"), "wait=500", check(N.wCheck, `${one} === "in" && __ai.checks.at(-1).cwd === "${QD}" && __ai.checks.at(-1).argv[0] === "${AGY}" && JSON.parse(__mem["/Users/example/.telic/agent-checks.json"]).gemini.at > 0`),
+        "click=#aflWhoBk", "click=[data-k=ai-claude]", "wait=50", B("link"), "wait=500", check(N.wNone, `${one} === "in" && !__ai.all.some((c) => /\\b(login|logout|auth)\\b/.test(c)) && !document.getElementById("aflKit").textContent.includes("@")`),
+        "click=#aflWhoBk", `eval=(${J} = ${J}.replace("accept-edits", "auto"), "ok")`, "wait=3500", check(N.wCmd, `${stp("gemini")} === "new" && ${stp("claude")} === "in"`)]),
+      ...desk(write(withEmbed(QPAGE(AIS()), brk)), [`eval=(__afl.sendWait = 90000, "ok")`, ...open, "click=[data-k=rd-gemini]", "wait=200", "click=#aflWhoX", `eval=(${J} = "{}", "ok")`, ...note,
+        check(N.wGone, `!__ai.starts.length && !__bg.length && __afl.queue().length === 1 && ${txt("aflErr")}.includes("Gemini is not linked")`)]),
+      ...desk(write(withEmbed(QPAGE(AIS()), brk)), [`eval=(__afl.sendWait = 90000, window.__agents = [{ id: "f0f0f0f0", name: "Quarterly report page change", state: "running", status: "busy", pid: 1 }], "ok")`, ...open, "click=[data-k=rd-gemini]", "wait=400", `eval=(window.__t = ${txt("aflWhoB")}.includes("Claude finishes its requests. Then Gemini starts."), "ok")`, "click=#aflWhoX", ...note,
+        `eval=(window.__t += "|" + __ai.starts.length + "|" + __afl.queue().length + "|" + ${txt("aflSay")}.includes("Claude finishes its requests first"), "ok")`, "click=#aflSet", "wait=300", "click=#aflWho", "wait=400", "click=[data-k=ai-gemini]", "wait=50", B("undo"), "wait=300",
         check(N.wTurn, `__t === "true|0|1|true" && ${txt("aflWho")}.includes("Claude does the work")`)]),
-      ...desk(write(withEmbed(QPAGE(AIS + '<script>localStorage.setItem("kit.agent", "gemini");</script>'), brk)), [`eval=(__afl.sendWait = 90000, "ok")`, ...open, "click=[data-k=rd-gemini]", "wait=300", `eval=(window.__n = ${st} + "|" + !!document.querySelector("#aflWhoB [data-k=use]"), "ok")`, "click=#aflWhoX", ...note,
+      ...desk(write(withEmbed(QPAGE(AIS() + '<script>window.__afl_rings = true; localStorage.setItem("kit.agent", "gemini");</script>'), brk)), [`eval=(__afl.sendWait = 90000, "ok")`, ...open, "click=[data-k=rd-gemini]", "wait=300", `eval=(window.__n = ${one} + "|" + !!document.querySelector("#aflWhoB [data-k=use]"), "ok")`, "click=#aflWhoX", ...note,
         check(N.wNo, `__n === "no|false" && __bg.length === 1 && !__ai.starts.length`)])];
   },
 ];
@@ -579,21 +595,27 @@ const BREAKS = [
   ['if (!found.length) say(', 'if (false) say(', N.dragEmpty, [4]],
   ['setLookTheme(b.dataset.th); paintLook();', "paintLook();", N.dark, [5]],
   // who does the work
-  ['if (k === "claude") { try { j = JSON.parse(', 'if (false) { try { j = JSON.parse(', N.wList, [23]],
-  ['.replace(/^(.)[^@]*@/, "$1•••@")', '', N.wList, [23]],
-  ['() => run("/usr/bin/open", [a.get])', "() => {}", N.wGet, [23]],
   ['if (who !== "claude") return startOther(who, q, only);', "", N.wUse, [23]],
+  ['for (const x of q) await setRow(x, "WORKING");', "", N.wUse, [23]],
   ['  if (await otherRuns()) throw busy(ranBy(), who);\n  if (await claudeRuns())', "  if (await claudeRuns())", N.wHold, [23]],
   ["if (e.busy) { owe(uid, text);", "if (e.busy) {", N.wOwed, [23]],
-  ['{ await setRow(x, "FAILED");', "{", N.wLost, [23]],
-  ['telling++; return', 'setTimeout(() => { telling = 0; }); telling++; return', N.wSlow, [24]],
-  ['&& !moved(x) &&', '&&', N.wLast, [24]],
   ['=== byOf(first);', '=== byOf(first) || true;', N.wMine, [24]],
+  ['{ await setRow(x, "FAILED"); say(`✖ ${agm(x.by)}', "{ say(`✖ ${agm(x.by)}", N.wLost, [23]],
+  ['telling++; return', 'setTimeout(() => { telling = 0; }); telling++; return', N.wSlow, [24]],
+  ['&& !moved(x) && Date', '&& Date', N.wLast, [24]],
   ['const who = again ? agent : byOf(x);', 'const who = byOf(x);', N.wAgain, [24]],
-  ['() => { whoOut = k; drawWho(); }', "() => signOut(k)", N.wOut, [25]],
-  ['if (w.st === "in") done(); drawWho();', "", N.wIn, [25]],
+  ['for (const x of go) x.pub = Date.now();', "", N.wPub, [24]],
+  ['for (const x of stuck) { await setRow(x, "FAILED");', "for (const x of stuck) {", N.wStuck, [24]],
+  ['const LINK_TEXT = `Link an', 'const LINK_TEXT = `Link  an', N.wText, [25]],
+  ['&& a.start[0][0] === "/"', "", N.wSelf, [25]],
+  ['await D.fs.readFile(f, "utf8").catch(() => "") : out;', "word : out;", N.wFail, [25]],
+  ['finally { if (me.stop) return;', 'finally {', N.wFail, [25]],
+  ['if (!got.includes(word)) why =', "if (true) why =", N.wCheck, [25]],
+  ['same = o && o.cmd === cmdOf(k)', "same = !!o", N.wCmd, [25]],
   ['  if (await claudeRuns()) throw busy("claude", who);\n', "", N.wTurn, [25]],
-  ['k === "claude" || (!RINGS && ', "true || (!RINGS && ", N.wNo, [25]],
+  ['if (WHO[who]?.st !== "in") throw', "if (false) throw", N.wGone, [25]],
+  ['isOther(k) && RINGS ? "no" : ', "", N.wNo, [25]],
+  ['if (!aiOf(k).tested) {', "if (false) {", N.wList, [25]],
   ['pkRec = false; paintLook(); pkPaint(); setPaint(); drawPins(); };', 'pkRec = false; useAi("claude"); paintLook(); pkPaint(); setPaint(); drawPins(); };', N.wKeys, [23]],
   ['{ due = 0; ready = true; }', '{ due = 0; sendComments(false); }', N.ready, [7]],
   ["sendComments(false, ap); return; // this click", 'say("◐ Note waits."); return; // this click', N.boxSend, [6]],

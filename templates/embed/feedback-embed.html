@@ -185,7 +185,7 @@
   </div>
   <div id="aflSetPop" class="afl-pop" role="dialog" aria-label="Settings" hidden>
     <div class="afl-hd"><h2>Settings</h2><button id="aflSetX" class="afl-rb" type="button" title="Close (Esc). Changes are saved." aria-label="Close" data-ic="cancel"></button></div>
-    <button id="aflWho" class="afl-who" type="button" title="Change the AI, sign in or sign out"></button>
+    <button id="aflWho" class="afl-who" type="button" title="Change the AI, or link another one"></button>
     <div class="afl-set">
       <div class="afl-kr" title="Light, dark, or the same as your computer"><span>Look</span><span class="afl-seg" role="group" aria-label="Look"><button type="button" data-th="light" aria-pressed="false" title="Look: Light" data-ic="sun">Light</button><button type="button" data-th="dark" aria-pressed="false" title="Look: Dark" data-ic="moon">Dark</button><button type="button" data-th="auto" aria-pressed="false" title="Look: the same as your computer" data-ic="auto">Auto</button></span></div>
       <div class="afl-kr" title="Press this key to point at a part"><span>Point key</span><button id="aflPk" class="afl-kb" type="button" aria-pressed="false" aria-label="Point key. Click, then press the new key." title="Click, then press the new key. Esc cancels."></button></div>
@@ -226,7 +226,7 @@ const mine = (t) => !!(t && t.closest && t.closest("#aflKit"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ICONS = { pick: ["M3.5 2.5L16 11.4l-5.4.8-3.2 5.6z", "M13.6 14.4H22l-4.2 7.2z"], waiting: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3.5 2.5", working: "M20.4 13.2A8.5 8.5 0 1 1 14.6 3.9M14 1.6l3.6 3-3 3.6", asks: "M5 3.5h14q2 0 2 2V15q0 2-2 2h-7l-4 3.8V17H5q-2 0-2-2V5.5q0-2 2-2zM9.5 8.2q.2-2.2 2.5-2.2 2.6 0 2.6 2.2 0 1.6-2 2.4-.6.3-.6 1.2M12 14.4v.2", done: "M4.5 12.5l5.3 5L19.5 6.5", failed: "M12 3l9.5 17h-19zM12 9.5v5M12 17.2v.2",
   archive: "M3.5 4h17v4.5h-17zM5 8.5V18q0 2 2 2h10q2 0 2-2V8.5M9.5 12.5h5", all: "M10 6h11M10 12h11M10 18h7M3.5 4.5L6.5 6l-3 1.5zM3.5 10.5l3 1.5-3 1.5zM3.5 16.5l3 1.5-3 1.5z", send: "M3 11L21 3l-7 18-3-8zM11 13L21 3", cancel: "M6 6l12 12M18 6L6 18", delete: "M3.5 6h17M9 6V4q0-1 1-1h4q1 0 1 1v2M5.5 6l1 13q.1 2 2 2h7q1.9 0 2-2l1-13M10 10.5v6M14 10.5v6", edit: "M4 20l.8-4.2 11-11q1.2-1.2 2.4 0l1 1q1.2 1.2 0 2.4l-11 11zM13.8 6.8l3.4 3.4", reply: "M10 6l-6 6 6 6M4 12h10q6 0 6 6v1",
-  settings: "M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", down: "M5 9l7 7 7-7", undo: "M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3", find: "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14M12 2v5M12 17v5M2 12h5M17 12h5", sun: "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19", moon: "M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z", key: "M7 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10M12 12h10.5M17.5 12v4.5M22 12v4", get: "M12 4v11M7 10.5l5 5 5-5M5 20h14", enter: "M14 4h4q2 0 2 2v12q0 2-2 2h-4M3.5 12H14M10 8l4 4-4 4", leave: "M10 4H6q-2 0-2 2v12q0 2 2 2h4M15 8l4 4-4 4M19 12H9", use: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 10.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3", window: "M3 5h18v14H3zM3 9.5h18", flask: "M9 3h6M10 3v6l-5 9q-1 3 2 3h10q3 0 2-3l-5-9V3M7.5 15h9", off: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M5.7 5.7l12.6 12.6", telic: ["M12 3l8 13.5H4z", "M12 21L4 7.500h16z"],
+  settings: "M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", down: "M5 9l7 7 7-7", undo: "M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3", find: "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14M12 2v5M12 17v5M2 12h5M17 12h5", sun: "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19", moon: "M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z", link: "M10 14a4 4 0 0 0 6 .4l3.500-3.500a4 4 0 0 0-5.700-5.700L12.500 6.500M14 10a4 4 0 0 0-6-.4l-3.500 3.500a4 4 0 0 0 5.700 5.700l1.300-1.300", copy: "M9 8.500h9.500q1.500 0 1.500 1.500v9.500q0 1.500-1.500 1.500H9q-1.500 0-1.500-1.500V10q0-1.500 1.500-1.500zM4.500 15.500H4V4.500Q4 3 5.500 3H15v1.500", use: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 10.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3", flask: "M9 3h6M10 3v6l-5 9q-1 3 2 3h10q3 0 2-3l-5-9V3M7.5 15h9", off: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M5.7 5.7l12.6 12.6", telic: ["M12 3l8 13.5H4z", "M12 21L4 7.500h16z"],
   auto: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 3v18M12 7l6-2M12 12h9M12 17l6 2" };
 const svg = (k) => { const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"); s.setAttribute("class", "afl-ic"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); for (const d of [ICONS[k]].flat()) { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); s.append(p); } return s; };
 for (const b of ROOT.querySelectorAll("[data-ic]")) b.prepend(svg(b.dataset.ic));
@@ -299,16 +299,15 @@ const PK = (() => {
 const pointKey = () => PK.norm(load("pointKey", "")) || PK.norm(ROOT.dataset.pointKey) || "Alt+C"; // data-point-key: embed_feedback.py --point-key
 
 // ---- the AI that does the work: a plain shape and two letters for each. No maker's logo: those need the maker's written yes. ----
-const AI = {
-  claude: { name: "Claude", tool: "Claude Code", maker: "Anthropic", ab: "Cl", d: "M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22", get: "https://code.claude.com/docs/en/setup", bins: [".local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"], cmd: "claude", st: ["auth", "status", "--json"], login: ["auth", "login"], logout: ["auth", "logout"] },
-  codex: { name: "Codex", tool: "Codex", maker: "OpenAI", ab: "Cx", d: "M5 1.5h14q3.5 0 3.5 3.500v14q0 3.500-3.500 3.500H5q-3.500 0-3.500-3.500V5q0-3.500 3.500-3.500z", get: "https://learn.chatgpt.com/docs/codex/cli", bins: [".local/bin/codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex"], cmd: "codex", st: ["login", "status"], login: ["login"], logout: ["logout"], acct: "ChatGPT account",
-    run: (t) => ["exec", "--skip-git-repo-check", "--sandbox", "workspace-write", t] },
-  gemini: { name: "Gemini", tool: "Antigravity", maker: "Google", ab: "Ge", d: "M12 .2L23.8 12 12 23.8.2 12z", get: "https://antigravity.google/download", bins: [".local/bin/agy", "/opt/homebrew/bin/agy", "/usr/local/bin/agy", "/Applications/Gemini.app/Contents/Helpers/agy"], cmd: "agy", st: ["login", "--status"], login: ["login"], logout: ["logout"], acct: "Google account",
-    run: (t) => ["-p", t, "--mode", "accept-edits"] }, // file edits in this folder only; a shell command is refused
+const AI = { // the three that everybody sees; any other AI shows when it is linked. tested: Telic made a real change with it
+  claude: { name: "Claude", by: "Claude Code by Anthropic", ab: "Cl", d: "M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22", tested: true },
+  codex: { name: "Codex", by: "Codex by OpenAI", ab: "Cx", d: "M5 1.5h14q3.5 0 3.5 3.500v14q0 3.500-3.500 3.500H5q-3.500 0-3.500-3.500V5q0-3.500 3.500-3.500z" },
+  gemini: { name: "Gemini", by: "Antigravity by Google", ab: "Ge", d: "M12 .2L23.8 12 12 23.8.2 12z", tested: true },
 };
-let agent = load("worker", "claude"); if (!AI[agent]) agent = "claude"; // the choice for this page. An old kit.agent choice changed only the icon, so it never starts another AI.
-const agm = (k) => AI[k || agent].name, byOf = (x) => (x && AI[x.by] ? x.by : "claude");
-function mark(k) { const NS = "http://www.w3.org/2000/svg", m = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"), t = document.createElementNS(NS, "text"); m.setAttribute("class", "afl-mk"); m.setAttribute("viewBox", "0 0 24 24"); m.setAttribute("aria-hidden", "true"); p.setAttribute("d", AI[k].d); t.setAttribute("x", "12"); t.setAttribute("y", "15.3"); t.setAttribute("text-anchor", "middle"); t.textContent = AI[k].ab; m.append(p, t); return m; }
+const OTHER = { by: "Linked by you", ab: "AI", d: "M7 1.500h10L22.500 12 17 22.500H7L1.500 12z" }, aiOf = (k) => AI[k] || { ...OTHER, name: k }, isOther = (k) => !!k && k !== "claude";
+let agent = String(load("worker", "") || "claude"); // the choice for this page. An old kit.agent choice changed only the icon, so it never starts another AI.
+const agm = (k) => aiOf(k || agent).name, byOf = (x) => x?.by || "claude";
+function mark(k) { const NS = "http://www.w3.org/2000/svg", m = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"), t = document.createElementNS(NS, "text"); m.setAttribute("class", "afl-mk"); m.setAttribute("viewBox", "0 0 24 24"); m.setAttribute("aria-hidden", "true"); p.setAttribute("d", aiOf(k).d); t.setAttribute("x", "12"); t.setAttribute("y", "15.3"); t.setAttribute("text-anchor", "middle"); t.textContent = aiOf(k).ab; m.append(p, t); return m; }
 function paintLook() {
   const th = lookTheme() || load("theme", "light"); ROOT.dataset.theme = th; ROOT.style.setProperty("--ks", String(lookPt() / 13));
   for (const b of ROOT.querySelectorAll("[data-th]")) b.setAttribute("aria-pressed", String(b.dataset.th === th));
@@ -500,7 +499,7 @@ let queue = notesIn("queue"), sent = notesIn("sent"), gone = notesIn("gone"), ol
 let dead = new Set(load("dead", [])), trash = null; // dead: deleted ids, so an old row does not come back. trash: a delete that Undo can still take back, saved with its end time
 const savedTrash = () => { const t = load("trash", null); return t && Array.isArray(t.items) ? t : null; };
 let due = 0, last = 0, sending = false, held = false, ready = false, flash = null, threadId = ""; // ready: the wait is over on the comments route, a click must send
-const API = (window.__afl = { sendWait: window.__afl_wait || 15000, undoWait: 10000, tidyWait: 120000, busyWait: 8000, lostAfter: 5000 });
+const API = (window.__afl = { sendWait: window.__afl_wait || 15000, undoWait: 10000, tidyWait: 120000, busyWait: 8000, lostAfter: 5000, pubAfter: 90000, linkWait: 180000 });
 const persist = () => { save("queue", queue); save("sent", sent); save("gone", (gone = gone.slice(-200))); save("dead", [...dead].slice(-500)); notesDirty(); };
 // Settings > Send after: "" is the page's own wait, "0" means only a press on Send. Settings > Pop up replies.
 const sendAfter = () => { const v = SH.get("kit.sendAfter"); return ["5", "15", "30", "60", "0"].includes(v) ? v : ""; };
@@ -737,11 +736,11 @@ async function attachSend(id, text) {
 }
 const noteLine = (x) => `Note ${x.uid}: ${x.where ? `Pointed at: ${x.where}\n` : ""}${x.text}`;
 function brief(q, local) { // local: the page is a file in its folder, with no publish step
-  return [`Change request for the page "${TITLE}" (${local ? `its files are in ${DIR}` : "a page published as a Claude artifact"}; it was open at ${location.href}).`, "", `Batch of ${q.length} note${q.length === 1 ? "" : "s"}:`, "", q.map(noteLine).join("\n\n"), "",
+  return [`Change request for the page "${TITLE}" (${local ? `a copy of its file is ${DIR}/page.html` : "a page published as a Claude artifact"}; it was open at ${location.href}).`, "", `Batch of ${q.length} note${q.length === 1 ? "" : "s"}:`, "", q.map(noteLine).join("\n\n"), "",
     `The notes are also in ${DIR}/.kit/notes.json; collect_notes from the Telic MCP tools returns them if you have it.`,
     "Do only the notes in this message.", "Steps:",
-    `1. Read ${local ? "TELIC.md, " : ""}intent.md and changes.md in ${DIR} if they exist. Add one row to ${DIR}/changes.md for each note, and put the note's id (the text after "Note") in the # column exactly as given and WORKING as its status. Mark the row DONE when the change is ${local ? "made" : "published"}, or FAILED if you cannot do it.`,
-    `2. Find the source file of this page${local ? " in " + DIR : ""}. If you cannot find it, say so in your result line and stop.`,
+    `1. Read intent.md and changes.md in ${DIR} if they exist. ${local ? `Each note has a row in ${DIR}/changes.md: its id (the text after "Note") is in the # column. Change only the word in the Status column of that row, and keep the columns.` : `Add one row to ${DIR}/changes.md for each note, and put the note's id (the text after "Note") in the # column exactly as given and WORKING as its status.`} Mark the row ${local ? "READY when the change is in the file (Telic publishes it after that and sets DONE)" : "DONE when the change is published"}, or FAILED if you cannot do it.`,
+    local ? `2. The file to change is ${DIR}/page.html. Change no other file of the page.` : "2. Find the source file of this page. If you cannot find it, say so in your result line and stop.",
     "3. Make the change. Keep the Telic embed block (between its two marker comments) in the page." + (local ? "" : " Republish the same artifact once, to the same link."),
     `4. Answer each note in its thread. If you have the Telic MCP tool reply, use it. If not, write ${DIR}/.kit/threads/<note id>.json as {"note": "<note id>", "messages": [{"id": "a" + 8 hex digits, "from": "agent", "text": "...", "at": "<ISO time>"}]}: keep the old messages and add your own at the end. A message with from "person" in a thread is the person's reply to you: answer it there.`,
     "5. End with one result line that says what changed.",
@@ -750,7 +749,7 @@ function brief(q, local) { // local: the page is a file in its folder, with no p
 }
 let line = Promise.resolve(), telling = 0; // one text at a time goes to the worker; telling: how many are on the way
 const tell = (...a) => { telling++; return (line = line.catch(() => {}).then(() => startChange(...a)).finally(() => { telling--; })); };
-async function startChange(q, words, only, who = agent) { // only: say it to a worker that runs; never start one
+async function startChange(q, words, only, who = agent, first = "") { // only: say it to a worker that runs; never start one
   if (who !== "claude") return startOther(who, q, only);
   if (!only && (await otherRuns())) throw busy(ranBy(), who); // one AI at a time on a page
   CLAUDE ||= await findClaude();
@@ -762,26 +761,43 @@ async function startChange(q, words, only, who = agent) { // only: say it to a w
     return w.id;
   }
   if (only) return null;
-  const r = await run(CLAUDE, ["--bg", "-n", WORKER(), brief(q)], DIR), id = (r.out.match(/claude attach ([0-9a-f]{8})/) || [])[1];
+  const r = await run(CLAUDE, ["--bg", "-n", WORKER(), first || brief(q)], DIR), id = (r.out.match(/claude attach ([0-9a-f]{8})/) || [])[1];
   if (r.code !== 0 || !id) throw new Error((r.err || r.out).trim().slice(0, 600) || "No session id came back from Claude Code.");
   return id;
 }
-// ---- Codex and Gemini: each batch is one run in the page's folder, with file edits only. It goes on when the page closes. ----
+// ---- another AI than Claude: each batch is one run of its own command (~/.telic/agents.json), in the page's folder. It goes on when the page closes.
+// It changes a copy of the page. A published page can be published only by Claude, so Claude checks the copy and publishes it. ----
 const busy = (now, next) => Object.assign(new Error(now === next ? `${agm(now)} finishes its last batch first. These go next.` : `${agm(now)} finishes its requests first. Then ${agm(next)} gets these.`), { busy: true });
-const ranBy = () => { const k = load("ran", "codex"); return AI[k]?.run ? k : "codex"; };
+let ran = load("ran", null); const ranBy = () => ran?.k || agent;
 const PID = () => DIR + "/.kit/agent.pid"; // the same file that the doorbell uses for its own AI
-async function otherRuns() { let n = 0; try { n = parseInt(await D.fs.readFile(PID(), "utf8"), 10); } catch {} return n > 1 && /\/(agy|codex)\s/.test((await run("/bin/ps", ["-p", String(n), "-o", "command="])).out); } // the name too: after a restart another program can have the number
+async function otherRuns() { let n = 0; try { n = parseInt(await D.fs.readFile(PID(), "utf8"), 10); } catch {} const c = n > 1 ? (await run("/bin/ps", ["-p", String(n), "-o", "command="])).out : ""; return !!c && [ran?.bin, ...Object.values(REG).map((a) => a.start[0])].some((b) => b && c.includes(b)); } // the name too: after a restart another program can have the number
 const claudeRuns = async () => { CLAUDE ||= await findClaude(); const w = CLAUDE && (await findWorker()); return !!w && (w.status ? w.status !== "idle" : w.state !== "blocked"); };
+const ALONE_IN = (dir) => `No person can approve a step while you run. Use only your file tools, only on files in ${dir}. Do not run shell commands and do not open files outside that folder: that can end your turn.\n\n`;
 async function startOther(who, q, only) {
   if (only) return null; // a run cannot be typed into: its note already says that the person deleted it
   if (await otherRuns()) throw busy(ranBy(), who);
   if (await claudeRuns()) throw busy("claude", who);
-  await lookAt(who); if (WHO[who].st !== "in") throw new Error(`${agm(who)} ${WHO[who].st === "missing" ? "is not on this computer" : WHO[who].st === "no" ? "cannot change this page" : "is signed out"}. Open Settings and click the AI at the top.`);
-  const args = AI[who].run(`No person can approve a step while you run. Use only your file tools, only on files in ${DIR}. Do not run shell commands and do not open files outside that folder: that can end your turn.\n\n` + brief(q, true));
-  const r = await run("/bin/sh", ["-c", 'cd "$0" && mkdir -p .kit && { nohup "$@" </dev/null >.kit/agent.log 2>&1 & echo $! | tee .kit/agent.pid; }', DIR, WHO[who].bin, ...args], DIR);
+  await readLinks(); if (WHO[who]?.st !== "in") throw new Error(`${agm(who)} is not linked, or its link is not checked. Open Settings and click the AI at the top.`);
+  const f = DIR + "/page.html", now = await ledger();
+  if (!sent.some((x) => !x.done && now[x.uid]?.st === "READY")) { // a change that waits for its publish stays in the copy
+    const src = await (window.__srcFake || ENTRY ? pageSource() : fetch(location.pathname, { cache: "no-store" }).then((r) => r.text())); if (!src.includes(":embed v")) throw new Error("The file of this page could not be read, so only Claude can change it.");
+    await D.fs.mkdir(DIR + "/.kit", { recursive: true }); await D.fs.writeFile(f, src, "utf8"); await D.fs.writeFile(DIR + "/.kit/page-before.html", src, "utf8");
+  }
+  for (const x of q) await setRow(x, "WORKING"); // the page writes the rows, so the columns are always right (Gemini once made its own)
+  const start = REG[who].start, args = start.map((v) => v.replaceAll("{brief}", () => ALONE_IN(DIR) + brief(q, true)));
+  const r = await run("/bin/sh", ["-c", 'cd "$0" && mkdir -p .kit && { nohup "$@" </dev/null >.kit/agent.log 2>&1 & echo $! | tee .kit/agent.pid; }', DIR, ...args], DIR);
   if (r.code !== 0 || !/^\d+/.test(r.out.trim())) throw new Error((r.err || r.out).trim().slice(0, 600) || agm(who) + " did not start.");
-  save("ran", who); return who;
+  save("ran", (ran = { k: who, bin: start[0] })); return who;
 }
+function publishText(xs) { // Claude's part: it also looks at what the other AI made before it goes live
+  const file = ENTRY ? "index.html" : location.pathname.split("/").slice(3).join("/") || "index.html";
+  return [`Publish a finished change of the page "${TITLE}" (a page published as a Claude artifact; it was open at ${location.href}). ${agm(byOf(xs[0]))} made the change. You only check it and publish it.`, "",
+    `The changed page: ${DIR}/page.html. The page before the change: ${DIR}/.kit/page-before.html. Its file name in the artifact: ${file}.`, "", "The requests:", "", xs.map(noteLine).join("\n\n"), "", "Steps:",
+    "1. Compare the two files. The difference must be only what the requests ask for. The Telic embed block must stay. If there is something else, for example a script from another site, do not publish.",
+    "2. Read the live page. If it is the same as the page before the change, publish the changed page as it is, one time, to the same link. If it is different, put only the difference into the live page and publish that.",
+    `3. In ${DIR}/changes.md, set the row of each request to DONE when it is live. If you did not publish, set it to FAILED and say why in ${DIR}/.kit/threads/<note id>.json: keep the old messages and add {"id": "a" + 8 hex digits, "from": "agent", "text": "...", "at": "<ISO time>"} at the end of "messages".`].join("\n");
+}
+let pubErr = "";
 // A run that ended and left a note open did not do it: say so, or the note waits for ever.
 async function setRow(x, word) {
   const f = DIR + "/changes.md", md = await D.fs.readFile(f, "utf8").catch(() => "| # | Request | Status | Where |\n|---|---|---|---|\n"), L = md.replace(/\n*$/, "\n").split("\n"), i = L.findIndex((l) => l.split("|")[1]?.trim() === x.uid);
@@ -791,97 +807,127 @@ async function setRow(x, word) {
 let owed = load("owed", []); // replies that wait until the run ends
 const owe = (uid, text) => { owed.push([uid, text]); save("owed", owed); };
 setInterval(async () => {
-  if (route !== "desktop" || sending || telling || !(owed.length || sent.some((x) => AI[x.by]?.run && !x.done))) return;
+  if (route !== "desktop" || sending || telling || !(owed.length || sent.some((x) => isOther(x.by) && !x.done))) return;
   try {
     if ((await otherRuns()) || sending || telling) return;
     const now = await ledger(), moved = (x) => { const r = now[x.uid]; return r && r.raw !== x.base && r.st !== "WORKING"; }; // read again: the run can write its last row just before it ends
     if (sending || telling) return;
+    const ready = sent.filter((x) => isOther(x.by) && !fin(x) && moved(x) && now[x.uid].st === "READY"), go = ready.filter((x) => !x.pub);
+    if (go.length) {
+      const text = publishText(go); try { await tell(go, text, false, "claude", text); for (const x of go) x.pub = Date.now(); pubErr = ""; persist(); say("◐ The change is made. Claude publishes it."); }
+      catch (e) { if (!e.busy && pubErr !== e.message) say("✖ The change is made, but it is not live. Claude must publish it: " + (pubErr = e.message), true); }
+      return;
+    }
+    const stuck = ready.filter((x) => Date.now() - x.pub > API.pubAfter);
+    if (stuck.length && !(await claudeRuns())) for (const x of stuck) { await setRow(x, "FAILED"); say("✖ Claude stopped before it published a change. Open Requests to see it.", true); }
     const first = owed.map((v) => byId(v[0])).find(Boolean), mine = (v) => first && byId(v[0]) && byOf(byId(v[0])) === byOf(first); // one AI's replies at a time: a note never goes to an AI that does not have it
     const o = owed.filter(mine); owed = owed.filter((v) => byId(v[0]) && !mine(v)); save("owed", owed);
-    for (const x of sent) if (AI[x.by]?.run && !fin(x) && !moved(x) && Date.now() - (x.told || x.b || 0) > API.lostAfter && ![...o, ...owed].some((v) => v[0] === x.uid)) { await setRow(x, "FAILED"); say(`✖ ${agm(x.by)} stopped before it finished a request. Open Requests to see it.`, true); }
+    for (const x of sent) if (isOther(x.by) && !fin(x) && !moved(x) && Date.now() - (x.told || x.b || 0) > API.lostAfter && ![...o, ...owed].some((v) => v[0] === x.uid)) { await setRow(x, "FAILED"); say(`✖ ${agm(x.by)} stopped before it finished a request. Open Requests to see it.`, true); }
     const xs = o.map(([u, t]) => [byId(u), t]); if (!xs.length) return;
-    try { await tell(xs.map(([x, t]) => withReply(x, t)), "", false, byOf(xs[0][0])); for (const [x] of xs) x.told = Date.now(); } catch { owed = [...o, ...owed]; save("owed", owed); }
+    try { await tell(xs.map(([x, t]) => withReply(x, t)), "", false, byOf(xs[0][0])); for (const [x] of xs) { x.told = Date.now(); x.pub = 0; } } catch { owed = [...o, ...owed]; save("owed", owed); }
   } catch {}
 }, 3000);
 const withReply = (x, text) => ({ ...x, text: `${x.text}\n\nThe person's new reply on this note: ${text}` });
 
-// ---- who does the work: is the tool here, is the person signed in. The sign-in is on the maker's own page; Telic only asks the tool. ----
-const WHO = Object.fromEntries(Object.keys(AI).map((k) => [k, { st: "look" }])), WS = { // icon, word, color, tooltip
-  look: ["working", "Looking", "", "Telic asks the AI's own tool"], in: ["done", "Signed in", "bl", "The AI's own tool says that you are signed in"], out: ["key", "Signed out", "or", "Sign in on the maker's own page"], again: ["failed", "Sign in again", "or", "The sign-in ended"],
-  wait: ["window", "In your browser", "or", "Finish the sign-in in your browser"], missing: ["get", "Not on this computer", "", "Get it from the maker's page"], no: ["off", "Not for this page", "", "This AI cannot change this page"], app: ["off", "Not from here", "", "Open this page in the desktop app to set up the AI"] };
-const mayRun = (k) => k === "claude" || (!RINGS && (document.querySelector('meta[name="telic-agents"]')?.content || "").split(/[\s,]+/).includes(k)); // the page maker says that its files are in this folder and need no publish step
-let whoOne = "", whoOut = "", whoBusy = "", whoKey = "", signing = null;
-async function findBin(k) {
-  for (const b of AI[k].bins) { const f = b[0] === "/" ? b : HOME + "/" + b; if (await D.fs.exists(f).catch(() => false)) return f; }
-  const o = (await D.childProcess.exec(`/bin/zsh -lic 'command -v ${AI[k].cmd}'`).catch(() => null))?.stdout?.trim().split("\n").pop(); return o && o[0] === "/" && o.endsWith("/" + AI[k].cmd) ? o : "";
+// ---- who does the work. Telic signs nobody in and asks for no account. An AI links itself with one entry in ~/.telic/agents.json, and Check link proves it. ----
+const LINKS = () => HOME + "/.telic/agents.json", CHECKS = () => HOME + "/.telic/agent-checks.json";
+// The same text is in docs/link-an-agent.md; embed_clicks.mjs compares them.
+const LINK_TEXT = `Link an AI agent to Telic on this computer. Link yourself, or the AI that the person names.
+
+A person points at a part of a page with Telic and leaves a note. Telic then starts an AI agent with a command, and the agent makes the change. Set up the link, so that Telic can start this AI.
+
+1. Find the command line tool of this AI, and its full path. If it is not installed, or if it is signed out, tell the person what to do and stop. Do not write a password, a key or a token in any file.
+2. Find the command that does one task and then ends, with no person there to answer. Read the help text of the tool. Do not guess. The command must be able to change files in the folder where it starts. Do not use an option that skips all permission checks.
+   This works for Gemini: ["<full path of agy>", "-p", "{brief}", "--mode", "accept-edits"]
+   Not tested, for Codex: ["<full path of codex>", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "{brief}"]
+3. Open the file ~/.telic/agents.json, or make it. Keep the entries that are there. Add the entry of this AI:
+   {"<id>": {"name": "<name of the AI>", "start": ["<full path of the tool>", "<option>", "{brief}"]}}
+   The id has only small letters, digits and hyphens: codex for Codex, gemini for Gemini. Telic puts the task in the place of {brief}. Each option is its own item in the list.
+4. Test it. Make an empty folder, and run the command there with this task: Write the file test.txt with the word telic. Look at the file, then remove the folder.
+5. Tell the person: "The link is ready. In Telic, open Settings, click the AI at the top, click the name of the new AI, and click Check link."`;
+const WHO = { claude: { st: "look" } }, WS = { // icon, word, color, tooltip
+  look: ["working", "Looking", "", "Telic reads the list of linked AIs"], in: ["done", "Linked", "bl", "Telic started this AI and it answered"], new: ["link", "Not checked", "", "Click Check link to prove that the link works"], bad: ["failed", "Link failed", "or", "The last check did not work"],
+  wait: ["working", "Checking", "or", "Telic starts the AI with a small test"], none: ["link", "Not linked", "", "Give the link instructions to this AI"], no: ["off", "Not for this page", "", "This page has its own worker, and only Claude can do that work"], app: ["off", "Not from here", "", "Open this page in the desktop app to link an AI"] };
+let REG = {}, whoOne = "", whoBusy = "", whoKey = "", whoCopy = "", checking = null;
+const jsonOf = async (f) => { try { const j = JSON.parse(await D.fs.readFile(f, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : {}; } catch { return {}; } };
+const goodLink = ([k, a]) => /^[a-z0-9][a-z0-9-]{0,30}$/.test(k) && k !== "claude" && Array.isArray(a?.start) && a.start.length > 1 && a.start.every((v) => typeof v === "string" && v) && a.start[0][0] === "/" && a.start.some((v) => v.includes("{brief}"));
+async function readLinks() {
+  await detect(); if (route === "desktop") REG = Object.fromEntries(Object.entries(await jsonOf(LINKS())).filter(goodLink));
+  for (const [k, a] of Object.entries(REG)) if (!AI[k]) AI[k] = { ...OTHER, name: String(a.name || k).slice(0, 30), ab: String(a.name || k).slice(0, 2) };
+  const c = route === "desktop" ? await jsonOf(CHECKS()) : {};
+  for (const k of new Set([...Object.keys(AI), agent])) {
+    const w = (WHO[k] ||= { st: "look" }), o = c[k], same = o && o.cmd === cmdOf(k); if (w.st === "wait") continue;
+    w.at = same ? o.at : 0; w.why = same ? String(o.why || "") : "";
+    w.st = route !== "desktop" ? "app" : isOther(k) && RINGS ? "no" : isOther(k) && !REG[k] ? "none" : !same ? "new" : o.why ? "bad" : "in";
+  }
 }
-async function lookAt(k) {
-  const w = WHO[k], put = (o) => { if (!(w.st === "wait" && o.st !== "in")) Object.assign(w, { acct: "", more: "" }, o); };
-  if (route !== "desktop") return put({ st: "app" });
-  if (!mayRun(k)) return put({ st: "no" });
-  w.bin = await findBin(k); if (!w.bin) return put({ st: "missing" });
-  const r = await run(w.bin, AI[k].st); let ok = r.code === 0, j = null;
-  if (k === "claude") { try { j = JSON.parse(r.out.slice(r.out.indexOf("{"))); } catch {} ok = !!j?.loggedIn; }
-  put(ok ? { st: "in", acct: j ? String(j.email || "Signed in").replace(/^(.)[^@]*@/, "$1•••@") : AI[k].acct, more: j ? (j.subscriptionType ? j.subscriptionType[0].toUpperCase() + j.subscriptionType.slice(1) + " plan" : "") : "name not shown" } : { st: "out" });
-}
-async function lookWho() { // called when a panel opens, and while a sign-in runs
-  await detect(); await Promise.all(Object.keys(AI).map((k) => lookAt(k).catch(() => {})));
+const cmdOf = (k) => (isOther(k) ? JSON.stringify(REG[k]?.start || "") : "claude"); // a changed command needs a new check
+async function lookWho() { // called when a panel opens, and every 3 s while this screen is open, so a new link shows by itself
+  await readLinks();
   if (route === "desktop") { const o = await otherRuns().catch(() => false), c = !o && agent !== "claude" && (await claudeRuns().catch(() => false)); whoBusy = o ? ranBy() : c ? "claude" : ""; if (whoBusy === agent) whoBusy = ""; }
   drawWho();
 }
 function useAi(k) { agent = k; save("worker", k); lookWho(); renderList(); }
-function signIn(k) {
-  const w = WHO[k]; stopSign(); w.st = "wait"; drawWho(); let p; try { p = D.childProcess.spawn("/bin/zsh", ["-lc", 'exec "$0" "$@"', w.bin, ...AI[k].login], { cwd: "~/" }); } catch (e) { w.st = "out"; drawWho(); return say("✖ The sign-in did not start: " + String(e.message || e), true); }
-  const me = (signing = { k, p, t: setInterval(() => lookAt(k).then(() => { if (w.st === "in") done(); drawWho(); }), 3000) }), done = () => { if (signing === me) { clearInterval(me.t); signing = null; } };
-  p.stdout.on("data", () => {}); p.stderr.on("data", () => {}); const end = () => { if (signing !== me) return; done(); w.st = "look"; lookWho(); }; p.on("close", end); p.on("error", end);
+async function checkLink(k) { // the proof: the same command that does the work gets a word that only this check knows
+  if (checking) return; const w = WHO[k], me = (checking = { k }), word = "telic-" + Math.random().toString(36).slice(2, 10), f = DIR + "/.kit/link-check.txt", cmd = cmdOf(k); let why = "", out = "";
+  w.st = "wait"; drawWho();
+  try {
+    let args;
+    if (isOther(k)) { await D.fs.mkdir(DIR + "/.kit", { recursive: true }); await D.fs.writeFile(f, "", "utf8"); args = REG[k].start.map((v) => v.replaceAll("{brief}", () => ALONE_IN(DIR) + `This is a link test from Telic. Write the file ${f} with only this text: ${word}\nThe file is there and it is empty. Change no other file. Then stop.`)); }
+    else { CLAUDE ||= await findClaude(); if (!CLAUDE) throw new Error("Claude Code is not on this computer. Get it from Anthropic, then check again."); args = [CLAUDE, "-p", "--model", "haiku", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "", `Reply with only this text: ${word}`]; }
+    const p = (me.p = D.childProcess.spawn("/bin/zsh", ["-lc", 'exec "$0" "$@" </dev/null', ...args], { cwd: DIR })); p.stdout.on("data", (c) => { out += c; }); p.stderr.on("data", (c) => { out += c; });
+    const end = await Promise.race([new Promise((r) => { p.on("close", () => r("")); p.on("error", (e) => r(String(e?.message || e || "It did not start."))); }), sleep(API.linkWait).then(() => "It did not answer in time.")]);
+    const got = isOther(k) ? await D.fs.readFile(f, "utf8").catch(() => "") : out; if (!got.includes(word)) why = end || out.trim().slice(-200) || "It gave no answer."; if (end) Promise.resolve(p.kill()).catch(() => {});
+  } catch (e) { why = String(e.message || e); }
+  finally { if (me.stop) return; checking = null; w.st = "look"; try { const c = await jsonOf(CHECKS()); c[k] = { at: Date.now(), cmd, ...(why ? { why: why.slice(0, 200) } : {}) }; await D.fs.mkdir(HOME + "/.telic", { recursive: true }); await D.fs.writeFile(CHECKS(), JSON.stringify(c, null, 1), "utf8"); } catch (e) { say("✖ The check was not saved: " + String(e.message || e), true); } lookWho(); }
 }
-function stopSign() { if (!signing) return; const s = signing; signing = null; clearInterval(s.t); if (WHO[s.k].st === "wait") WHO[s.k].st = "out"; Promise.resolve(s.p.kill()).catch(() => {}); }
-async function signOut(k) { const r = await run(WHO[k].bin, AI[k].logout); whoOut = ""; if (r.code !== 0) say(`✖ ${agm(k)} did not sign out: ` + (r.err || r.out).trim().slice(0, 200), true); lookWho(); }
+function stopCheck() { const c = checking; if (!c) return; c.stop = true; checking = null; WHO[c.k].st = "look"; Promise.resolve(c.p?.kill()).catch(() => {}); lookWho(); }
 const btnOf = (text, ic, tip, go, cls = "") => { const b = el("button", "afl-btn " + cls); b.type = "button"; b.title = tip; b.dataset.k = ic; b.append(svg(ic), el("span", null, text)); b.onclick = go; return b; };
-const stOf = (k) => (WHO[k].st === "out" && k === agent ? "again" : WHO[k].st), stPill = (k) => { const v = WS[stOf(k)], e = el("span", "afl-st", v[1]); e.dataset.st = stOf(k); e.dataset.c = v[2]; e.title = v[3]; e.prepend(svg(v[0])); return e; };
-const lineOf = (k) => { const w = WHO[k]; return w.st === "in" ? [w.acct, w.more].filter(Boolean).join(" · ") : w.st === "no" ? "Only Claude can change this page" : AI[k].tool === AI[k].name ? AI[k].maker : `${AI[k].tool} by ${AI[k].maker}`; };
-const pills = (k) => { const e = el("span", "afl-ap"); e.append(stPill(k)); if (AI[k].run && !["no", "app"].includes(WHO[k].st)) { const t = el("span", "afl-st", "New"); t.dataset.c = "line"; t.title = "Telic has little experience with this AI. It changes files in this page's folder."; t.prepend(svg("flask")); e.append(t); } return e; };
+const stPill = (k) => { const s = WHO[k]?.st || "look", v = WS[s], e = el("span", "afl-st", v[1]); e.dataset.st = s; e.dataset.c = v[2]; e.title = v[3]; e.prepend(svg(v[0])); return e; };
+const lineOf = (k) => (WHO[k]?.st === "in" ? "Checked " + new Date(WHO[k].at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : aiOf(k).by);
+const pills = (k) => { const e = el("span", "afl-ap"); e.append(stPill(k)); if (!aiOf(k).tested) { const t = el("span", "afl-st", "Not tested"); t.dataset.c = "line"; t.title = "The makers of Telic did not test this AI. Check link shows if it can start on your computer."; t.prepend(svg("flask")); e.append(t); } return e; };
 const tellBox = (ic, ...c) => { const e = el("div", "afl-tell"), d = el("div"); e.setAttribute("role", "status"); d.append(...c); e.append(svg(ic), d); return e; };
+const copyBtn = (k, cls) => btnOf("Copy instructions", "copy", `Copies the link instructions. Paste them to ${agm(k)}.`, async () => { whoCopy = (await copyText(LINK_TEXT)) ? k : ""; if (!whoCopy) say("✖ Could not copy. The same text is in docs/link-an-agent.md of Telic.", true); drawWho(); }, cls);
 function actOf(k) { // the one next step
-  const w = WHO[k], a = AI[k];
-  if (w.st === "missing") return btnOf("Get", "get", `Opens ${a.maker}'s download page. Telic installs nothing by itself.`, () => run("/usr/bin/open", [a.get]));
-  if (w.st === "out") return btnOf("Sign in", "enter", `Opens ${a.maker}'s own sign-in page in your browser`, () => signIn(k), "go");
-  if (w.st === "wait") return btnOf("Cancel", "cancel", "Stop this sign-in", () => { stopSign(); drawWho(); });
-  if (w.st === "in" && k !== agent) return btnOf("Use", "use", `Give new requests on this page to ${a.name}`, () => useAi(k), "go");
+  const st = WHO[k].st;
+  if (st === "none") return copyBtn(k, "go");
+  if (st === "new" || st === "bad") return btnOf("Check link", "link", `Starts ${agm(k)} with a small test. It uses a little of your plan.`, () => checkLink(k), "go");
+  if (st === "wait") return btnOf("Cancel", "cancel", "Stop this check", stopCheck);
+  if (st === "in" && k !== agent) return btnOf("Use", "use", `Give new requests on this page to ${agm(k)}`, () => useAi(k), "go");
   if (k === agent && whoBusy) return btnOf("Undo", "undo", `Keep ${agm(whoBusy)}`, () => useAi(whoBusy));
   return null;
 }
 function drawWho() {
-  const key = JSON.stringify([WHO, agent, whoOne, whoOut, whoBusy, $("aflWhoPop").hidden]); if (key === whoKey) return; whoKey = key;
+  const key = JSON.stringify([WHO, agent, whoOne, whoCopy, whoBusy, $("aflWhoPop").hidden]); if (key === whoKey) return; whoKey = key;
   const w = $("aflWho"), tx = el("span", "afl-tx"), foc = ROOT.contains(document.activeElement) ? document.activeElement.dataset?.k : ""; tx.append(el("span", "afl-an", agm() + " does the work"), el("span", "afl-sub", lineOf(agent))); w.replaceChildren(mark(agent), tx, stPill(agent), svg("next"));
   $("aflWhoT").textContent = whoOne ? agm(whoOne) : "Who does the work"; $("aflWhoBk").title = $("aflWhoBk").ariaLabel = whoOne ? "Back to the list" : "Back to Settings"; const B = $("aflWhoB"), out = [];
   const next = whoBusy ? tellBox("waiting", `${agm(whoBusy)} finishes its requests. Then ${agm()} starts.`) : null;
   if (!whoOne) {
     if (next) out.push(next);
-    for (const k of Object.keys(AI)) {
-      const row = el("div", "afl-ar"), rd = el("button", "afl-rd"), op = el("button", "afl-open"), t = el("span", "afl-tx"), st = WHO[k].st, on = k === (whoBusy || agent), wait = whoBusy && k === agent, bad = on && st !== "in" && st !== "look" && st !== "app";
-      row.dataset.ai = k; row.classList.toggle("on", on); rd.type = op.type = "button"; rd.dataset.k = "rd-" + k; op.dataset.k = "ai-" + k; rd.setAttribute("aria-pressed", String(k === agent)); rd.dataset.r = bad ? "bad" : wait ? "next" : on ? "on" : st === "in" ? "ready" : "not";
-      rd.title = rd.ariaLabel = bad ? `${agm(k)} needs a sign-in` : wait ? `${agm(k)} starts next` : on ? `${agm(k)} does the work now` : st === "in" ? `Use ${agm(k)}` : `${agm(k)}: ${WS[st][1]}`; rd.append(bad ? svg("failed") : wait ? svg("waiting") : el("i"));
-      rd.onclick = () => (st === "in" ? useAi(k) : op.onclick()); op.title = `Open ${agm(k)}: account and sign-in`; op.onclick = () => { whoOne = k; whoOut = ""; drawWho(); $("aflWhoBk").focus(); };
+    for (const k of Object.keys(WHO)) {
+      const row = el("div", "afl-ar"), rd = el("button", "afl-rd"), op = el("button", "afl-open"), t = el("span", "afl-tx"), st = WHO[k].st, on = k === (whoBusy || agent), wait = whoBusy && k === agent, bad = on && (st === "bad" || st === "none");
+      row.dataset.ai = k; row.classList.toggle("on", on); rd.type = op.type = "button"; rd.dataset.k = "rd-" + k; op.dataset.k = "ai-" + k; rd.setAttribute("aria-pressed", String(k === agent)); rd.dataset.r = bad ? "bad" : wait ? "next" : on ? "on" : st === "in" || k === "claude" ? "ready" : "not";
+      rd.title = rd.ariaLabel = bad ? `${agm(k)}: ${WS[st][1]}` : wait ? `${agm(k)} starts next` : on ? `${agm(k)} does the work now` : st === "in" || k === "claude" ? `Use ${agm(k)}` : `${agm(k)}: ${WS[st][1]}`; rd.append(bad ? svg("failed") : wait ? svg("waiting") : el("i"));
+      rd.onclick = () => (st === "in" || k === "claude" ? useAi(k) : op.onclick()); op.title = `Open ${agm(k)}: its link, and a check`; op.onclick = () => { whoOne = k; whoCopy = ""; drawWho(); $("aflWhoBk").focus(); };
       t.append(el("span", "afl-an", agm(k)), pills(k), el("span", "afl-sub", lineOf(k))); op.append(mark(k), t, svg("next")); row.append(rd, op); out.push(row);
     }
-    const f = el("div", "afl-ft"), c = el("span", "afl-sub", "For this page"); c.title = "The choice is for this page. A sign-in is for the whole computer."; f.append(c); out.push(f);
+    const f = el("div", "afl-ft"), c = el("span", "afl-sub", "For this page"), b = copyBtn("", ""); c.title = "The choice is for this page. A link is for the whole computer."; b.title = "Copies the link instructions. Paste them to any AI agent on this computer."; b.lastChild.textContent = whoCopy === "" ? "Link another AI" : "Copied"; b.onclick = async () => { whoCopy = (await copyText(LINK_TEXT)) ? "*" : ""; drawWho(); }; f.append(c, b); if (WHO.claude.st !== "app" && !RINGS) out.push(f); else { b.remove(); out.push(f); }
+    if (whoCopy === "*") out.push(tellBox("copy", "Copied. Paste it to your AI agent. It shows here when it is linked."));
   } else {
-    const k = whoOne, a = AI[k], st = WHO[k].st, one = el("div", "afl-one"), act = actOf(k); one.append(mark(k), pills(k));
-    if (st === "in") { one.append(el("b", null, WHO[k].acct)); if (WHO[k].more) one.append(el("span", "afl-sub", WHO[k].more)); }
-    else one.append(el("span", "afl-sub", { out: `You sign in on ${a.maker}'s own page. You can use Google there. Telic never sees your password.`, wait: "Finish in your browser. This changes by itself when you are done.", missing: `${a.tool === a.name ? "" : `${a.name} works through ${a.tool}. `}Get ${a.tool === a.name ? a.name : "it"} from ${a.maker}, then come back.`, no: "This page needs a publish step or its own worker, and only Claude can do that here.", app: "Open this page in the desktop app to set up the AI.", look: "One moment." }[st]));
+    const k = whoOne, st = WHO[k].st, one = el("div", "afl-one"), act = actOf(k); one.append(mark(k), pills(k));
+    one.append(el("span", "afl-sub", { none: `Give the instructions to ${agm(k)}. It sets up the link by itself.`, new: "Telic starts it with a small test, to prove that the link works.", wait: "This can take up to 3 minutes.", bad: `It said: ${WHO[k].why}`, in: isOther(k) ? `${lineOf(k)}. ${agm(k)} makes the change. Claude looks at it and publishes it.` : `${lineOf(k)}.`, no: "This page has its own worker, and only Claude can do that work here.", app: "Open this page in the desktop app to link an AI.", look: "One moment." }[st]));
     if (k === (whoBusy || agent) && st === "in") { const u = el("span", "afl-st", "Does the work now"); u.dataset.c = "bl"; u.prepend(svg("use")); one.append(u); }
     if (act) one.append(act); out.push(one); if (next) out.push(next);
-    if (whoOut === k) { const e = el("div", "afl-end"); e.append(btnOf("Stay signed in", "cancel", "Change nothing", () => { whoOut = ""; drawWho(); }), btnOf("Sign out", "leave", `Signs out with ${a.tool}'s own command`, () => signOut(k), "go")); out.push(tellBox("failed", el("b", null, `Sign out of ${a.name} on this computer?`), el("div", null, `All other work here that uses ${a.tool} stops too.`), e)); }
-    else if (st === "in") { const f = el("div", "afl-ft"); f.append(btnOf("Check again", "working", `Ask ${a.tool} who is signed in`, () => { WHO[k].st = "look"; drawWho(); lookWho(); }), btnOf("Sign out", "leave", "Asks you first. It signs out on the whole computer.", () => { whoOut = k; drawWho(); })); out.push(f); }
+    if (whoCopy === k) out.push(tellBox("copy", `Copied. Paste it to ${agm(k)}. This changes when the link is there.`));
+    if (st === "in" || (isOther(k) && (st === "new" || st === "bad"))) { const f = el("div", "afl-ft"); if (st === "in") f.append(btnOf("Check again", "working", `Starts ${agm(k)} with a small test. It uses a little of your plan.`, () => checkLink(k))); if (isOther(k)) f.append(copyBtn(k, "")); out.push(f); }
   }
   B.replaceChildren(...out); if (foc) [...B.querySelectorAll("[data-k]")].find((e) => e.dataset.k === foc)?.focus();
 }
-$("aflWho").onclick = () => { whoOne = whoOut = ""; popToggle("aflWhoPop", true); drawWho(); lookWho(); $("aflWhoBk").focus(); };
-$("aflWhoBk").onclick = () => { if (whoOne) { const k = whoOne; whoOne = whoOut = ""; drawWho(); $("aflWhoB").querySelector(`[data-k="ai-${k}"]`)?.focus(); } else { popToggle("aflSetPop", true); setPaint(); $("aflWho").focus(); } };
+$("aflWho").onclick = () => { whoOne = whoCopy = ""; popToggle("aflWhoPop", true); drawWho(); lookWho(); $("aflWhoBk").focus(); };
+$("aflWhoBk").onclick = () => { whoCopy = ""; if (whoOne) { const k = whoOne; whoOne = ""; drawWho(); $("aflWhoB").querySelector(`[data-k="ai-${k}"]`)?.focus(); } else { popToggle("aflSetPop", true); setPaint(); $("aflWho").focus(); } };
 $("aflWhoX").onclick = () => closePops();
 drawWho();
-setInterval(() => { if (!$("aflWhoPop").hidden && whoBusy) lookWho(); }, 3000);
+setInterval(() => { if (!$("aflWhoPop").hidden) lookWho(); }, 3000);
 // The notes file: the page writes DIR/.kit/notes.json whenever the lists change, so collect_notes can pull them.
 let nwTimer = 0, nwFailed = false;
 function notesDirty() { if (!nwTimer && route === "desktop") nwTimer = setTimeout(writeNotes, 500); }
@@ -896,11 +942,11 @@ async function writeNotes() {
     await D.fs.rename(f + ".page.tmp", f); nwFailed = false;
   } catch (e) { if (!nwFailed) say("✖ The notes file " + DIR + "/.kit/notes.json was not saved: " + String(e.message || e), true); nwFailed = true; }
 }
-async function ledger() { // the rows of DIR/changes.md by note id: st is DONE, FAILED, DROPPED, ASKS or WORKING
+async function ledger() { // the rows of DIR/changes.md by note id: st is DONE, FAILED, DROPPED, ASKS, READY (made, not live) or WORKING
   const md = await D.fs.readFile(DIR + "/changes.md", "utf8").catch(() => ""), out = {};
   for (const l of md.split("\n")) {
     const c = l.split("|").map((s) => s.trim()); if (c.length < 5 || !c[1] || !c[3] || /^(#|note|id)$/i.test(c[1]) || /^[-: ]+$/.test(c[1])) continue;
-    const w = c[3].toUpperCase(); out[c[1]] = { st: w.startsWith("DONE") ? "DONE" : w.startsWith("FAIL") ? "FAILED" : w.startsWith("DROPPED") ? "DROPPED" : /^(NEEDS|BLOCKED)/.test(w) ? "ASKS" : "WORKING", raw: c.slice(3).join("|"), ask: c[2], commit: (/[0-9a-f]{7,40}/.exec(c[3] + " " + (c[4] || "")) || [""])[0] };
+    const w = c[3].toUpperCase(); out[c[1]] = { st: w.startsWith("DONE") ? "DONE" : w.startsWith("FAIL") ? "FAILED" : w.startsWith("DROPPED") ? "DROPPED" : /^(NEEDS|BLOCKED)/.test(w) ? "ASKS" : w.startsWith("READY") ? "READY" : "WORKING", raw: c.slice(3).join("|"), ask: c[2], commit: (/[0-9a-f]{7,40}/.exec(c[3] + " " + (c[4] || "")) || [""])[0] };
   }
   return out;
 }
@@ -1107,7 +1153,7 @@ async function sendReply(uid, text) {
   if (again) { x.done = false; x.end = null; x.endAt = 0; x.re = Date.now(); x.base = base; x.keep = x.seen = false; x.at ||= new Date().toISOString(); tab = "all"; }
   for (const m of unread(uid)) read.add(uid + "/" + m.id); save("read", [...read]); persist(); await writeNotes(); await pollThreads(); drawReplies(true);
   if (RINGS || queue.includes(x)) return "";
-  const who = again ? agent : byOf(x); x.by = who; x.told = Date.now(); persist(); // an open note stays with the AI that has it
+  const who = again ? agent : byOf(x); x.by = who; x.told = Date.now(); x.pub = 0; persist(); // an open note stays with the AI that has it
   try { await tell([withReply(x, text)], `The person replied on note ${uid} of the page "${TITLE}" (the note: ${x.text.slice(0, 200)}):\n\n${text}\n\nSet its row in ${DIR}/changes.md to WORKING first. Then do what the reply asks, answer in the note's thread, and set the row again when you end.`, false, who); return ""; }
   catch (e) { if (e.busy) { owe(uid, text); return "◐ Saved. " + e.message; } return "◐ Saved, but the AI did not hear it yet: " + String(e.message || e); }
 }
