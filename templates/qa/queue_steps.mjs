@@ -68,6 +68,7 @@ export const Q_NAMES = {
   cross: "a reply sent in one conversation while another one still goes out is saved, and later typed words stay",
   draft: "words that are typed in a conversation and not sent stay with that request after Back and Close, and no other request shows them",
   twin: "a reply that starts on the card and goes on in the conversation is whole on the card, and Send sends all of it",
+  long: "a reply over 1,000 characters is not cut: it stays in the field with the reason",
   backErr: "a reply that could not be saved comes back in the field with the reason",
   askDone: "a reply on a Done request with an old open question opens the request again and does not answer the question",
   winKeep: "a save from a window with an old list keeps the new note that another window saved",
@@ -262,11 +263,13 @@ export function queueRuns(check, c) {
       check(Q_NAMES.undoTwice, `__a2 === "n-1" && __a3 === "n-1" && ${uids("sent")} === "n-1" && !${L}.gone.length`)],
     // 20: one reply, typed in two places
     [...some(1), ...send, said("n-1", "Which way?"), ...poll, "type=#rqRepIn::abc", "click=#rqRepOpen", "wait=200", "type=#rqCvIn:: def", "click=#rqBack", "wait=100", "click=#rqX", "wait=200", "click=#rqRepGo", "wait=900", js(`window.__r1 = ${n("rqRepIn")}.value`), "click=#reqBtn", "wait=200", open("n-1"), "wait=100",
-      check(Q_NAMES.twin, `${thr("n-1")}.at(-1).text === "abc def" && __r1 === "" && ${n("rqCvIn")}.value === ""`)],
+      check(Q_NAMES.twin, `${thr("n-1")}.at(-1).text === "abc def" && __r1 === "" && ${n("rqCvIn")}.value === ""`),
+      js(`(${n("rqCvIn")}.value = "y".repeat(1001), ${n("rqCvIn")}.dispatchEvent(new Event("input")))`), "click=#rqCvGo", "wait=900", check(Q_NAMES.long, `${thr("n-1")}.at(-1).text === "abc def" && ${n("rqCvIn")}.value.length === 1001 && ${n("rqCvErr")}.textContent.startsWith("✖ The reply is over")`)],
   ];
 }
 // [find, replace, the check that must fail, its run]. The text is in the block that both pages share.
 export const Q_BREAKS = [
+  ["if (text.length > 1000) return", "if (false) return", Q_NAMES.long, 20],
   ["drafts[uidOf()] = $(inId).value; showDraft(uidOf()); }", "drafts[uidOf()] = $(inId).value; }", Q_NAMES.twin, 20],
   ["queue = out(queue); sent = out(sent);", "sent = out(sent);", Q_NAMES.del, 0],
   ["of [...queue, ...sent, ...ended, ...gone, ...(trash", "of [...notes(), ...(trash", Q_NAMES.winSent, 19],
@@ -292,7 +295,7 @@ export const Q_BREAKS = [
   ["typed = drafts[on]?.trim() && ", "typed = false && ", Q_NAMES.typed, 8],
   ["drafts[uid] = [text, drafts[uid]].filter(Boolean).join(\" \"); showDraft(uid); }", "}", Q_NAMES.backErr, 8],
   ['$("rqCvIn").value = drafts[cur] || ""; }', '$("rqCvIn").value = ""; }', Q_NAMES.draft, 8],
-  ['if (!text.trim()) return; delete drafts[uid]; showDraft(uid); setText(errId, "");', 'if (!text.trim() || $(goId).disabled) return; $(goId).disabled = true; setTimeout(() => { $(goId).disabled = false; $(inId).value = ""; }, 3000);', Q_NAMES.cross, 8],
+  ['if (!text.trim()) return; if (text.length > 1000) return setText(errId, "✖ The reply is over 1,000 characters. Shorten it."); delete drafts[uid]; showDraft(uid); setText(errId, "");', 'if (!text.trim() || $(goId).disabled) return; $(goId).disabled = true; setTimeout(() => { $(goId).disabled = false; $(inId).value = ""; }, 3000);', Q_NAMES.cross, 8],
   ["const q = askOf(byId(uid)); if (!text)", "const q = openAsk(uid); if (!text)", Q_NAMES.askDone, 9],
   ["if (!RQ.waitMs()) due = 0;", "", Q_NAMES.winHold, 10],
   ['if (!ev.key || ev.key.startsWith("kit.")) {', "if (false) {", Q_NAMES.winSet, 10],

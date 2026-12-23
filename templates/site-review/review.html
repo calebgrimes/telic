@@ -1591,7 +1591,7 @@ const RQ = (() => {
   const showDraft = (uid) => { for (const [id, u] of [["rqRepIn", $("rqRep").dataset.uid], ["rqCvIn", cur]]) if (u === uid && $(id).value !== (drafts[uid] || "")) $(id).value = drafts[uid] || ""; };
   const replyFrom = (inId, goId, errId, uidOf) => {
     const go = async () => {
-      const text = $(inId).value, uid = uidOf(); if (!text.trim()) return; delete drafts[uid]; showDraft(uid); setText(errId, ""); // another reply can start while this one goes out
+      const text = $(inId).value, uid = uidOf(); if (!text.trim()) return; if (text.length > 1000) return setText(errId, "✖ The reply is over 1,000 characters. Shorten it."); delete drafts[uid]; showDraft(uid); setText(errId, ""); // another reply can start while this one goes out
       const why = await sendReply(uid, text).catch((e) => "✖ Not saved: " + String(e.message || e)), here = uidOf() === uid && $(inId).getClientRects().length > 0;
       if (why.startsWith("✖")) { drafts[uid] = [text, drafts[uid]].filter(Boolean).join(" "); showDraft(uid); }
       if (here) setText(errId, why); else if (why) toast(why);
