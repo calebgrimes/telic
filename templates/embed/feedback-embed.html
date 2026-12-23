@@ -1,4 +1,4 @@
-<!-- telic:embed v15 -->
+<!-- telic:embed v16 -->
 <style id="aflKitStyle">
 /* telic embed: every rule starts with #aflKit, so the page's own styles are never touched. */
 #aflKit{--ink:#1d1d1f;--muted:#56565d;--surf:rgba(250,250,252,.96);--on:#fff;--accent:#0072B2;--accentt:#0072B21f;--bad:#8f5400;--wait:#8f5400;--waitt:#9A5B0026;--hair:rgba(0,0,0,.13);--line:rgba(0,0,0,.08);--ghost:rgba(0,0,0,.06);--well:rgba(0,0,0,.045);--raise:#fff;--off:#77777e;--field:#fff;--shp:0 14px 38px rgba(10,20,35,.3);--inv:#fff;--ks:1;--ui:-apple-system,"SF Pro Text",Inter,system-ui,"Segoe UI",sans-serif;
@@ -313,11 +313,13 @@ function paintLook() {
   for (const b of ROOT.querySelectorAll("[data-th]")) b.setAttribute("aria-pressed", String(b.dataset.th === th));
 }
 ROOT.querySelector("#aflSetPop").addEventListener("click", (ev) => { const b = ev.target.closest("[data-th]"); if (b) { setLookTheme(b.dataset.th); paintLook(); } });
+let waitWas = null;
 function setPaint() {
+  if (waitWas !== null && waitWas !== waitMs()) { if (queue.length && !held) arm(); notesDirty(); } waitWas = waitMs(); // a new wait counts at once, also for the notes file
   $("aflWait").value = sendAfter();
   for (const [id, on, yes, no] of [["aflPops", popsOn(), "On: replies pop up", "Off: replies wait in Requests"], ["aflOuts", outsOn(), "On: open requests show on the page", "Off: the page stays clean. Requests still lists them."]]) { $(id).setAttribute("aria-checked", String(on)); $(id).title = on ? yes : no; $(id).firstElementChild.replaceChildren(svg(on ? "done" : "cancel")); }
   $("aflSm").disabled = lookPt() <= 10; $("aflLg").disabled = lookPt() >= 24; }
-$("aflWait").onchange = () => { SH.set("kit.sendAfter", $("aflWait").value); if (queue.length) arm(); setPaint(); };
+$("aflWait").onchange = () => { SH.set("kit.sendAfter", $("aflWait").value); setPaint(); };
 $("aflOuts").onclick = () => { SH.set("kit.outlines", outsOn() ? "0" : "1"); setPaint(); drawPins(); };
 $("aflPops").onclick = () => { SH.set("kit.popReplies", popsOn() ? "0" : "1"); setPaint(); drawReplies(true); };
 for (const [id, d] of [["aflSm", -1], ["aflLg", 1]]) $(id).onclick = () => { setLook("pt", Math.min(24, Math.max(10, lookPt() + d))); paintLook(); setPaint(); };
@@ -337,7 +339,7 @@ $("aflFab").onclick = () => setOpen(true);
 $("aflMin").onclick = () => setOpen(false);
 const POPS = [["aflReqPop", "aflReq"], ["aflSetPop", "aflSet"], ["aflWhoPop", "aflSet"]];
 function popToggle(id, on) { if (id === "aflReqPop" && on && $(id).hidden) loadOld(); for (const [p, b] of POPS) { $(p).hidden = !(p === id && on); $(b).setAttribute("aria-expanded", String(!!on && POPS.some((x) => x[0] === id && x[1] === b))); } }
-const closePops = () => { popToggle("", false); cur = ""; sel.clear(); seenKey = ""; };
+const closePops = () => { const b = POPS.find(([p]) => $(p).contains(document.activeElement)); popToggle("", false); cur = ""; sel.clear(); seenKey = ""; if (b) $(b[1]).focus(); }; // the keyboard goes back to the button
 $("aflReq").onclick = () => { if (!$("aflReqPop").hidden) closePops(); else { popToggle("aflReqPop", true); renderList(); } };
 $("aflChip").onclick = () => { if (route === "comments" && queue.length && !sending && (ready || held)) { held = false; sendAll(); } else $("aflReq").onclick(); };
 $("aflSet").onclick = () => { const on = $("aflSetPop").hidden && $("aflWhoPop").hidden; closePops(); setPaint(); popToggle("aflSetPop", on); if (on) lookWho(); };
@@ -494,13 +496,23 @@ $("aflCancel").onclick = () => { $("aflBox").hidden = true; clearGroup(); };
 // ---- the notes: waiting (queue), sent, cleared (gone); old: rows of changes.md that this page does not know ----
 const SURFACE = (document.title || "page").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page";
 const TITLE = (document.title || "This page").replace(/\s+/g, " ").trim().slice(0, 60) || "This page";
-const notesIn = (k) => { const v = load(k, []); return Array.isArray(v) ? v.filter((x) => x && typeof x.text === "string") : []; };
+const notesIn = (k) => { const v = load(k, []), d = load("dead", []); return Array.isArray(v) ? v.filter((x) => x && typeof x.text === "string" && !d.includes(x.uid)) : []; }; // a deleted or edited note never comes back, also not from an old window
 let queue = notesIn("queue"), sent = notesIn("sent"), gone = notesIn("gone"), old = [], rows = {};
 let dead = new Set(load("dead", [])), trash = null; // dead: deleted ids, so an old row does not come back. trash: a delete that Undo can still take back, saved with its end time
 const savedTrash = () => { const t = load("trash", null); return t && Array.isArray(t.items) ? t : null; };
+const WIN = (() => { try { return (sessionStorage.telicWin ||= Math.random().toString(36).slice(2)); } catch { return ""; } })(); // this window, also after a reload
 let due = 0, last = 0, sending = false, held = false, ready = false, flash = null, threadId = ""; // ready: the wait is over on the comments route, a click must send
 const API = (window.__afl = { sendWait: window.__afl_wait || 15000, undoWait: 10000, tidyWait: 120000, busyWait: 8000, lostAfter: 5000, pubAfter: 90000, linkWait: 180000 });
-const persist = () => { save("queue", queue); save("sent", sent); save("gone", (gone = gone.slice(-200))); save("dead", [...dead].slice(-500)); notesDirty(); };
+// Another window of this page can have saved a note that this one never had: a save here keeps it. shortcut: that note shows here only after a reload.
+const known = new Set([...queue, ...sent, ...gone].map((x) => x.uid)), saveList = (k, l) => { const o = notesIn(k).filter((x) => !known.has(x.uid)); save(k, [...l.filter((x) => !dead.has(x.uid)), ...o]); };
+const persist = () => {
+  gone = gone.slice(-200); for (const x of [...queue, ...sent, ...gone, ...(trash?.items || []).map((t) => t.x)]) known.add(x.uid);
+  dead = new Set([...new Set([...load("dead", []), ...dead])].slice(-500)); save("dead", [...dead]); saveList("queue", queue); saveList("sent", sent); saveList("gone", gone); notesDirty();
+};
+const saveRead = () => { read = new Set([...new Set([...load("read", []), ...read])].slice(-3000)); save("read", [...read]); };
+// Another window, or another app, changed the shared Settings.
+function newSettings() { paintLook(); pkPaint(); setPaint(); drawPins(); drawReplies(false); }
+addEventListener("storage", (ev) => { if (!ev.key || SH_KEYS.includes(ev.key)) newSettings(); });
 // Settings > Send after: "" is the page's own wait, "0" means only a press on Send. Settings > Pop up replies.
 const sendAfter = () => { const v = SH.get("kit.sendAfter"); return ["5", "15", "30", "60", "0"].includes(v) ? v : ""; };
 const waitMs = () => (sendAfter() === "" ? API.sendWait : Number(sendAfter()) * 1000), popsOn = () => SH.get("kit.popReplies") !== "0", outsOn = () => SH.get("kit.outlines") !== "0"; // outlines and numbers of open requests on the page
@@ -543,7 +555,11 @@ const pill = (k, x) => { const e = el("span", "afl-st", wordOf(k, x)); e.dataset
 const label = (id, text) => { $(id).hidden = !text; const s = $(id).querySelector("span") || $(id); if (text) s.textContent = text; };
 const ended = () => sent.filter((x) => fin(x) && kindOf(x) !== "answered"); // an answer in words can come before more work, so only a pick clears it
 const paintNeed = () => { const n = inTab("needs").length; $("aflNeed").hidden = !n; $("aflNeed").textContent = String(n); };
-function renderList() {
+function renderList() { // if the control with the focus goes away, the keyboard goes to the next sensible one
+  const f = document.activeElement, was = $("aflReqPop").contains(f); paintList(); if (!was || $("aflReqPop").hidden) return; const now = document.activeElement;
+  if (now === document.body || (now === f && (f.disabled || !f.getClientRects().length))) (cur ? $("aflBack") : $("aflAll").disabled ? $("aflReqX") : $("aflAll")).focus();
+}
+function paintList() {
   paintNeed(); if ($("aflReqPop").hidden) return;
   if (cur && !byId(cur)) cur = "";
   $("aflLv").hidden = !!cur; $("aflCv").hidden = !cur; if (cur) return renderTalk();
@@ -573,7 +589,7 @@ function renderList() {
 }
 function renderTalk() { // one conversation: your words, the replies, and what happened, by time
   const x = byId(cur), k = kindOf(x), off = isAway(x), w = queue.includes(x), T = (v) => Date.parse(v) || 0, ms = threads[cur] || [], canTalk = !w && !x.via && route === "desktop" && window.__afl_threads !== false && UID.test(cur);
-  for (const m of unread(cur)) read.add(cur + "/" + m.id); save("read", [...read].slice(-3000)); paintNeed();
+  markRead(cur); paintNeed();
   const items = [["you", x.text, 0], ...(x.b ? [["ev", "Sent " + clock(x.b), x.b, "send"]] : []), ...ms.map((m) => [m.from === "agent" ? "ai" : "you", m.text, T(m.at)])].sort((a, b) => a[2] - b[2]); // an even sort keeps the file's order
   if (!w && fin(x) && k !== "answered") items.push(["ev", wordOf(k) + (x.endAt ? " " + clock(x.endAt) : ""), 0, ST[k][0]]);
   $("aflCvNow").disabled = sending;
@@ -583,7 +599,7 @@ function renderTalk() { // one conversation: your words, the replies, and what h
   $("aflFind").hidden = !(x.sels || []).length; $("aflCvClr").hidden = off || w || !fin(x); $("aflCvPut").hidden = !off;
   $("aflCvNow").hidden = $("aflCvEdit").hidden = !w; $("aflCvBox").hidden = !canTalk; $("aflCvIn").placeholder = k === "done" || k === "answered" ? "Not right? Reply" : k === "asks" ? "Type your answer" : k === "failed" || k === "dropped" ? "Reply to try again" : "Reply";
   $("aflCvNote").textContent = x.via ? "The conversation goes on in the comments of this page." : ""; $("aflCvNote").hidden = !x.via;
-  if (fresh) { $("aflCvErr").hidden = true; $("aflCvIn").value = ""; }
+  if (fresh) { $("aflCvErr").hidden = true; $("aflCvIn").value = drafts.get(cur) || ""; }
 }
 const clock = (t) => { const d = new Date(t); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) + (Date.now() - d > 72e6 ? ", " + d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""); };
 function bubble(who, text, ic, by = "claude") { // text only: a thread is never read as HTML
@@ -600,20 +616,37 @@ const offer = (text, back) => { undo = { text, back, until: Date.now() + API.und
 function clearThem(xs) { // cleared, not deleted: the conversation stays in Cleared
   if (!xs.length) return; flushTrash();
   for (const x of xs) if (kindOf(x) === "answered") { x.done = true; x.end = rows[x.uid].st; }
-  sent = sent.filter((x) => !xs.includes(x)); gone.push(...xs); for (const x of xs) for (const m of unread(x.uid)) read.add(x.uid + "/" + m.id); save("read", [...read]);
+  sent = sent.filter((x) => !xs.includes(x)); gone.push(...xs); for (const x of xs) markRead(x.uid);
   offer(`✔ Cleared ${xs.length}`, () => { gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) x.keep = true; sent.push(...xs); });
 }
-// A Done request goes to Cleared by itself, two minutes after its result, once the person saw it: every reply is read, or it was in the open list with no reply.
-// It never moves while Requests is open. One that the person brought back (keep) stays until they clear it. Failed, Dropped, Asks you and Answered always stay.
-function tidy() {
-  if (!$("aflReqPop").hidden) { for (const x of sent) if (kindOf(x) === "done" && !unread(x.uid).length) x.seen = true; return; }
-  const now = Date.now(), xs = sent.filter((x) => { const m = lastMsg(x); return !x.keep && x.done && kindOf(x) === "done" && !unread(x.uid).length && (x.seen || (threads[x.uid] || []).some((a) => a.from === "agent")) && now - Math.max(x.endAt || 0, Date.parse(m?.at) || 0) > API.tidyWait; });
-  if (!xs.length) return; sent = sent.filter((x) => !xs.includes(x)); gone.push(...xs); persist(); renderList(); drawPins();
+// A Done request goes to Cleared by itself, two minutes after its result, once the person saw the result: in the open list, or with a reply that they read after the end.
+// It never moves while Requests is open, or with a reply half typed. One that the person brought back (keep) stays until they clear it. Failed, Dropped, Asks you and Answered always stay.
+let tidying = false;
+async function tidy() {
+  if (!$("aflReqPop").hidden) {
+    const L = $("aflList").getBoundingClientRect(); let ch = false; if (document.hidden) return;
+    for (const li of $("aflList").querySelectorAll(".afl-row")) { // seen: the row itself is on the screen
+      const q = li.getBoundingClientRect(), x = q.height && q.top < L.bottom - 8 && q.bottom > L.top + 8 ? sent.find((n) => n.uid === li.dataset.uid) : null;
+      if (x && !x.seen && kindOf(x) === "done" && !unread(x.uid).length) ch = x.seen = true;
+    }
+    if (ch) saveList("sent", sent); return;
+  }
+  const old2 = (x) => Date.now() - Math.max(x.endAt || 0, Date.parse(lastMsg(x)?.at) || 0) > API.tidyWait, ok = (x) => sent.includes(x) && x.seen && !x.keep && x.done && kindOf(x) === "done" && !unread(x.uid).length && !drafts.get(x.uid)?.trim() && old2(x);
+  if (tidying) return; tidying = true;
+  try {
+    const xs = [];
+    for (const x of sent.filter(ok)) { // read the thread again right before the move: a new reply can be there
+      if (window.__afl_threads !== false) { const m = (await readThread(x.uid).catch(() => null))?.filter(goodMsg); if (!m) continue; if (m.length) threads[x.uid] = m; }
+      xs.push(x);
+    }
+    const go = $("aflReqPop").hidden ? xs.filter(ok) : []; if (!go.length) return;
+    for (const x of go) x.auto = Date.now(); sent = sent.filter((x) => !go.includes(x)); gone.push(...go); persist(); renderList(); drawPins();
+  } finally { tidying = false; }
 }
 function putBack(xs) { for (const x of xs) x.keep = true; gone = gone.filter((x) => !xs.includes(x)); old = old.filter((x) => !xs.includes(x)); sent.push(...xs); sel.clear(); endUndo(); after(); }
 function deleteThem(xs) { // the worker hears of it when Undo is over
-  if (!xs.length) return; flushTrash();
-  const L = { queue, sent, gone, old }; trash = { items: xs.map((x) => ({ x, l: Object.keys(L).find((k) => L[k].includes(x)), run: !isAway(x) && !fin(x) })), until: Date.now() + API.undoWait }; save("trash", trash);
+  if (!xs.length) return; if (!trash && savedTrash()?.win === WIN) trash = savedTrash(); flushTrash(); // also the delete from before a reload, but not one that is open in another window
+  const L = { queue, sent, gone, old }; trash = { items: xs.map((x) => ({ x, l: Object.keys(L).find((k) => L[k].includes(x)), run: !isAway(x) && !fin(x) })), until: Date.now() + API.undoWait, win: WIN }; save("trash", trash);
   queue = queue.filter((x) => !xs.includes(x)); sent = sent.filter((x) => !xs.includes(x)); gone = gone.filter((x) => !xs.includes(x)); old = old.filter((x) => !xs.includes(x));
   offer(`Deleted ${xs.length}`, () => { if (!trash) return; for (const { x, l } of trash.items) (l === "queue" ? queue : l === "sent" ? sent : l === "gone" ? gone : old).push(x); trash = null; save("trash", null); if (queue.length) arm(); });
 }
@@ -668,6 +701,7 @@ function drawPins() {
 let pinRaf = 0; const follow = () => { if (pinRaf) return; pinRaf = requestAnimationFrame(() => { pinRaf = 0; drawPins(); if (group.length) drawBoxes(); if (!$("aflBox").hidden) place($("aflBox"), parseFloat($("aflBox").style.left) || 8, parseFloat($("aflBox").style.top) || 8); }); };
 addEventListener("resize", follow); addEventListener("scroll", follow, true);
 setInterval(() => {
+  if (due && !waitMs()) due = 0; // only a press on Send
   if (due && !sending && (pointing || !$("aflReqPop").hidden || !$("aflBox").hidden)) due = Date.now() + waitMs(); // the wait starts again when the person stops
   if (due && !sending && route === "desktop" && Date.now() >= due) sendAll();
   if (due && !sending && route === "comments" && Date.now() >= due) { due = 0; ready = true; } // never sent by the timer: the platform wants the viewer's own click
@@ -688,7 +722,7 @@ async function detect() {
     // A page made before the rename keeps its notes in ~/ai-feedback-loops/<page>: use that folder if it is there.
     let old = false; if (!meta) { try { old = await D.fs.exists(HOME + "/ai-feedback-loops/" + SURFACE); } catch { old = false; } }
     DIR = (meta || (old ? "~/ai-feedback-loops/" : "~/telic/") + SURFACE).replace(/^~(?=\/|$)/, HOME);
-    SH.start(D, HOME, SH_KEYS, () => { paintLook(); pkPaint(); setPaint(); drawPins(); }); // another app changed the shared Settings
+    SH.start(D, HOME, SH_KEYS, newSettings);
     return (route = "desktop"); }
   try { C = window.claude?.use ? await window.claude.use("comments") : null; } catch { C = null; }
   route = C && typeof C.openComposer === "function" ? "composer" : C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : "none";
@@ -1010,7 +1044,7 @@ let again; // a pick that waits for the other AI to finish
 async function sendAll(pick = again) { // pick: only these; the rest keep waiting
   if (route === "comments") return sendComments(false, anchorNow(null, pick), pick);
   if (sending || !queue.length || route !== "desktop") return;
-  if (pick) for (const x of queue) x.hold = !pick.includes(x); // the ones you did not pick stay out of the notes file, or the worker could collect them
+  for (const x of queue) x.hold = !!pick && !pick.includes(x); // the ones you did not pick stay out of the notes file, or the worker could collect them
   sending = true; due = 0; again = undefined; let later = false; paintChip(); renderList();
   try {
     const q = (pick || queue).filter((x) => queue.includes(x)), before = await ledger();
@@ -1139,7 +1173,14 @@ async function readThread(uid) { // a missing file is no messages; a damaged fil
 }
 const goodMsg = (m) => m && typeof m.id === "string" && (m.from === "agent" || m.from === "person") && typeof m.text === "string";
 const unread = (uid) => (threads[uid] || []).filter((m) => m.from === "agent" && !read.has(uid + "/" + m.id));
-async function putMsg(uid, text) { // adds a message from the person; the file is read again right before the write
+function markRead(uid) { // what the person read after the end counts as seen, for tidy()
+  const n = read.size, x = byId(uid); for (const m of unread(uid)) read.add(uid + "/" + m.id); if (read.size !== n) saveRead();
+  if (x?.done && !x.seen) { x.seen = true; if (sent.includes(x)) saveList("sent", sent); }
+}
+const drafts = new Map(); // what the person types and did not send, by note: it never goes to another note
+let putLine = Promise.resolve(); // one write at a time, so two messages on one note both stay
+const putMsg = (uid, text) => (putLine = putLine.catch(() => {}).then(() => writeMsg(uid, text)));
+async function writeMsg(uid, text) { // adds a message from the person; the file is read again right before the write
   const cur = await readThread(uid), f = tfile(uid), id = "p" + Array.from(crypto.getRandomValues(new Uint8Array(4)), (n) => n.toString(16).padStart(2, "0")).join("");
   await D.fs.mkdir(DIR + "/.kit/threads", { recursive: true });
   await D.fs.writeFile(f + ".page.tmp", JSON.stringify({ note: uid, messages: [...cur, { id, from: "person", text, at: new Date().toISOString() }].slice(-THREAD_KEEP) }, null, 1), "utf8");
@@ -1152,7 +1193,7 @@ async function sendReply(uid, text) {
   try { await putMsg(uid, text); } catch { return "✖ Not saved. Try again."; }
   if (isAway(x)) { gone = gone.filter((q) => q !== x); old = old.filter((q) => q !== x); sent.push(x); }
   if (again) { x.done = false; x.end = null; x.endAt = 0; x.re = Date.now(); x.base = base; x.keep = x.seen = false; x.at ||= new Date().toISOString(); tab = "all"; }
-  for (const m of unread(uid)) read.add(uid + "/" + m.id); save("read", [...read]); persist(); await writeNotes(); await pollThreads(); drawReplies(true);
+  markRead(uid); persist(); await writeNotes(); await pollThreads(); drawReplies(true);
   if (RINGS || queue.includes(x)) return "";
   const who = again ? agent : byOf(x); x.by = who; x.told = Date.now(); persist(); // an open note stays with the AI that has it
   try { await tell([withReply(x, text)], `The person replied on note ${uid} of the page "${TITLE}" (the note: ${x.text.slice(0, 200)}):\n\n${text}\n\nSet its row in ${DIR}/changes.md to WORKING first. Then do what the reply asks, answer in the note's thread, and set the row again when you end.`, false, who); x.pub = 0; persist(); return ""; }
@@ -1167,33 +1208,41 @@ async function tellStop(x, waiting) { // a deleted request: the worker stops tha
   } catch (e) { say("✖ Deleted here, but the AI did not hear it: " + String(e.message || e), true, true); }
 }
 function drawReplies(force) {
-  const inp = $("aflRepIn"), uid = popsOn() ? [...sent, ...queue].map((x) => x.uid).find((u) => unread(u).length) : "";
+  const inp = $("aflRepIn"), shown = $("aflRep").dataset.uid, stay = !$("aflRep").hidden && shown !== cur && drafts.get(shown)?.trim() && byId(shown); // a reply half typed keeps its card
+  const uid = !popsOn() ? "" : stay ? shown : [...sent, ...queue].map((x) => x.uid).find((u) => unread(u).length) || "";
   if (!force && document.activeElement === inp) return; // a redraw would delete what the person types
   const key = Object.entries(threads).map(([u, m]) => u + ":" + m.map((x) => x.id).join(",")).join(";") + "|" + read.size + "|" + uid;
   if (!force && key === tKey) return; tKey = key;
   $("aflRep").hidden = !uid; if (!uid) return;
+  if (uid !== shown || document.activeElement !== inp) inp.value = drafts.get(uid) || "";
   const x = byId(uid); $("aflRep").dataset.uid = uid; $("aflRepErr").hidden = true; $("aflRepWho").textContent = `◆ ${agm(byOf(x))} replied`; $("aflRepNote").textContent = x ? x.text.slice(0, 120) : "";
-  $("aflRepMsgs").replaceChildren(...threads[uid].slice(-3).map((m) => bubble(m.from === "agent" ? "ai" : "you", m.text, "", byOf(byId(uid)))));
+  $("aflRepMsgs").replaceChildren(...(threads[uid] || []).slice(-3).map((m) => bubble(m.from === "agent" ? "ai" : "you", m.text, "", byOf(byId(uid)))));
   $("aflRepMsgs").scrollTop = $("aflRepMsgs").scrollHeight;
 }
 async function pollThreads() {
   if (route !== "desktop" || window.__afl_threads === false || tBusy) return;
   tBusy = true;
   try {
-    const t = {}, open = cur && byId(cur);
-    for (const x of new Set([...sent, ...queue, ...(open ? [open] : [])])) if (UID.test(x.uid)) { try { const m = (await readThread(x.uid)).filter(goodMsg); if (m.length) t[x.uid] = m; } catch { if (threads[x.uid]) t[x.uid] = threads[x.uid]; } }
-    threads = t; renderList(); drawReplies(false);
+    const t = {}, open = cur && byId(cur), auto = (x) => x.auto > Date.now() - 36e5; // a late reply brings back a request that went to Cleared by itself
+    for (const x of new Set([...sent, ...queue, ...gone.filter(auto), ...(open ? [open] : [])])) if (UID.test(x.uid)) { try { const m = (await readThread(x.uid)).filter(goodMsg); if (m.length) t[x.uid] = m; } catch { if (threads[x.uid]) t[x.uid] = threads[x.uid]; } }
+    threads = t; const back = gone.filter((x) => auto(x) && unread(x.uid).length);
+    if (back.length) { gone = gone.filter((x) => !back.includes(x)); for (const x of back) x.auto = 0, x.seen = false; sent.push(...back); persist(); }
+    renderList(); drawReplies(false);
   } finally { tBusy = false; }
 }
 setInterval(pollThreads, 6000);
-$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid; for (const m of unread(uid)) read.add(uid + "/" + m.id); save("read", [...read]); $("aflRepIn").blur(); drawReplies(true); renderList(); };
+$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid; markRead(uid); $("aflRepIn").blur(); $("aflRep").hidden = true; drawReplies(true); renderList(); };
 $("aflRepOpen").onclick = () => { if (ROOT.dataset.open !== "1") setOpen(true, true); openTalk($("aflRep").dataset.uid); drawReplies(true); };
 const replyFrom = (inId, goId, errId, uidOf) => {
-  const go = async () => {
-    const text = $(inId).value, uid = uidOf(); if (!text.trim() || $(goId).disabled) return; $(goId).disabled = true;
-    try { const why = await sendReply(uid, text); $(errId).hidden = !why; $(errId).textContent = why; if (!why.startsWith("✖")) { $(inId).value = ""; if (inId === "aflRepIn" && !why) { $(inId).blur(); drawReplies(true); } } } finally { $(goId).disabled = false; }
+  const inp = $(inId), go = async () => {
+    const text = inp.value, uid = uidOf(); if (!text.trim() || !uid) return;
+    inp.value = ""; drafts.delete(uid); $(errId).hidden = true; if (inId === "aflRepIn") inp.blur(); // the field is free at once, for this note or the next
+    const why = await sendReply(uid, text).catch((e) => "✖ Not sent: " + String(e.message || e)), here = uidOf() === uid && inp.getClientRects().length > 0;
+    if (why.startsWith("✖")) { drafts.set(uid, [text, drafts.get(uid)].filter(Boolean).join(" ")); if (here) inp.value = drafts.get(uid); }
+    if (why && here) { $(errId).hidden = false; $(errId).textContent = why; } else if (why) say(why, why[0] === "✖", true);
   };
-  $(goId).onclick = go; $(inId).addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); go(); } });
+  inp.addEventListener("input", () => drafts.set(uidOf(), inp.value));
+  $(goId).onclick = go; inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); go(); } });
 };
 replyFrom("aflRepIn", "aflRepGo", "aflRepErr", () => $("aflRep").dataset.uid);
 replyFrom("aflCvIn", "aflCvGo", "aflCvErr", () => cur);
@@ -1202,4 +1251,4 @@ setPaint(); paintLook(); if (load("open", false)) setOpen(true, true); else { $(
 detect().then(() => { if (queue.length) arm(); lateTrash(); notesDirty(); pollThreads(); paintGo(); });
 })();
 </script>
-<!-- telic:embed v15 -->
+<!-- telic:embed v16 -->

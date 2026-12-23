@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.31.4 (2026-12-22)
+Fixes from a review of the ticket queue in the embed block (v16). The app page and Site Review get them in a later version.
+- **A reply goes to its own request.** Text that you type and do not send stays with its request, also when another request gets a reply, or when you open another conversation. You can type the next reply while the first one goes out. A reply that was not saved comes back in the field.
+- **Send after counts at once.** "Only when I press Send" stops the wait in every window and takes the waiting notes out of the notes file. Defaults starts the wait again.
+- **A second window keeps the notes of the first.** Before, a save in an old window could delete a new note from storage.
+- **A Done request goes to Cleared only after you saw its result.** A reply that you read before the end does not count. A late reply keeps the request in the list, or brings it back.
+- **A delete from before a reload is finished** when you delete another request. Before, the first one came back.
+- **The keyboard focus stays in place** after Undo ends, after Send, and after Escape.
+
 ## 0.31.3 (2026-12-22)
 The owner's words: "Just have it show if it's linked, verify the link works ... give us the option to be able to switch between the other AI agents, Gemini, Codex, etc. But we don't need to have the login baked in." He picked design A, in Settings.
 - **Settings > who does the work.** The top of Settings shows the AI that does the work, and if it is linked. A click opens the list: Claude, Codex, Gemini, and any other AI that you linked. Pick one with one click.
