@@ -85,8 +85,17 @@ const N = {
   shift: "Shift-click on two parts, then a click, makes a group of 3 with one comment box",
   dragOut: "a drag frame over two parts picks both, with eight handles on each, and opens the box",
   dark: "Settings > Dark turns the kit dark, and it stays dark after a reload",
-  agent: "choosing an agent changes the mark and the agent color, which shows only on the mark",
-  menu: "each agent mark in the menu shows its own color, not the chosen agent's",
+  wList: "Settings shows who does the work; its screen lists three AIs, each with a state from its own tool in a shape and a word",
+  wGet: "Get opens the maker's own page and starts nothing else",
+  wUse: "after Use, a note starts the chosen AI in the page's folder with file edits only, and no Claude worker",
+  wHold: "while that AI runs, a new note waits with a reason and goes by itself when the run ends",
+  wOwed: "a reply given while the AI runs is kept, and goes to it when the run ends",
+  wLost: "a run that ended and left a request open sets it to FAILED",
+  wOut: "Sign out asks first and then uses the AI's own command; new notes then stay, with the reason",
+  wIn: "Sign in starts the AI's own sign-in, Cancel stops it, and the state changes by itself when it is done",
+  wTurn: "with a Claude worker still at work, the screen says that Claude finishes first, the notes wait, and Undo keeps Claude",
+  wNo: "on a page that does not allow it, another AI is Not for this page and cannot be chosen, and an old icon choice starts Claude",
+  wKeys: "each control of the screen has a tooltip, Back returns to the list and then to Settings, and Defaults keeps the AI",
   front: "the comment box sits above the outlines of the picked part",
   boxSend: "on the full comments route Send in the box makes ONE sendToClaude call at once, with no chip click, and anchorFor is called before canSendToClaude",
   ready: "on the full comments route a note left waiting (after a failed send and a reload) shows ◐ Ready: click Send and NO call: the timer never sends",
@@ -176,6 +185,16 @@ const QD = "/Users/example/telic/quarterly-report", QPAGE = (extra = "", head = 
 const four = [`eval=(__afl.sendWait = 90000, "ok")`, "click=#aflFab", ...["#lead", "#second", "#title", "#lnk"].flatMap((p, i) => ["click=#aflPoint", "click=" + p, "type=#aflText::Note " + (i + 1), "click=#aflGo", "wait=200"])];
 const said = (uid, text, k = 1) => `eval=((u => { const f = "${QD}/.kit/threads/" + u + ".json", o = JSON.parse(__mem[f] || '{"messages":[]}').messages; __mem[f] = JSON.stringify({ note: u, messages: [...o, { id: "b${k}", from: "agent", text: ${JSON.stringify(text)}, at: new Date().toISOString() }] }); })(${uid}), "ok")`;
 const row = (i, s) => `"| " + (window.__ids ||= __afl.sent().map((x) => x.uid))[${i}] + " | x | ${s} | |\\n"`, ledger = (...rs) => `eval=(window.__mem["${QD}/changes.md"] = "| # | Request | Status | Where |\\n|---|---|---|---|\\n" + ${rs.join(" + ")}, "ok")`;
+// The other AIs, on top of fake.js. __ai.in: signed in; __ai.alive: a run is going; __ai.starts, opened, kills and outs log what the page did.
+const AIS = `<script>{ const F = window.__deskFake, S = F.childProcess.spawn, E = F.fs.exists, ai = (window.__ai = { in: true, alive: false, starts: [], opened: [], kills: 0, outs: 0 });
+  F.fs.exists = async (p) => String(p).endsWith("/Helpers/agy") || E(p);
+  F.childProcess.spawn = (sh, args, opts) => { const a = args.slice(2), h = {}, end = (out, code) => { h.out && h.out(out); h.close && h.close(code); }, say = (out, code = 0) => (setTimeout(() => end(out, code), 5), p), p = { stdout: { on: (e, f) => (h.out = f) }, stderr: { on: () => {} }, on: (e, f) => (h[e] = f), kill: async () => { ai.kills++; end("", 1); } };
+    if (a[0] === "/usr/bin/open") { ai.opened.push(a[1]); return say(""); }
+    if (a[0] === "/bin/ps") return ai.alive ? say("/Applications/Gemini.app/Contents/Helpers/agy -p x") : say("", 1);
+    if (a[0] === "/bin/sh") { ai.starts.push({ argv: a.slice(3), cwd: opts.cwd }); ai.alive = true; window.__mem[a[3] + "/.kit/agent.pid"] = "4242"; return say("4242"); }
+    if (a[1] === "auth") return say(JSON.stringify({ loggedIn: true, email: "pat@example.com", subscriptionType: "max" }));
+    if (a[0].endsWith("/agy")) { if (a[2] === "--status") return say("", ai.in ? 0 : 1); if (a[1] === "logout") { ai.in = false; ai.outs++; return say(""); } ai.finish = () => { ai.in = true; }; return p; }
+    return S(sh, args, opts); }; }</script>`;
 const RUNS = [
   // 0: collapsed, expand, collapse, remember, and the host page unchanged
   (brk) => {
@@ -248,9 +267,6 @@ const RUNS = [
   (brk) => desk(write(withEmbed(PAGE(), brk)), ["click=#aflFab", "click=#aflSet", "clicktext=Dark", "wait=200",
     `eval=(sessionStorage.bgDark = getComputedStyle(document.getElementById("aflBar")).backgroundColor, "ok")`, "reload", "wait=300",
     check(N.dark, `document.getElementById("aflKit").dataset.theme === "dark" && sessionStorage.bgDark === "rgba(34, 34, 38, 0.97)" && getComputedStyle(document.getElementById("aflBar")).backgroundColor === "rgba(34, 34, 38, 0.97)"`),
-    "click=#aflSet", "click=[data-ag=gemini]",
-    check(N.agent, `(() => { const k = document.getElementById("aflKit"), c = (e) => getComputedStyle(e).getPropertyValue("--ag").trim(); return k.dataset.agent === "gemini" && c(k) === "#4285F4" && document.querySelector("#aflFab .afl-mk path.f").getAttribute("d").startsWith("M11.04") && getComputedStyle(document.getElementById("aflReq")).color !== "rgb(66, 133, 244)"; })()`),
-    check(N.menu, `(() => { const c = (a) => getComputedStyle(document.querySelector("#aflKit .afl-seg [data-ag=" + a + "]")).getPropertyValue("--ag").trim(); return c("claude") === "#D97757" && c("codex") === "#E8ECF0" && c("gemini") === "#4285F4" && c("other") === "#E8ECF0"; })()`),
   ]),
   // 6-10: the full comments route (sendToClaude). The box's Send is the gesture and sends at once; the chip is only for notes left waiting.
   (brk) => desk(write(withEmbed(PAGE(FULLS), brk)), ["click=#aflFab", "click=#aflPoint", "click=#lead", "type=#aflText::Shorten this", "click=#aflGo", "wait=500",
@@ -433,6 +449,40 @@ const RUNS = [
       check(N.qKeep, `${names("gone")} === "" && ${names("sent")} === "1234"`),
     ]);
   },
+  // 23: who does the work: the list, Get, Use, one run at a time, replies that wait, a lost request
+  (brk) => {
+    const txt = (id) => `document.getElementById("${id}").textContent`, stp = (k) => `document.querySelector('#aflWhoB [data-ai=${k}] .afl-st')`, note = (sel, w) => ["click=#aflPoint", "click=" + sel, "type=#aflText::" + w, "click=#aflGo", "wait=150"];
+    return desk(write(withEmbed(QPAGE('<meta name="telic-agents" content="codex gemini">' + AIS), brk)), [`eval=(__afl.sendWait = 90000, __afl.busyWait = 500, __afl.lostAfter = 100000, "ok")`, "click=#aflFab", "click=#aflSet", "wait=300", "click=#aflWho", "wait=400",
+      check(N.wList, `document.querySelectorAll("#aflWhoB .afl-ar").length === 3 && ${stp("claude")}.dataset.st === "in" && ${stp("codex")}.dataset.st === "missing" && ${stp("gemini")}.dataset.st === "in" && [...document.querySelectorAll("#aflWhoB .afl-st")].every((e) => e.querySelector("svg") && e.textContent) && ${txt("aflWhoB")}.includes("pat@example.com · Max plan") && document.querySelector("#aflWhoB .afl-ar.on").dataset.ai === "claude"`),
+      "click=[data-k=ai-codex]", "wait=100", "clicktext=Get", "wait=150",
+      check(N.wGet, `__ai.opened.join() === "https://learn.chatgpt.com/docs/codex/cli" && !__ai.starts.length`),
+      check(N.wKeys, `[...document.querySelectorAll("#aflWhoPop button, #aflWho")].every((b) => b.title)`), "click=#aflWhoBk", "wait=50", check(N.wKeys, `document.querySelectorAll("#aflWhoB .afl-ar").length === 3 && ROOTACT("ai-codex")`.replace(/ROOTACT\("(.*?)"\)/, 'document.activeElement.dataset.k === "$1"')),
+      "click=[data-k=rd-gemini]", "wait=200", "click=#aflWhoBk", "wait=50", "click=#aflReset", "wait=100", check(N.wKeys, `!document.getElementById("aflSetPop").hidden && ${txt("aflWho")}.startsWith("GeGemini does the work")`),
+      ...note("#lead", "Shorten this"), `eval=(__afl.sendNow(), "ok")`, "wait=500",
+      check(N.wUse, `(() => { const s = __ai.starts[0], a = s.argv; return __ai.starts.length === 1 && a[0] === "${QD}" && a[1].endsWith("/agy") && a[2] === "-p" && a.slice(4).join() === "--mode,accept-edits" && a[3].includes(__afl.sent()[0].uid) && a[3].includes("Use only your file tools") && !a[3].includes("Republish") && !__bg.length && __afl.sent()[0].by === "gemini"; })()`),
+      ...note("#second", "Make it bold"), `eval=(__afl.sendNow(), "ok")`, "wait=700",
+      `eval=(window.__h = __ai.starts.length + "|" + __afl.queue().length + "|" + ${txt("aflSay")}.includes("finishes its last batch first") + "|" + document.getElementById("aflErr").hidden, __ai.alive = false, "ok")`, "wait=2500",
+      check(N.wHold, `__h === "1|1|true|true" && __ai.starts.length === 2 && __afl.queue().length === 0`),
+      "click=#aflReq", "wait=100", "click=#aflList .afl-open", "wait=100", "type=#aflCvIn::Use navy", "click=#aflCvGo", "wait=400", `eval=(window.__o = __ai.starts.length + "|" + ${txt("aflCvErr")}.startsWith("◐ Saved") + "|" + localStorage.length, __ai.alive = false, "ok")`, "wait=4000",
+      check(N.wOwed, `__o.startsWith("2|true") && __ai.starts.length === 3 && __ai.starts[2].argv[3].includes("new reply on this note: Use navy")`),
+      `eval=(__afl.lostAfter = 100, __ai.alive = false, "ok")`, "wait=6000",
+      check(N.wLost, `(__mem["${QD}/changes.md"].match(/\\| FAILED \\|/g) || []).length === 2 && __afl.sent().every((x) => x.end === "FAILED")`),
+    ]);
+  },
+  // 24: sign out, sign in, and the turn from Claude to another AI
+  (brk) => {
+    const txt = (id) => `document.getElementById("${id}").textContent`, META = '<meta name="telic-agents" content="gemini">', note = ["click=#aflPoint", "click=#lead", "type=#aflText::Shorten this", "click=#aflGo", "wait=150", `eval=(__afl.sendNow(), "ok")`, "wait=600"], open = ["click=#aflFab", "click=#aflSet", "wait=300", "click=#aflWho", "wait=400"], st = `document.querySelector("#aflWhoB .afl-one .afl-st")?.dataset.st`;
+    return [...desk(write(withEmbed(QPAGE(META + AIS), brk)), [`eval=(__afl.sendWait = 90000, "ok")`, ...open, "click=[data-k=rd-gemini]", "wait=200", "click=[data-k=ai-gemini]", "wait=50", "click=#aflWhoB [data-k=leave]", "wait=100", `eval=(window.__s = __ai.outs + "|" + !!document.querySelector("#aflWhoB .afl-tell"), "ok")`, "click=#aflWhoB .afl-tell [data-k=leave]", "wait=400",
+        `eval=(window.__s += "|" + __ai.outs + "|" + ${st}, "ok")`, "click=#aflWhoX", ...note,
+        check(N.wOut, `__s === "0|true|1|again" && !__ai.starts.length && !__bg.length && __afl.queue().length === 1 && ${txt("aflErr")}.includes("Gemini is signed out")`),
+        "click=#aflReqX", "click=#aflSet", "wait=300", "click=#aflWho", "wait=300", "click=[data-k=ai-gemini]", "wait=50", "click=#aflWhoB [data-k=enter]", "wait=100", `eval=(window.__i = ${st}, "ok")`, "click=#aflWhoB [data-k=cancel]", "wait=200", `eval=(window.__i += "|" + __ai.kills + "|" + ${st}, "ok")`,
+        "click=#aflWhoB [data-k=enter]", "wait=100", `eval=(__ai.finish(), "ok")`, "wait=3500", check(N.wIn, `__i === "wait|1|again" && ${st} === "in"`)]),
+      ...desk(write(withEmbed(QPAGE(META + AIS), brk)), [`eval=(__afl.sendWait = 90000, window.__agents = [{ id: "f0f0f0f0", name: "Quarterly report page change", state: "running", status: "busy", pid: 1 }], "ok")`, ...open, "click=[data-k=rd-gemini]", "wait=400", `eval=(window.__t = ${txt("aflWhoB")}.includes("Claude finishes its requests. Then Gemini starts."), "ok")`, "click=#aflWhoX", ...note,
+        `eval=(window.__t += "|" + __ai.starts.length + "|" + __afl.queue().length + "|" + ${txt("aflSay")}.includes("Claude finishes its requests first"), "ok")`, "click=#aflSet", "wait=300", "click=#aflWho", "wait=400", "click=[data-k=ai-gemini]", "wait=50", "click=#aflWhoB [data-k=undo]", "wait=300",
+        check(N.wTurn, `__t === "true|0|1|true" && ${txt("aflWho")}.includes("Claude does the work")`)]),
+      ...desk(write(withEmbed(QPAGE(AIS + '<script>localStorage.setItem("kit.agent", "gemini");</script>'), brk)), [`eval=(__afl.sendWait = 90000, "ok")`, ...open, "click=[data-k=rd-gemini]", "wait=300", `eval=(window.__n = ${st} + "|" + !!document.querySelector("#aflWhoB [data-k=use]"), "ok")`, "click=#aflWhoX", ...note,
+        check(N.wNo, `__n === "no|false" && __bg.length === 1 && !__ai.starts.length`)])];
+  },
 ];
 
 RUNS.push((brk) => [
@@ -463,7 +513,7 @@ const sharedSteps = (check, gear, pk, allowed) => {
 };
 RUNS.push((brk) => [
   ...desk(write(withEmbed(PAGE(FULL).replace("<head>", "<head><script>" + fake + "</script>"), brk)), ["wait=300", "click=#aflFab", "wait=150",
-    ...sharedSteps(check, "aflSet", "aflPk", ["kit.pointKey", "kit.agent", "kit.look", "kit.sendAfter", "kit.popReplies", "kit.outlines"]), ...carrySteps(check, "aflPk")]),
+    ...sharedSteps(check, "aflSet", "aflPk", ["kit.pointKey", "kit.look", "kit.sendAfter", "kit.popReplies", "kit.outlines"]), ...carrySteps(check, "aflPk")]),
 ]);
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
@@ -507,9 +557,19 @@ const BREAKS = [
   ["if (group.length && !ev.shiftKey) openBox(ev.clientX, ev.clientY);", "", N.dragOut, [4]],
   ["[[0, 0], [.5, 0], [1, 0], [1, .5], [1, 1], [.5, 1], [0, 1], [0, .5]]", "[[0, 0], [1, 0], [1, 1], [0, 1]]", N.dragOut + " (handles)", [4]],
   ['if (!found.length) say(', 'if (false) say(', N.dragEmpty, [4]],
-  ['#aflKit .afl-seg [data-ag="claude"]{--ag:#D97757}', '', N.menu, [5]],
   ['setLookTheme(b.dataset.th); paintLook();', "paintLook();", N.dark, [5]],
-  ['agent = b.dataset.ag; setAgentKey(agent); paintLook();', "", N.agent, [5]],
+  // who does the work
+  ['if (k === "claude") { try { j = JSON.parse(', 'if (false) { try { j = JSON.parse(', N.wList, [23]],
+  ['() => run("/usr/bin/open", [a.get])', "() => {}", N.wGet, [23]],
+  ['if (who !== "claude") return startOther(who, q, only);', "", N.wUse, [23]],
+  ['  if (await otherRuns()) throw busy(ranBy(), who);\n  if (await claudeRuns())', "  if (await claudeRuns())", N.wHold, [23]],
+  ["if (e.busy) { owe(uid, text);", "if (e.busy) {", N.wOwed, [23]],
+  ['{ await setRow(x, "FAILED");', "{", N.wLost, [23]],
+  ['() => { whoOut = k; drawWho(); }', "() => signOut(k)", N.wOut, [24]],
+  ['if (w.st === "in") done(); drawWho();', "", N.wIn, [24]],
+  ['  if (await claudeRuns()) throw busy("claude", who);\n', "", N.wTurn, [24]],
+  ['k === "claude" || (!RINGS && ', "true || (!RINGS && ", N.wNo, [24]],
+  ['pkRec = false; paintLook(); pkPaint(); setPaint(); drawPins(); };', 'pkRec = false; useAi("claude"); paintLook(); pkPaint(); setPaint(); drawPins(); };', N.wKeys, [23]],
   ['{ due = 0; ready = true; }', '{ due = 0; sendComments(false); }', N.ready, [7]],
   ["sendComments(false, ap); return; // this click", 'say("◐ Note waits."); return; // this click', N.boxSend, [6]],
   ["const ap = route === \"comments\" ? anchorNow(popTarget) : null;", "const ap = null;", N.boxSend + " (anchor)", [6]],
