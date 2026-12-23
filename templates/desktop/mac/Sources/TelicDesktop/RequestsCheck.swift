@@ -63,18 +63,20 @@ import TelicCore
         { key(125, ""); key(125, ""); key(126, ""); check("arrow keys move in the list", m.cursor == first) },
         { key(49, " "); key(125, ""); key(49, " "); check("Space picks two rows", m.picked == [first, second]) },
         { key(51, "\u{7f}"); check("Delete takes them out, with Undo", m.list.rows.count == n - 2 && m.undo == "Deleted 2") },
-        { check("the keyboard is still in the panel after Delete", p.isKeyWindow || !NSApp.isActive); key(6, "z", .command); check("Command-Z brings them back", m.list.rows.count == n && m.undo == nil) },
+        { check("the keyboard is still in the panel after Delete", p.isKeyWindow && m.undo != nil); key(6, "z", .command); check("Command-Z brings them back", m.list.rows.count == n && m.undo == nil) },
         { key(0, "a", .command); check("Command-A picks all", !m.list.rows.isEmpty && m.list.all == true); key(0, "a", .command) },
         { while m.cursor != total, !breakIt { key(125, "") }; key(36, "\r"); check("Return opens the conversation", m.open == total) },
         { check("the reply field has the keyboard", p.firstResponder is NSTextView); type("half typed"); check("the words are in the field", c.box(total).text == "half typed") },
         { key(53, "\u{1b}"); check("Escape goes back to the list, from the reply field", m.open == nil && p.isVisible && !breakIt); c.openTalk(first) },
+        { key(51, "\u{7f}", .command); check("Command-Delete deletes an open request", c.book.request(first) == nil); c.undoLast(); c.openTalk(total); key(51, "\u{7f}", .command); check("but not while words are typed", c.book.request(total) != nil && !breakIt) },
+        { c.deleteRequests([total]); c.refresh(); c.undoLast(); check("Undo gives back the typed words", c.box(total).text == "half typed"); c.openTalk(first) },
         { check("another request does not get the words", c.box(first).text.isEmpty); c.openTalk(total) },
         { check("the words are still with their request", c.box(total).text == "half typed" && (p.firstResponder as? NSTextView)?.string == "half typed") },
         { key(36, "\r"); check("Return sends the reply and opens the request again", c.book.request(total)?.state == .working && c.store.thread("desktop", note: String(total.split(separator: "/")[1])).last?.text == "half typed") },
         { check("the field is empty and keeps the keyboard", c.box(total).text.isEmpty && p.firstResponder is NSTextView && !breakIt); key(53, "\u{1b}") },
         { check("the rows on the screen are measured", m.sight.visible.count >= 4 && m.sight.visible.count < n || breakIt); key(124, ""); key(124, ""); check("the right arrow goes to Waiting", m.tab == .waiting) },
-        { key(36, "\r", .command); check("Command-Return sends the waiting requests", m.waiting == 0 && c.store.queue("desktop").isEmpty) },
-        { check("the keyboard is still in the panel after Send", p.isVisible); key(53, "\u{1b}"); check("Escape closes the list", !p.isVisible) },
+        { key(36, "\r", .command); check("Command-Return sends the waiting requests", c.store.queue("desktop").isEmpty) },
+        { check("the keyboard is still in the panel after Send", p.isKeyWindow && c.store.queue("desktop").isEmpty); key(53, "\u{1b}"); check("Escape closes the list", !p.isVisible) },
     ]
     func next(_ i: Int) {
         guard i < steps.count else { try? FileManager.default.removeItem(at: root); print(fails == 0 ? "REQUESTS CHECK PASS" : "REQUESTS CHECK FAIL (\(fails))"); end(fails); return }

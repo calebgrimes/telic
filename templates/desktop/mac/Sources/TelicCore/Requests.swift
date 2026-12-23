@@ -153,7 +153,7 @@ public final class RequestBook {
                         guard let m = s.file.requests[n.id], m.cleared != nil else { continue }
                         // A late reply brings back a request that went by itself; an open question brings back any.
                         let late = m.auto == true && unread(name, n.id, s) > 0
-                        if late || s.questions.contains(where: { $0.answer == nil && $0.point == n.id }) {
+                        if late || s.questions.contains(where: { $0.answer == nil && owner($0, s)?.id == n.id }) {
                             s.file.requests[n.id]!.cleared = nil; s.file.requests[n.id]!.auto = nil; s.file.requests[n.id]!.seen = nil
                         }
                     }
@@ -247,14 +247,14 @@ public final class RequestBook {
         return v
     }
 
-    /// The request a question belongs to: its note id, else the newest request on that part when the worker asked, else the newest one.
+    /// The request a question belongs to: its note id, else, of the requests at the time of the question, the newest one on that part, else the newest one.
     private func owner(_ q: Store.Question, _ s: Shelf) -> Note? {
         let live = s.sent.filter { $0.status != "dropped" }
         if let n = live.first(where: { $0.id == q.point }) { return n }
         if isNoteID(q.point) { return nil }                    // it was about a deleted request: it never moves to another one
         let made = Clock.date(q.created) ?? .distantFuture
-        return live.last { n in n.parts.contains { $0.id == q.point } && (Clock.date(n.created) ?? .distantPast) <= made }
-            ?? (q.answer == nil ? live.last { s.file.requests[$0.id]?.cleared == nil } : nil)
+        let then = live.filter { (Clock.date($0.created) ?? .distantPast) <= made }      // a later request never takes the question
+        return then.last { n in n.parts.contains { $0.id == q.point } } ?? then.last
     }
     private func isNoteID(_ p: String?) -> Bool { p.map { UUID(uuidString: $0) != nil } ?? false }
 

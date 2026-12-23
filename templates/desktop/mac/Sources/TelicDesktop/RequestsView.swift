@@ -207,7 +207,7 @@ struct TalkView: View {
                 Button { c?.clearRequests([r.id]) } label: { TIcon(.archive, 14) }.buttonStyle(GhostStyle(size: 28)).help("Clear: move it to Cleared (⌘K). You can open it again there.").accessibilityLabel("Clear")
             }
             Button { c?.deleteRequests([r.id]) } label: { TIcon(.delete, 14) }.buttonStyle(GhostStyle(size: 28, tint: Theme.agent))
-                .help("Delete this request. If Claude has it, it stops. You can undo.").accessibilityLabel("Delete this request")
+                .help("Delete this request (⌘⌫). If Claude has it, it stops. You can undo.").accessibilityLabel("Delete this request")
         }.padding(10)
         Theme.edge.frame(height: 1)
         ScrollViewReader { sp in
@@ -227,7 +227,7 @@ struct TalkView: View {
             if r.queued {
                 HStack(spacing: 6) {
                     FootButton(ico: .send, word: "Send now", tip: "Send this request now, without the wait (⌘↩)", go: true) { c?.sendNow([r.id]) }
-                    FootButton(ico: .edit, word: "Edit", tip: "Change the words before it goes") { c?.editNote(r) }
+                    FootButton(ico: .edit, word: "Edit", tip: "Change the words before it goes (⌘E)") { c?.editNote(r) }
                     Spacer()
                 }
             } else { field }

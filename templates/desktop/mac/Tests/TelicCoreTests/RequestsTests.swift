@@ -110,6 +110,16 @@ final class Desk {
     #expect(d.at(n)?.state == .working && d.book.talk(d.at(n)!, now: d.now).suffix(2).map(\.text) == ["Which one?", "B"])
 }
 
+@Test func aQuestionWithNoPartStaysWithTheRequestOfItsTime() throws {
+    let d = Desk(), n = d.sent("first"); d.wait(10)
+    d.asks(""); #expect(d.at(n)?.state == .asks)
+    d.wait(10); let later = d.sent("later")
+    #expect(d.at(n)?.state == .asks && d.at(later)?.state == .working)
+    // It also brings its request back from Cleared.
+    let e = Desk(), m = e.sent(); e.row(m, "DONE"); try e.book.clear([e.key(m)], now: e.now); e.wait(5)
+    e.asks(m.id); #expect(e.at(m)?.cleared == false && e.at(m)?.state == .asks)
+}
+
 @Test func theConversationIsInTimeOrder() {
     let d = Desk(), n = d.sent("Make it bigger")
     d.wait(60); d.says(n, "I start.")

@@ -754,6 +754,10 @@ final class Controller: NSObject, OverlayDelegate {
         if model.status != nil, Date() > statusUntil, count == 0 { model.status = nil }
         let m = Self.modified(store.routesURL)
         if m != routesStamp { routes = Routes.load(store.routesURL); routesStamp = m }   // a new route line works within a second
+        if setPanel?.isVisible == true {             // an open Settings window follows the file, so it never writes an old choice back
+            let a = SharedSettings.sendAfter(), pops = SharedSettings.popReplies()
+            if setModel.sendAfter != a { setModel.sendAfter = a }; if setModel.pops != pops { setModel.pops = pops }
+        }
         applyKey()   // a new key in any Telic page's Settings takes effect here within a second
         let ax = AXHit.trusted(), scr = Shot.allowed()
         if perm.ax != ax { perm.ax = ax }; if perm.scr != scr { perm.scr = scr }
@@ -874,6 +878,8 @@ final class Controller: NSObject, OverlayDelegate {
             case "k" where !r.cleared && r.state.finished: clearRequests([r.id])
             case "b" where r.cleared: bringBack([r.id])
             case "\r" where r.queued: sendNow([r.id])
+            case "e" where r.queued: editNote(r)
+            case _ where e.keyCode == 51 && !box(r.id).typed: deleteRequests([r.id])      // with words in the field, the key deletes words
             default: return false
             }
             return true
@@ -921,7 +927,7 @@ final class Controller: NSObject, OverlayDelegate {
         if model.requests != book.requests { model.requests = book.requests }
         let ids = Set(book.requests.map(\.id))
         if !model.picked.isSubset(of: ids) { model.picked.formIntersection(ids) }
-        boxes = boxes.filter { ids.contains($0.key) || !$0.key.contains("/") }
+        if book.undo == nil { boxes = boxes.filter { ids.contains($0.key) || !$0.key.contains("/") } }     // an Undo also gives back the words that were typed
         if let id = model.open, !ids.contains(id) { model.open = nil }
         let undo = book.undo?.text; if model.undo != undo { model.undo = undo }
         let minute = Int(now.timeIntervalSince1970 / 60); if model.minute != minute { model.minute = minute }
@@ -972,7 +978,7 @@ final class Controller: NSObject, OverlayDelegate {
         }
     }
 
-    /// A card shows at its part only when the part can be found on the screen now; else it waits in the review list.
+    /// A card shows at its part only when the part can be found on the screen now; else it waits in Requests > For you.
     private func onScreen(_ item: CardItem) -> Bool {
         guard let part = part(of: item) else { return item.note.isEmpty }   // a question with no request has no other place
         if AXHit.resolve(selector: part.selector) != nil { return true }

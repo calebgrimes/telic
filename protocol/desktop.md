@@ -144,6 +144,7 @@ One panel, about 392 points wide, holds every request. A row shows the words, a 
 - Clear moves finished requests to Cleared with their conversations. "Clear finished" leaves Answered ones, because more work can follow.
 - Delete can be undone for 10 seconds. The note leaves `queue.json`, or gets the status `dropped` in `notes.json`, at once, so no worker can collect it. When Undo is over: if a worker has it (its id is in `collected.json` or in the ledger) and it was not finished, the app adds the stop message to its thread and rings the worker. Else the note, its thread and its pictures are removed. A delete from before a restart is finished after the restart.
 - A question about a deleted note is not shown, and it never moves to another note.
+- A question with no note id belongs to the newest note on its part, else to the newest note, of the notes made before the question. A later note never takes it.
 - A Done request goes to Cleared by itself 2 minutes after its end or its last message, only if the person saw the result: its row was inside the list's window, or the conversation or its card was read after the end. It never goes while the panel is open, while a reply to it is half typed, with a new reply, or after the person brought it back. The app reads the thread again right before the move. A later reply brings it back. A file that cannot be read keeps it.
 - An open question on a cleared request brings it back.
 
