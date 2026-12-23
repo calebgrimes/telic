@@ -172,6 +172,8 @@ const N = {
   xBusy: "with Only when I press Send, a request that you sent while the other AI works goes by itself when that AI ends, and a newer note waits",
   xKeep: "each pressed send is kept: a second press, a note that comes during the send, and a reload do not change which requests go",
   xLong: "a reply over 1,000 characters is not cut: it stays in the field with the reason",
+  xReads: "the text of the card does not move while the person reads, and a reply that came behind a panel shows from its first line",
+  xStill: "Got it is in the same place for a short reply and a long one, and a long reply shows its first line",
   xStop: "Delete on an Answered request tells the AI to stop",
   xUnread: "Undo of Clear finished gives the unread mark back",
   xFull: "with a full storage, the block says once in plain words that it could not save",
@@ -224,7 +226,7 @@ const keySteps = (check, point, gear, pk, reset, setBase) => {
 // Shared by the ticket queue runs (16 to 20): a page on the desktop route, four waiting notes, a thread message, and rows of changes.md.
 const QD = "/Users/example/telic/quarterly-report", QPAGE = (extra = "", head = "") => PAGE(FULL + extra).replace("<head>", "<head>" + head + "<script>" + fake + "</script>");
 const four = [`eval=(__afl.sendWait = 90000, "ok")`, "click=#aflFab", ...["#lead", "#second", "#title", "#lnk"].flatMap((p, i) => ["click=#aflPoint", "click=" + p, "type=#aflText::Note " + (i + 1), "click=#aflGo", "wait=200"])];
-const said = (uid, text, k = 1) => `eval=((u => { const f = "${QD}/.kit/threads/" + u + ".json", o = JSON.parse(__mem[f] || '{"messages":[]}').messages; __mem[f] = JSON.stringify({ note: u, messages: [...o, { id: "b${k}", from: "agent", text: ${JSON.stringify(text)}, at: new Date().toISOString() }] }); })(${uid}), "ok")`;
+const said = (uid, text, k = 1, from = "agent") => `eval=((u => { const f = "${QD}/.kit/threads/" + u + ".json", o = JSON.parse(__mem[f] || '{"messages":[]}').messages; __mem[f] = JSON.stringify({ note: u, messages: [...o, { id: "b${k}", from: "${from}", text: ${JSON.stringify(text)}, at: new Date().toISOString() }] }); })(${uid}), "ok")`;
 const row = (i, s) => `"| " + (window.__ids ||= __afl.sent().map((x) => x.uid))[${i}] + " | x | ${s} | |\\n"`, ledger = (...rs) => `eval=(window.__mem["${QD}/changes.md"] = "| # | Request | Status | Where |\\n|---|---|---|---|\\n" + ${rs.join(" + ")}, "ok")`;
 // Linked AIs, on top of fake.js. __ai.answer: a check gets its word; __ai.hold: a check never ends; __ai.alive: a run is going; starts, checks and kills log what the page did.
 const AGY = "/opt/ai/agy", LINKED = { gemini: { name: "Gemini", start: [AGY, "-p", "{brief}", "--mode", "accept-edits"] } };
@@ -653,8 +655,19 @@ RUNS.push(
     `eval=(sessionStorage.k1 = __ai.starts.length + "|" + __afl.queue().length, "ok")`, "reload", "wait=12000",
     check(N.xKeep, `(() => { const went = [...__ai.starts.map((s) => s.argv.join(" ")), ...__bg].join(" "); return sessionStorage.k1 === "1|3" && went.includes("Note 2") && went.includes("Note 4") && !went.includes("late-3") && __afl.queue().map((x) => x.text).join() === "Note 3"; })()`)]),
 );
+RUNS.push( // 41: the reply card keeps its place
+  (brk) => desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(__afl.sendNow(), "ok")`, "wait=900", said(U(0), "Ok."), "wait=6500", `eval=(window.__y = ${I("aflRepOk")}.getBoundingClientRect().top, "ok")`, "click=#aflRepOk", said(U(1), "Word ".repeat(200)), "wait=6500",
+    check(N.xStill, `(() => { const b = ${I("aflRepMsgs")}, m = b.lastElementChild; return __y > 0 && ${I("aflRep")}.dataset.uid === ${U(1)} && ${I("aflRepOk")}.getBoundingClientRect().top === __y && b.scrollHeight > b.clientHeight && m.getBoundingClientRect().top >= b.getBoundingClientRect().top; })()`),
+    `eval=(${I("aflRepMsgs")}.scrollTop = 90, "ok")`, said(U(0), "Thanks", 2, "person"), "wait=6500", `eval=(window.__s = ${I("aflRepMsgs")}.scrollTop, "ok")`,
+    "click=#aflReq", "wait=100", said(U(1), "Second ".repeat(200), 2), "wait=6500", "click=#aflReq", "wait=300",
+    check(N.xReads, `(() => { const b = ${I("aflRepMsgs")}, d = b.lastElementChild.getBoundingClientRect().top - b.getBoundingClientRect().top; return __s === 90 && b.clientHeight > 0 && b.lastElementChild.textContent.includes("Second") && d >= 0 && d < 40; })()`)]),
+);
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
+  ["height:min(calc(280px*var(--ks)),calc(100vh - 80px));display:flex", "max-height:min(60vh,calc(100vh - 80px));display:flex", N.xStill, [41]],
+  ["box.scrollTop = end.offsetTop - box.offsetTop - 10;", "box.scrollTop = box.scrollHeight;", N.xStill, [41]],
+  ["if (k === repKey) return;", "", N.xReads, [41]],
+  ["new ResizeObserver(repTop)", "new ResizeObserver(() => {})", N.xReads, [41]],
   ["sent = [...sent.filter((x) => !xs.includes(x)), ...xs];", "sent.push(...xs);", N.xTwice, [37]],
   ["drafts.set(uidOf(), inp.value); showDraft(uidOf()); }", "drafts.set(uidOf(), inp.value); }", N.xTwin, [38]],
   ["if (due && !waitMs() && !pressed().length) due = 0;", "if (due && !waitMs()) due = 0;", N.xBusy, [39]],

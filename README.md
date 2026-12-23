@@ -138,10 +138,10 @@ The app takes your notes. An AI worker on your Mac answers them, so you also nee
 
 ### How it works
 1. **Point.** Press the Point key (Option+C). Click a part of any app: a button, a window, a file on the desktop. Drag a frame to pick one whole area (a widget, a panel), with its picture and the names of the parts inside it. Hold Shift to add more parts; each one gets a number. Shift-click a picked part, or its ✕ in the comment box, to take it out.
-2. **Write.** Type what should change and press Command+Return. The note waits 20 seconds in the notes list, so you can make several notes in one pass, edit them, or send now.
+2. **Write.** Type what should change and press Command+Return. The note waits 20 seconds in the Requests panel, so you can make several notes in one pass, edit them, or send now: all of them, or only the ones you pick.
 ![Claude answers on a card next to the button it is changing](docs/images/desktop-answer-light.gif)
 
-3. **The worker answers at the part.** The note goes to the AI worker for that app. Its answer comes back on a card next to the part: what it will do (working), a question with choices (asks), or what changed (done). Reply on the card, type an answer, or dictate one. If the app is closed when the answer comes, the card waits: the menu bar icon shows a count, and Review walks you through each change.
+3. **The worker answers at the part.** The note goes to the AI worker for that app. Its answer comes back on a card next to the part: what it will do (working), a question with choices (asks), or what changed (done). Reply on the card, type an answer, or dictate one. If the app is closed when the answer comes, the answer waits: the menu bar icon shows a count, and Requests > For you lists it. Every request keeps its conversation there, also after you clear it.
 
 ![The whole loop in dark mode: point, write, wait, Claude answers at the button, done](docs/images/desktop-loop-dark.gif)
 
@@ -179,10 +179,10 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 | Built with | Swift, SwiftUI and AppKit. Command Line Tools are enough; no Xcode |
 | Permissions | Accessibility (required). Screen Recording (optional: a picture of the part). The app never asks by itself; it shows one card that names the pane. Per app: Off, Name only, Name and text, or Full |
 | Point key | Option+C by default. Ctrl, Alt or Cmd with a letter or digit, or F1 to F12. The same key as the Point key in every Telic page |
-| Wait before sending | 20 s by default, 5 to 600 s |
-| Settings | Point key, wait, picture, text excerpt, Appearance (System, Light, Dark), card text size, dictation app (Superwhisper or Wispr Flow) and its key, a level for each app |
+| Send after | Normal (20 s, or `debounce_seconds` in the app's `settings.json`), 5, 15, 30 or 60 s, or only when you press Send. The same choice as in every Telic page |
+| Settings | Point key, Send after, Pop up replies, picture, text excerpt, Appearance (System, Light, Dark), card text size, dictation app (Superwhisper or Wispr Flow) and its key, a level for each app |
 | Network | None: no listener, no telemetry. The app rings the worker with `python3 mcp/server.py --wake` |
-| Tests | `swift test`: 44 tests (geometry, AX paths, routes, the Point key, the wait, the store, the icon path reader, the app levels) |
+| Tests | `swift test`: 103 tests (geometry, AX paths, routes, the Point key, the wait, the store, the rules of the Requests panel, the icon path reader, the app levels) |
 
 ### Set up the worker by hand
 Write `~/.config/telic/surfaces.json`. Set `project` to the folder where the worker works. If the file exists, add only the `desktop` entry to its list.

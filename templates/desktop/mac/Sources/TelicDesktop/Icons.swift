@@ -5,7 +5,7 @@ import TelicCore
 /// the logo's triangle only where the meaning is Telic's own (Point, the notes bullets, the settings nut). Drawn on a 24-point grid.
 /// The same path data is in templates/desktop/icons.json, for the Windows overlay.
 enum Ico: String, CaseIterable {
-    case waiting, working, asks, done, noPicture, pick, send, cancel, delete, edit, reply, mic, settings, notes, back, next, pause
+    case waiting, working, asks, done, noPicture, pick, send, cancel, delete, edit, reply, mic, settings, notes, back, next, pause, archive, failed, undo
     enum Part { case stroke(String, CGFloat), fill(String), dot(CGFloat, CGFloat, CGFloat), ring(CGFloat, CGFloat, CGFloat, CGFloat) }
     var parts: [Part] {
         switch self {
@@ -26,6 +26,9 @@ enum Ico: String, CaseIterable {
         case .back: [.stroke("M15 5 L8 12 L15 19", 2.05)]
         case .next: [.stroke("M9 5 L16 12 L9 19", 2.05)]
         case .pause: [.stroke("M9 5 L9 19 M15 5 L15 19", 2.05)]
+        case .archive: [.stroke("M3.5 4 L20.5 4 L20.5 8.5 L3.5 8.5 Z", 2.05), .stroke("M5 8.5 L5 18 Q5 20 7 20 L17 20 Q19 20 19 18 L19 8.5 M9.5 12.5 L14.5 12.5", 2.05)]
+        case .failed: [.stroke("M12 3 L21.5 20 L2.5 20 Z M12 9.5 L12 14 M12 17 L12 17.2", 2.05)]
+        case .undo: [.stroke("M8 5 L4 9 L8 13 M4 9 L14 9 Q19.5 9 19.5 14.5 Q19.5 20 14 20 L11 20", 2.05)]
         }
     }
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.33.0 (2026-12-23)
+Telic Desktop for the Mac gets the ticket queue. Windows still has the old list.
+- **One Requests panel** replaces the notes list and the review list. It has the same six views, select all, Send, Clear, Delete with Undo, and Bring back as the pages.
+- **Each request opens as a conversation in the panel**, also a cleared one. Text that you type and do not send stays with its request. Edit and Delete have keys.
+- **Questions join their request.** A question from the worker shows as "Asks you", with its choices in the conversation.
+- **Done requests go to Cleared by themselves** 2 minutes after the end, and only after you saw the result.
+- **Delete tells the worker to stop** when Undo is over, if it had the request.
+- **Settings:** Send after and Pop up replies, with the same shared keys as the pages.
+- **The reply card stays in one place (all pages, embed v18).** The owner's words: "the comment queue's close out arrows are in different places vertically depending on the length of the chat." The card has one height now, so ✔ Got it does not move. A long reply scrolls inside, from its first line. The text stays where it is while you read, also when another reply comes.
+- **For workers:** `mark_done` writes `.kit/ends.json`, a reply on an ended note sets its row to WORKING, and `server.py --wake --if-running` wakes only a worker that runs.
+
 ## 0.32.1 (2026-12-23)
 The owner's words: "the hotkey doesn't work correctly ... it does global selection". He pressed the Point key in an app that has its own Telic picker.
 - **The Point key uses the app's own picker (Mac).** Before, Telic Desktop took the key for the whole screen, and the app never got it. Now the key turns on the picker of the page in front: an app page, Site Review, or the feedback block, also when the block is closed. A second press turns it off. The page must fill at least half of the window, and the key does nothing while you type in one of its fields.

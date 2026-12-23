@@ -12,21 +12,24 @@ import TelicCore
 //   ... --cards-png FILE --text system|larger|largest   the same at a card text size
 //   TelicDesktop --access-check [--break]  check the per-app levels on the real pick code; exit 0 = PASS
 //   TelicDesktop --paste-check [--break]  send ⌘V to a text field in a Telic panel; exit 0 = PASTE-OK (--break: a plain panel, must fail)
+//   TelicDesktop --requests-check [--break]  press the keys of the Requests panel on a made-up store, off the screen; exit 0 = PASS
 //   TelicDesktop --hero-png DIR            draw the README scene (steps 1 to 5) in light and dark
-//   TelicDesktop --hover-test FILE.png [--review]  show a card (or the review list), move the pointer onto its picture, print HOVER-OK or HOVER-FAIL
+//   TelicDesktop --hover-test FILE.png  show a card, move the pointer onto its picture, print HOVER-OK or HOVER-FAIL
 //   TelicDesktop --page-key PID  do what the Point key does for that app, but only print the choice: PAGE (its own button was pressed) or SCREEN, with the time
-//   TelicDesktop --review   start with the review list open (changes whose app is closed)
+//   TelicDesktop --review   start with Requests open at For you (answers and questions)
 //   TelicDesktop --demo     start with a made-up part and the comment box open (shows the look; needs no permission)
 // Test variables: TELIC_DESKTOP_DIR (the folder for all files), TELIC_NO_WAKE=1 (never ring a worker), TELIC_KIT (the kit folder).
 
 // One copy: only the copy that holds the lock (TelicCore/OneCopy.swift) shows the menu bar icon. A second start passes its
 // request (--settings, --review, --point) to the running copy and quits. Checks, drawings and test copies show no icon.
-let testFlags: Set = ["--pick", "--hover-test", "--cards-png", "--panels-png", "--hero-png", "--settings-png", "--access-check", "--paste-check", "--page-key"]
+let testFlags: Set = ["--pick", "--hover-test", "--cards-png", "--panels-png", "--hero-png", "--settings-png", "--access-check", "--paste-check", "--requests-check", "--page-key"]
 let isTestCopy = !testFlags.isDisjoint(with: CommandLine.arguments) || !(ProcessInfo.processInfo.environment["TELIC_DESKTOP_DIR"] ?? "").isEmpty
+let isDrawing = !testFlags.subtracting(["--pick"]).isDisjoint(with: CommandLine.arguments) && (ProcessInfo.processInfo.environment["TELIC_DESKTOP_DIR"] ?? "").isEmpty
 let openRequest = Notification.Name("app.telic.desktop.open")
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let ctl = Controller()
+    // A check or a drawing never reads or writes the person's own files.
+    let ctl = Controller(root: isDrawing ? FileManager.default.temporaryDirectory.appendingPathComponent("telic-check-\(ProcessInfo.processInfo.processIdentifier)") : Store.defaultRoot())
     var item: NSStatusItem?
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -41,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [ctl = self.ctl] in ctl.debugSend(args[j + 1]); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) } }
             } else { NSApp.terminate(nil) }   // a test click closes at once: it must not leave point mode open on the screen
         } else if let i = args.firstIndex(of: "--hover-test"), i + 1 < args.count {
-            ctl.hoverTest(shot: URL(fileURLWithPath: args[i + 1]), inReview: args.contains("--review"), atEdge: args.contains("--edge"))
+            ctl.hoverTest(shot: URL(fileURLWithPath: args[i + 1]), atEdge: args.contains("--edge"))
         } else if let i = args.firstIndex(of: "--cards-png"), i + 1 < args.count {
             let size = args.firstIndex(of: "--text").flatMap { $0 + 1 < args.count ? CardTextSize(rawValue: args[$0 + 1]) : nil } ?? .system
             ctl.renderCards(to: args[i + 1], size: size); NSApp.terminate(nil)
@@ -57,12 +60,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } else if args.contains("--paste-check") {
             exit(pasteCheck(breakIt: args.contains("--break")) ? 0 : 1)
+        } else if args.contains("--requests-check") {
+            requestsCheck(breakIt: args.contains("--break")) { exit(Int32(min($0, 100))) }
         } else if let i = args.firstIndex(of: "--hero-png"), i + 1 < args.count {
             ctl.renderHero(to: args[i + 1]); NSApp.terminate(nil)
         } else if let i = args.firstIndex(of: "--settings-png"), i + 1 < args.count {
             ctl.renderSettings(to: args[i + 1], dark: args.contains("--dark")); NSApp.terminate(nil)
         } else if args.contains("--settings") { ctl.showSettings()
-        } else if args.contains("--review") { ctl.showReview()
+        } else if args.contains("--review") { ctl.showRequests(.needs)
         } else if args.contains("--demo") { ctl.demo() } else if args.contains("--point") { ctl.enterPoint() }
     }
 
@@ -78,10 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         bar.menu = menu()
         item = bar
-        // Changes whose app is closed wait here: the menu bar shows how many, and the menu opens the review.
+        // Answers and questions wait here: the menu bar shows how many, and the menu opens Requests at For you.
         ctl.onInbox = { [weak bar] n in bar?.button?.title = n > 0 ? " \(n)" : ""; bar?.button?.imagePosition = .imageLeft
-            bar?.button?.toolTip = n > 0 ? "Telic: \(n) change\(n == 1 ? "" : "s") to review" : "Telic: point at anything on the screen" }
-        ctl.onInbox?(ctl.review.items.count)   // the count from the first look, before the bar existed
+            bar?.button?.toolTip = n > 0 ? "Telic: \(n) request\(n == 1 ? "" : "s") for you" : "Telic: point at anything on the screen" }
+        ctl.onInbox?(ctl.needs)   // the count from the first look, before the bar existed
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(openFor(_:)), name: openRequest, object: nil, suspensionBehavior: .deliverImmediately)
     }
 
@@ -89,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func openFor(_ n: Notification) {
         switch n.object as? String {
         case "--settings": ctl.showSettings()
-        case "--review": ctl.showReview()
+        case "--review": ctl.showRequests(.needs)
         case "--point": ctl.enterPoint()
         default: break
         }
@@ -107,8 +112,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func point() { ctl.togglePoint() }
-    @objc func notes() { ctl.toggleList() }
-    @objc func reviewChanges() { ctl.showReview() }
+    @objc func requests() { ctl.toggleRequests() }
+    @objc func reviewChanges() { ctl.showRequests(.needs) }
     @objc func permissions() { ctl.showPermissions() }
     @objc func reload() { ctl.loadConfig(); ctl.refresh() }
     @objc func settings() { ctl.showSettings() }
@@ -127,10 +132,9 @@ extension AppDelegate: NSMenuDelegate {
         }
         if let p = ctl.keyProblem { add("✖ " + p, nil, tip: "The Point key cannot be used. Pick another one in Settings.") }
         if !AXHit.trusted() { add("◐ Accessibility is off: open the permission card", #selector(permissions), tip: "Telic needs Accessibility to see what is under the pointer") }
-        let r = ctl.review.items.count
-        if r > 0 { add("✳ Review \(r) change\(r == 1 ? "" : "s")", #selector(reviewChanges), tip: "Claude's answers whose app is closed wait here"); menu.addItem(.separator()) }
+        if ctl.needs > 0 { add("✳ For you (\(ctl.needs))", #selector(reviewChanges), tip: "Claude asks you, or has a new reply"); menu.addItem(.separator()) }
         add("◎ Point on the screen (\(ctl.model.point))", #selector(point), tip: "Point at any part of any app, then write what should change. Esc ends.")
-        add("Notes (\(ctl.model.rows.count))", #selector(notes), tip: "Your notes: the waiting ones and the ones Claude has")
+        add("Requests (\(ctl.model.requests.filter(RequestTab.all.holds).count))", #selector(requests), tip: "Every request and its conversation: what waits, what Claude has, and what is done")
         // The app in front when the menu opens (a menu bar menu does not bring Telic forward).
         if let front = NSWorkspace.shared.frontmostApplication, let b = front.bundleIdentifier, b != Bundle.main.bundleIdentifier {
             let name = front.localizedName ?? b, now = ctl.settings.access(b), own = ctl.settings.app_rules?.contains { $0.bundle_id == b } == true

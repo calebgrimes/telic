@@ -69,6 +69,8 @@ export const Q_NAMES = {
   draft: "words that are typed in a conversation and not sent stay with that request after Back and Close, and no other request shows them",
   twin: "a reply that starts on the card and goes on in the conversation is whole on the card, and Send sends all of it",
   long: "a reply over 1,000 characters is not cut: it stays in the field with the reason",
+  still: "Got it is in the same place for a short reply and a long one, and a long reply shows its first line",
+  reads: "the text of the card does not move while the person reads, and a reply that came behind a panel shows from its first line",
   backErr: "a reply that could not be saved comes back in the field with the reason",
   askDone: "a reply on a Done request with an old open question opens the request again and does not answer the question",
   winKeep: "a save from a window with an old list keeps the new note that another window saved",
@@ -107,7 +109,7 @@ export function queueRuns(check, c) {
   const quick = js(`(${c.api}.sendWait = 90000, window.__haiku = "")`), some = (k = 4) => [quick, js(Array.from({ length: k }, (_, i) => c.note(`n-${i + 1}`, `Note ${i + 1}`, c.sels[i % 3])).join(", ") + `, ${c.api}.rq.save()`), "wait=300"], put = (...a) => js(`(${c.note(...a)}, ${c.api}.rq.save())`);
   const box = (u) => `click=#rqList [data-uid="${u}"] .tq-ck input`, open = (u) => `click=#rqList [data-uid="${u}"] .tq-open`, tab = (k) => `click=#rqTabs [data-tab="${k}"]`, st = (u) => `document.querySelector('#rqList [data-uid="${u}"] .tq-st')?.dataset.st`;
   const rows = (...r) => js(`window.__ledger = "# L\\n\\n## Rows\\n| # | Request | Status | Where |\\n|---|---|---|---|\\n" + ${JSON.stringify(r.map((x) => `| ${x} |\n`).join(""))}`);
-  const said = (u, text, k = 1) => js(`(() => { const f = ${file(`threads/${u}.json`)}, o = ${thr(u)}; __mem[f] = JSON.stringify({ note: "${u}", messages: [...o, { id: "b${k}", from: "agent", text: ${JSON.stringify(text)}, at: new Date().toISOString() }] }); })()`), poll = [js(`${c.api}.rq.poll()`), "wait=400"];
+  const said = (u, text, k = 1, from = "agent") => js(`(() => { const f = ${file(`threads/${u}.json`)}, o = ${thr(u)}; __mem[f] = JSON.stringify({ note: "${u}", messages: [...o, { id: "b${k}", from: "${from}", text: ${JSON.stringify(text)}, at: new Date().toISOString() }] }); })()`), poll = [js(`${c.api}.rq.poll()`), "wait=400"];
   const send = [js(`${c.send}`), "wait=1200"], cvSt = `${n("rqCvSt")}.querySelector(".tq-st").dataset.st`, listed = `[...document.querySelectorAll("#rqList .tq-row")].map((x) => x.dataset.uid).sort().join()`, live = js(`window.__agents = [{ id: "f0f0f0f0", pid: 4242, name: ${c.name}, state: "working", status: "busy" }]`);
   const fits = (id) => `(() => { const r = ${n(id)}.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`, marks = `${c.doc}.querySelectorAll("${c.pins}, ${c.lines}").length`, gear = `click=#${c.gear}`;
   // What a second window of the page does to the store; this page does not hear of it before event().
@@ -265,10 +267,20 @@ export function queueRuns(check, c) {
     [...some(1), ...send, said("n-1", "Which way?"), ...poll, "type=#rqRepIn::abc", "click=#rqRepOpen", "wait=200", "type=#rqCvIn:: def", "click=#rqBack", "wait=100", "click=#rqX", "wait=200", "click=#rqRepGo", "wait=900", js(`window.__r1 = ${n("rqRepIn")}.value`), "click=#reqBtn", "wait=200", open("n-1"), "wait=100",
       check(Q_NAMES.twin, `${thr("n-1")}.at(-1).text === "abc def" && __r1 === "" && ${n("rqCvIn")}.value === ""`),
       js(`(${n("rqCvIn")}.value = "y".repeat(1001), ${n("rqCvIn")}.dispatchEvent(new Event("input")))`), "click=#rqCvGo", "wait=900", check(Q_NAMES.long, `${thr("n-1")}.at(-1).text === "abc def" && ${n("rqCvIn")}.value.length === 1001 && ${n("rqCvErr")}.textContent.startsWith("✖ The reply is over")`)],
+    // 21: the reply card keeps its place
+    [...some(2), ...send, said("n-1", "Ok."), ...poll, js(`window.__y = ${n("rqRepOk")}.getBoundingClientRect().top`), "click=#rqRepOk", said("n-2", "Word ".repeat(200)), ...poll,
+      check(Q_NAMES.still, `(() => { const b = ${n("rqRepMsgs")}, m = b.lastElementChild; return __y > 0 && ${n("rqRep")}.dataset.uid === "n-2" && ${n("rqRepOk")}.getBoundingClientRect().top === __y && b.scrollHeight > b.clientHeight && m.getBoundingClientRect().top >= b.getBoundingClientRect().top; })()`),
+      js(`${n("rqRepMsgs")}.scrollTop = 90`), said("n-1", "Thanks", 2, "person"), ...poll, js(`window.__s = ${n("rqRepMsgs")}.scrollTop`),
+      "click=#reqBtn", "wait=100", said("n-2", "Second ".repeat(200), 2), ...poll, "click=#reqBtn", "wait=300",
+      check(Q_NAMES.reads, `(() => { const b = ${n("rqRepMsgs")}, d = b.lastElementChild.getBoundingClientRect().top - b.getBoundingClientRect().top; return __s === 90 && b.clientHeight > 0 && b.lastElementChild.textContent.includes("Second") && d >= 0 && d < 40; })()`)],
   ];
 }
 // [find, replace, the check that must fail, its run]. The text is in the block that both pages share.
 export const Q_BREAKS = [
+  ["height:min(calc(280px*var(--tk)),calc(100vh - 80px))", "max-height:min(60vh,calc(100vh - 80px))", Q_NAMES.still, 21],
+  ["box.scrollTop = end.offsetTop - box.offsetTop - 10;", "box.scrollTop = box.scrollHeight;", Q_NAMES.still, 21],
+  ["if (k === repKey) return;", "", Q_NAMES.reads, 21],
+  ["new ResizeObserver(repTop)", "new ResizeObserver(() => {})", Q_NAMES.reads, 21],
   ["if (text.length > 1000) return", "if (false) return", Q_NAMES.long, 20],
   ["drafts[uidOf()] = $(inId).value; showDraft(uidOf()); }", "drafts[uidOf()] = $(inId).value; }", Q_NAMES.twin, 20],
   ["queue = out(queue); sent = out(sent);", "sent = out(sent);", Q_NAMES.del, 0],

@@ -67,21 +67,48 @@ public struct PointKey: Equatable {
 /// The Point key the Telic pages share: "kit.pointKey" in ~/.telic/settings.json. The pages keep each value as JSON text,
 /// so the key is a JSON string inside the string ("\"Ctrl+Alt+K\""). Empty (Default in a page's Settings) or a missing file gives nil.
 public enum SharedSettings {
-    public static var url: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".telic/settings.json") }
+    /// The shared file. TELIC_SHARED_SETTINGS replaces the path (tests), as on Windows.
+    public static var url: URL {
+        if let e = ProcessInfo.processInfo.environment["TELIC_SHARED_SETTINGS"], !e.isEmpty { return URL(fileURLWithPath: (e as NSString).expandingTildeInPath) }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".telic/settings.json")
+    }
+    /// One value as a page stores it: plain text.
+    static func value(_ key: String, _ url: URL) -> String? {
+        guard let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
+        return o[key] as? String
+    }
+    /// Writes one value. Other Settings in the file are kept.
+    static func set(_ key: String, _ value: String, _ url: URL) throws {
+        var o: [String: Any] = [:]
+        if let d = try? Data(contentsOf: url), let x = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { o = x }
+        o[key] = value
+        try writeAtomic(try JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys]), to: url)
+    }
+
+    /// Send after: "" is Normal (this app's own wait), "0" is only a press on Send, the others are seconds. An unknown value is Normal.
+    public static let sendAfterChoices = ["", "5", "15", "30", "60", "0"]
+    public static func sendAfter(_ url: URL = SharedSettings.url) -> String {
+        let v = value("kit.sendAfter", url) ?? ""
+        return sendAfterChoices.contains(v) ? v : ""
+    }
+    public static func setSendAfter(_ v: String, _ url: URL = SharedSettings.url) throws { try set("kit.sendAfter", v, url) }
+    /// The wait in seconds; nil means that only a press on Send sends.
+    public static func waitSeconds(_ choice: String, own: Int) -> Int? { choice.isEmpty ? own : choice == "0" ? nil : Int(choice) }
+
+    /// Pop up replies: on, unless a Telic page or this app turned it off ("0").
+    public static func popReplies(_ url: URL = SharedSettings.url) -> Bool { value("kit.popReplies", url) != "0" }
+    public static func setPopReplies(_ on: Bool, _ url: URL = SharedSettings.url) throws { try set("kit.popReplies", on ? "1" : "0", url) }
+
     public static func pointKey(_ url: URL = SharedSettings.url) -> String? {
-        guard let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-              let raw = o["kit.pointKey"] as? String, let v = try? JSONSerialization.jsonObject(with: Data(raw.utf8), options: .fragmentsAllowed) as? String,
+        guard let raw = value("kit.pointKey", url), let v = try? JSONSerialization.jsonObject(with: Data(raw.utf8), options: .fragmentsAllowed) as? String,
               !v.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return v
     }
     /// Writes the shared Point key the way a page does (JSON text inside the string). nil means Default: every page and
     /// the overlay go back to their own key. Other Settings in the file are kept.
     public static func setPointKey(_ text: String?, _ url: URL = SharedSettings.url) throws {
-        var o: [String: Any] = [:]
-        if let d = try? Data(contentsOf: url), let x = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { o = x }
         let inner = try JSONSerialization.data(withJSONObject: text ?? "", options: .fragmentsAllowed)
-        o["kit.pointKey"] = String(decoding: inner, as: UTF8.self)
-        try writeAtomic(try JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys]), to: url)
+        try set("kit.pointKey", String(decoding: inner, as: UTF8.self), url)
     }
     /// The overlay's key: the shared key first, so a page and the overlay always use one key. Then the overlay's own point_key, then the default.
     public static func choose(shared: String?, own: String?) -> String? { shared ?? own }

@@ -138,6 +138,12 @@ BREAKS = {
                         "TV reply refuses a note id that is not a number and a text over 1,000 characters before it runs anything"),
     "tv replies parse": ("import adapters.fire_tv as f; f.FireTV.parse_replies = staticmethod(lambda out: [])",
                          "TV answers and collect hand over the person's thread replies, once each, as kind reply"),
+    "reopened row": ("import adapters.desktop as d; d.Desktop.reopen = lambda self, ids: set()",
+                     "a reply on an ended desktop note sets its row back to WORKING when answers gives it; a reply on a deleted note does not"),
+    "end record": ("import adapters.desktop as d; del d.Desktop.mark_done",
+                   "desktop mark_done records the time and the count of each end in .kit/ends.json, and a refused call changes no count"),
+    "deleted owner": ("server.doorbell.can_hear = lambda claude, s: True",
+                      "a stop message on a deleted handed-off note starts no owner at a plain --wake or collect"),
     "desktop store": ("import adapters.desktop as d; d.Desktop.kit = property(lambda self: __import__('pathlib').Path(self.s['project']) / '.kit')",
                       "desktop collect reads the store's .kit/notes.json (not the project): the sent and waiting notes, valid, once each, with a WORKING row for each"),
     "question length": ("server.question_ok = lambda text, choices: None",
@@ -657,11 +663,45 @@ def desktop_checks(c, check, valid, tmp):
           lambda: not bad and not bad2 and f"| {ids[1]} |" in (store / "changes.md").read_text(encoding='utf-8')
           and f"DONE 4be91c0" in (store / "changes.md").read_text(encoding='utf-8') and (store / ".kit" / "whats-new.json").is_file()
           and not (tmp / "deskproj" / ".kit").exists())
+    nf = store / ".kit" / "notes.json"
+    before, rows = nf.read_text(encoding='utf-8'), (store / "changes.md").read_text(encoding='utf-8')
+
+    def says(mid):
+        t = json.loads(th.read_text(encoding='utf-8'))
+        t["messages"].append({"id": mid, "from": "person", "text": "Not right yet.", "at": "2026-12-19T15:20:00Z"})
+        th.write_text(json.dumps(t), encoding='utf-8')
+        return c.call("answers", {"surface": "test-desktop"})[0]["answers"]
+    nf.write_text(json.dumps({"notes": [dict(n, status="dropped") if n["id"] == ids[1] else n for n in json.loads(before)["notes"]]}), encoding='utf-8')
+    g = says("p2")
+    same = (store / "changes.md").read_text(encoding='utf-8') == rows
+    nf.write_text(before, encoding='utf-8')
+    g2 = says("p3")
+    row = next(x for x in (store / "changes.md").read_text(encoding='utf-8').splitlines() if x.startswith(f"| {ids[1]} |"))
+    check(BREAKS["reopened row"][1], lambda: same and len(g) == 1 and "row" not in g[0] and "| WORKING |" in row and "WORKING" in g2[0]["row"])
+    c.call("mark_done", {"surface": "test-desktop", "note_ids": [ids[1]], "commit": "4be91c0"})
+    _, bad = c.call("mark_done", {"surface": "test-desktop", "note_ids": [ids[1], "no-such-note"]})
+    ef = store / ".kit" / "ends.json"
+    ends = json.loads(ef.read_text(encoding='utf-8')) if ef.is_file() else {}
+    check(BREAKS["end record"][1], lambda: bad and list(ends) == [ids[1]] and ends[ids[1]]["count"] == 2 and ends[ids[1]]["at"].endswith("Z"))
 
 
 def desktop_wake_check(check, tmp, env, stub_calls):
     """server.py --wake: the one-shot the overlay runs. The line holds the surface name and a count, never note text."""
     before = len(stub_calls("--bg"))
+    r0 = subprocess.run([sys.executable, str(MCP / "server.py"), "--config", str(tmp / "surfaces.json"), "--wake", "test-desktop", "--if-running"],
+                        env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    check("server.py --wake --if-running starts no worker when none runs",
+          lambda: r0.returncode == 0 and '"not-running"' in r0.stdout and len(stub_calls("--bg")) == before)
+    from adapters.desktop import Desktop
+    real = os.environ.get("TELIC_DESKTOP_DIR"); os.environ["TELIC_DESKTOP_DIR"] = str(tmp / "stop-desk")  # never the person's own folder
+    ad = Desktop({"id": "stop", "name": "Stop", "adapter": "desktop", "project": str(tmp), "worker": "w", "state": str(tmp / "stop")})
+    ad.threads.mkdir(parents=True, exist_ok=True)
+    (ad.threads / "n1.json").write_text('{"messages": [{"id": "p1", "from": "person", "text": "Stop"}]}', encoding="utf-8")
+    heard = []
+    for st in ("sent", "dropped"):
+        (ad.kit / "notes.json").write_text(json.dumps({"notes": [{"id": "n1", "status": st}]}), encoding="utf-8"); heard += [ad.replies_waiting(), ad.replies_waiting(stops=True)]
+    os.environ.pop("TELIC_DESKTOP_DIR") if real is None else os.environ.__setitem__("TELIC_DESKTOP_DIR", real)
+    check("the stop message of a deleted note counts as a waiting reply only for a worker that runs", lambda: heard == [True, True, False, True])
     r = subprocess.run([sys.executable, str(MCP / "server.py"), "--config", str(tmp / "surfaces.json"), "--wake", "test-desktop", "--count", "2"],
                        env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
     b = stub_calls("--bg")
@@ -705,6 +745,19 @@ def handoff_checks(c, check, tmp, env, stub_calls):
     rung = (tmp / "calls.jsonl").read_text(encoding='utf-8').splitlines()[n_calls:]
     check(BREAKS["owner replies"][1],
           lambda: not bad and not any(x.get("id") == "p9" for x in a.get("answers", [])) and any(x.startswith(("[\"attach\"", "[\"--bg\"")) for x in rung))
+    nf = store / ".kit" / "notes.json"
+    keep = nf.read_text(encoding='utf-8')
+    nf.write_text(json.dumps({"notes": [dict(n, status="dropped") if n["id"] == ids[1] else n for n in json.loads(keep)["notes"]]}), encoding='utf-8')
+    t["messages"].append({"id": "p10", "from": "person", "text": "The person deleted this request.", "at": "2026-12-20T10:01:00Z"})
+    th.write_text(json.dumps(t), encoding='utf-8')
+    agents = (tmp / "agents.json").read_text(encoding='utf-8')
+    (tmp / "agents.json").write_text("[]", encoding='utf-8')      # the owner does not run now
+    n_calls = len((tmp / "calls.jsonl").read_text(encoding='utf-8').splitlines())
+    a, bad = c.call("answers", {"surface": "test-desktop"})
+    rung = (tmp / "calls.jsonl").read_text(encoding='utf-8').splitlines()[n_calls:]
+    (tmp / "agents.json").write_text(agents, encoding='utf-8')
+    nf.write_text(keep, encoding='utf-8')
+    check(BREAKS["deleted owner"][1], lambda: not bad and not any(x.startswith(("[\"attach\"", "[\"--bg\"", "[\"stop\"")) for x in rung))
     q, _ = c.call("ask", {"surface": "test-desktop", "question": "Send TextEdit notes to app1 from now on?", "choices": ["Yes, always", "No"], "part": ids[1]})
     args = {"surface": "test-desktop", "ask_id": q["id"], "project": str(app1), "bundle_id": "com.apple.TextEdit"}
     n1, bad1 = c.call("route", args)
