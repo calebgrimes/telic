@@ -541,6 +541,7 @@ public final class RequestBook {
             for i in t.items where i.tell && (has?.contains(i.id) != false || rows[i.id] != nil) {
                 if let r = rows[i.id], r.end != nil, Self.row(r, ends[i.id]) != i.row { continue }
                 stay.insert(i.id)
+                if store.thread(name, note: i.id).last?.text == Self.stopLine { continue }     // a save below failed after it was sent: say it once
                 do { try store.addPersonMessage(name, note: i.id, text: Self.stopLine); rings[name] = rings[name] ?? false }
                 catch { trouble = "Deleted here, but Claude did not hear it: \(error.localizedDescription)" }
             }

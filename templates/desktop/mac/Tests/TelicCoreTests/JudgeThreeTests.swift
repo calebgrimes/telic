@@ -85,3 +85,13 @@ private extension Desk {
     #expect(d.store.questions(d.sf)[0].answer == "A")
     #expect(d.book.takeRings() == ["desktop"])
 }
+
+@Test func aFailedSaveDoesNotRepeatTheStop() throws {
+    let d = Desk(), n = d.sent(), dir = d.store.dir(d.sf).path, stops = { d.store.thread(d.sf, note: n.id).filter { $0.text == RequestBook.stopLine }.count }
+    d.row(n, "WORKING"); try d.book.delete([d.key(n)], now: d.now)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir)      // the thread can be written, requests.json can not
+    d.wait(30); d.wait(1); d.wait(1)
+    #expect(stops() == 1 && d.book.trouble != nil)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir)
+    d.wait(1); #expect(stops() == 1)
+}
