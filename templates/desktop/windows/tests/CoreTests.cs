@@ -1077,7 +1077,7 @@ namespace Telic
             Case("the stop message goes once, also when the notes cannot be saved", (d, ok) =>
             {
                 var n = d.Sent(); d.Book.Delete(d.Keys(n), d.Now); d.Now = d.Now.AddSeconds(12);
-                using (new FileStream(d.Store.RequestsPath(Desk.Sf), FileMode.Open, FileAccess.Read, FileShare.Read)) { d.Look(); d.Look(); ok(d.Book.TakeTrouble() != null, "it says so"); }
+                using (new FileStream(d.Store.RequestsPath(Desk.Sf), FileMode.Open, FileAccess.Read, FileShare.Read)) { d.Look(); d.Look(); d.Look(); ok(d.Book.TakeTrouble() != null, "it says so"); ok(d.Thread(n) == RequestBook.StopLine, "three looks, one message"); }
                 d.Look(); ok(d.Thread(n) == RequestBook.StopLine && d.Book.Requests.Count == 0, "once: " + d.Store.Thread(Desk.Sf, Desk.Id(n)).Count);
             });
             Case("the times of a row and of a conversation", (d, ok) =>
