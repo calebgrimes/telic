@@ -198,7 +198,7 @@ namespace Telic
                 Check("shared key: an invalid key is refused, the default Alt+C is used (as the Mac does)", PointKey.Parse(badKey) == null && PointKey.Default().Text == "Alt+C");
             }
             finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
-            SettingsWindowCases();
+            SettingsWindowCases(); SharedCases();
             Same("settings: debounce is clamped",Settings.FromJson("{\"debounce_seconds\": 9000}").Wait, 600);
             Same("settings: default wait is 20", Settings.FromJson("").Wait, 20);
             var st = Settings.FromJson("{\"picture\": false, \"text_excerpt\": false, \"debounce_seconds\": 1, \"point_key\": \"Ctrl+F2\"}");
@@ -245,6 +245,33 @@ namespace Telic
             Same("window: pressed Ctrl+Alt+K", PointKey.FromPress(true, true, false, "K").Text, "Ctrl+Alt+K");
             Check("window: a plain letter or Shift alone is refused", PointKey.FromPress(false, false, false, "P") == null && PointKey.FromPress(false, false, true, "P") == null);
             Same("window: F5 alone is allowed", PointKey.FromPress(false, false, false, "F5").Text, "F5");
+        }
+
+        // ---- Send after and Pop up replies: plain text in the file that the Telic pages share ----
+        static void SharedCases()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "telic-shared-" + Guid.NewGuid().ToString("N")), f = Path.Combine(dir, "settings.json");
+            Directory.CreateDirectory(dir);
+            try
+            {
+                Check("shared: no file is Normal and on", SharedSettings.SendAfter(f) == "" && SharedSettings.PopReplies(f));
+                File.WriteAllText(f, "{\"kit.sendAfter\": \"30\", \"kit.popReplies\": \"0\", \"kit.labels\": \"true\"}");
+                Check("shared: the plain text that a page writes", SharedSettings.SendAfter(f) == "30" && !SharedSettings.PopReplies(f));
+                SharedSettings.SetSendAfter(f, "0"); SharedSettings.SetPopReplies(f, true); var o = Json.Obj(Json.Parse(File.ReadAllText(f)));
+                Check("shared: it is written as plain text, and the other keys stay", Json.Str(o, "kit.sendAfter") == "0" && Json.Str(o, "kit.popReplies") == "1" && Json.Str(o, "kit.labels") == "true");
+                File.WriteAllText(f, "{\"kit.sendAfter\": \"7\"}"); Same("shared: an unknown wait is Normal", SharedSettings.SendAfter(f), "");
+                File.WriteAllText(f, "not json"); Check("shared: a damaged file is Normal and on, and is not written over", SharedSettings.SendAfter(f) == "" && SharedSettings.PopReplies(f) && Fails(() => SharedSettings.SetSendAfter(f, "5")) && File.ReadAllText(f) == "not json");
+            }
+            finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
+            Check("shared: Normal is the own wait, 0 is only a press on Send", SharedSettings.WaitSeconds("", 20) == 20 && SharedSettings.WaitSeconds("5", 20) == 5 && SharedSettings.WaitSeconds("0", 20) == null);
+            Same("shared: the same choices as the Mac", string.Join(",", SharedSettings.SendAfterChoices), ",5,15,30,60,0");
+            var w = new Wait(null); var t = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
+            Same("wait: only a press on Send", w.Tick(t, 1, false).ToString(), "Manual"); Same("wait: also a day later", w.Tick(t.AddDays(1), 1, false).ToString(), "Manual");
+            w.Change(5, t); Same("wait: a new choice counts at once", w.Tick(t.AddSeconds(1), 1, false).ToString(), "Counting(4)");
+            w.Change(5, t.AddSeconds(3)); Same("wait: the same choice does not start it again", w.Tick(t.AddSeconds(3), 1, false).ToString(), "Counting(2)");
+            w.Change(null, t); Same("wait: back to a press on Send", w.Tick(t.AddSeconds(9), 1, false).ToString(), "Manual");
+            foreach (var k in new[] { "question", "done", "agent" }) Check("cards: Pop up replies off, no " + k + " card", !CardRules.Floats(k, "DONE", false));
+            Check("cards: a notice of the app itself still shows", CardRules.Floats("notice", "", false));
         }
 
         // ---- the wait ----

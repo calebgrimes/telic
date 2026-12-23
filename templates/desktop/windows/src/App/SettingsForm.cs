@@ -13,11 +13,10 @@ namespace Telic
         readonly Controller ctl;
         readonly double scale;
         readonly Button keyBtn, resetBtn, dictBtn;
-        readonly ComboBox sizeBox, engineBox, lookBox;
+        readonly ComboBox sizeBox, engineBox, lookBox, sendBox;
         static readonly string[] SizeKeys = { "system", "larger", "largest" }, EngineKeys = { "", "superwhisper", "wisprflow" }, LookKeys = { "", "light", "dark" };
         bool dictRec;
-        readonly NumericUpDown waitBox;
-        readonly TelicToggle pictureBox, excerptBox;
+        readonly TelicToggle pictureBox, excerptBox, popBox;
         readonly IconText problem, keyStatus, uiaStatus;
         readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer();
         Control host; int hostX, hostY;     // rows are drawn inside a group panel; Add takes screen-of-the-form positions
@@ -29,14 +28,14 @@ namespace Telic
             ctl = c; scale = Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea);
             Text = "Telic settings"; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; MinimizeBox = false; Ui.Skin(this);
-            ClientSize = new Size(S(460), S(548));
+            ClientSize = new Size(S(460), S(592));
             host = this;
 
             var head = Ui.Say("settings", "Settings", 18 * scale, true, Theme.Ink, scale); head.Tint = Theme.Accent; head.IconPx = S(22);
             Add(head, 16, 12, 428, 28); Ui.Tip(head, "Telic settings. They save as you change them.");
             var sub = Ui.Lbl("Telic Desktop \u00B7 hover a row to see what it does", 12 * scale, false, Theme.Mute); Add(sub, 16, 40, 428, 18);
 
-            Group(64, 198);
+            Group(64, 242);
             string keyWhy = "Press this key over any app to point at a part. It is the same key in every Telic page. Click the button, then press the new key. Esc cancels.";
             keyBtn = Ui.Soft("", "", scale);
             keyBtn.Click += (s, e) => { if (ctl.Recording) StopRecording(); else StartRecording(); };
@@ -49,35 +48,36 @@ namespace Telic
             Add(problem, 24, 106, 410, 20);
             Line(24, 128);
 
-            waitBox = new NumericUpDown { Minimum = 5, Maximum = 600, Increment = 5, Font = Ui.F(14 * scale, false) }; Ui.Field(waitBox);
-            waitBox.ValueChanged += (s, e) => Changed();
-            Row("Wait before sending", "After your last note, Telic waits this long, then sends all notes at once. A new note starts the wait again. 5 to 600 seconds.", 130, waitBox, 322, 90, 30);
-            var sec = Ui.Lbl("s", 14 * scale, false, Theme.Ink); Add(sec, 416, 137, 20, 24); Ui.Tip(sec, "seconds");
+            sendBox = Combo("Normal", "5 s", "15 s", "30 s", "60 s", "Only when I press Send");
+            Row("Send after", "Telic waits this long after your last request, then sends them all. The Telic pages use the same choice. Normal is this app's own wait (debounce_seconds in settings.json).", 130, sendBox, 246, 184, 30);
             Line(24, 174);
 
-            pictureBox = Toggle(); excerptBox = Toggle();
-            Row("Picture of the part", "A small picture of the part goes with the note. It stays on this computer.", 174, pictureBox, 330, 100, 30);
+            popBox = Toggle();
+            Row("Pop up replies", "On: a card opens when a reply comes. Off: only the count changes, and the reply waits in Requests. The Telic pages use the same choice.", 174, popBox, 330, 100, 30);
             Line(24, 218);
-            Row("A little of its text", "A short piece of the part's own text goes with the note, so the worker can find it.", 218, excerptBox, 330, 100, 30);
+            pictureBox = Toggle(); excerptBox = Toggle();
+            Row("Picture of the part", "A small picture of the part goes with the note. It stays on this computer.", 218, pictureBox, 330, 100, 30);
+            Line(24, 262);
+            Row("A little of its text", "A short piece of the part's own text goes with the note, so the worker can find it.", 262, excerptBox, 330, 100, 30);
 
-            Group(274, 176);
+            Group(318, 176);
             lookBox = Combo("System", "Light", "Dark");
-            Row("Appearance", "Light or dark panels. System follows the Windows app mode (Settings, Personalization, Colors).", 274, lookBox, 330, 100, 30);
-            Line(24, 318);
-            sizeBox = Combo("System", "Larger", "Largest");
-            Row("Card text size", "The text on the cards that come back. System is the Windows text size. Larger adds 3 points, Largest adds 6. The text, the card and the picture grow together.", 318, sizeBox, 330, 100, 30);
+            Row("Appearance", "Light or dark panels. System follows the Windows app mode (Settings, Personalization, Colors).", 318, lookBox, 330, 100, 30);
             Line(24, 362);
-            engineBox = Combo("Off", "Superwhisper", "Wispr Flow");
-            Row("Dictation", "A mic button on each card presses your dictation app's key for you. Pick the app, then record the key it listens for (set in that app). Off hides the mic button.", 362, engineBox, 306, 124, 30);
+            sizeBox = Combo("System", "Larger", "Largest");
+            Row("Card text size", "The text on the cards that come back. System is the Windows text size. Larger adds 3 points, Largest adds 6. The text, the card and the picture grow together.", 362, sizeBox, 330, 100, 30);
             Line(24, 406);
+            engineBox = Combo("Off", "Superwhisper", "Wispr Flow");
+            Row("Dictation", "A mic button on each card presses your dictation app's key for you. Pick the app, then record the key it listens for (set in that app). Off hides the mic button.", 406, engineBox, 306, 124, 30);
+            Line(24, 450);
             dictBtn = Ui.Soft("", "", scale);
             dictBtn.Click += (s, e) => { if (dictRec) StopRecording(); else StartDictRecording(); };
-            Row("Dictation key", "The key your dictation app listens for. Click the button, then press it (Ctrl or Alt with a letter or digit, or F1 to F12). Esc cancels.", 406, dictBtn, 306, 124, 30);
+            Row("Dictation key", "The key your dictation app listens for. Click the button, then press it (Ctrl or Alt with a letter or digit, or F1 to F12). Esc cancels.", 450, dictBtn, 306, 124, 30);
 
             host = this; hostX = 0; hostY = 0;
-            var need = Ui.Lbl("What Telic needs on this computer", 13 * scale, true, Theme.Ink); Add(need, 16, 464, 428, 22);
+            var need = Ui.Lbl("What Telic needs on this computer", 13 * scale, true, Theme.Ink); Add(need, 16, 508, 428, 22);
             keyStatus = Ui.Say("done", "", 14 * scale, true, Theme.Accent, scale); uiaStatus = Ui.Say("done", "", 14 * scale, true, Theme.Accent, scale);
-            Add(keyStatus, 16, 490, 428, 24); Add(uiaStatus, 16, 516, 428, 24);
+            Add(keyStatus, 16, 534, 428, 24); Add(uiaStatus, 16, 560, 428, 24);
             Ui.Tip(need, "Windows gives Telic no permission screens. These two lines show that Telic can use its key and read other apps.");
             Ui.Tip(keyStatus, "Windows gives the Point key to one app. If another app has it, Telic keeps the old key and says so here.");
             Ui.Tip(uiaStatus, "UI Automation is how Telic reads the part under the pointer. Windows asks for no permission. It cannot read an app that runs as administrator, unless Telic runs as administrator too.");
@@ -133,7 +133,7 @@ namespace Telic
         void Changed()
         {
             if (loading) return;
-            Say(ctl.SaveSettings((int)waitBox.Value, pictureBox.Checked, excerptBox.Checked, SizeKeys[Math.Max(0, sizeBox.SelectedIndex)], EngineKeys[Math.Max(0, engineBox.SelectedIndex)], LookKeys[Math.Max(0, lookBox.SelectedIndex)]));
+            Say(ctl.SaveShared(SharedSettings.SendAfterChoices[Math.Max(0, sendBox.SelectedIndex)], popBox.Checked) ?? ctl.SaveSettings(pictureBox.Checked, excerptBox.Checked, SizeKeys[Math.Max(0, sizeBox.SelectedIndex)], EngineKeys[Math.Max(0, engineBox.SelectedIndex)], LookKeys[Math.Max(0, lookBox.SelectedIndex)]));
         }
 
         // ---- the Point key: press the new key ----
@@ -186,7 +186,8 @@ namespace Telic
                 bool rec = ctl.Recording && !dictRec;
                 keyBtn.Text = rec ? "Press a key\u2026" : ctl.KeyText;
                 keyBtn.ForeColor = rec ? Theme.Agent : Theme.Ink;
-                if (!waitBox.Focused) waitBox.Value = Math.Min(Math.Max(ctl.WaitSeconds, 5), 600);
+                string normal = "Normal (" + ctl.NormalWait + " s)"; if ((string)sendBox.Items[0] != normal) sendBox.Items[0] = normal;
+                sendBox.SelectedIndex = Array.IndexOf(SharedSettings.SendAfterChoices, ctl.SendAfter); popBox.Checked = ctl.PopReplies;      // an open window follows the file, so it never writes an old choice back
                 pictureBox.Checked = ctl.PictureOn; excerptBox.Checked = ctl.ExcerptOn;
                 int si = Array.IndexOf(SizeKeys, ctl.CardText), ei = Array.IndexOf(EngineKeys, ctl.DictationEngine), li = Array.IndexOf(LookKeys, ctl.Appearance);
                 sizeBox.SelectedIndex = Math.Max(0, si); engineBox.SelectedIndex = Math.Max(0, ei); lookBox.SelectedIndex = Math.Max(0, li);

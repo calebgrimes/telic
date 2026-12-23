@@ -80,7 +80,7 @@ namespace Telic
             settings = Settings.FromJson(ReadOrNull(store.SettingsPath));
             Theme.Setting = AppearanceRule.Normalize(settings.Appearance); shownDark = Theme.Dark;
             routes = Routes.FromJson(ReadOrNull(store.RoutesPath));
-            wait = new Wait(settings.Wait);
+            ReadShared(); wait = new Wait(WaitFor());
             seen = store.AppState();
             sync.CreateControl(); var h = sync.Handle;
             hot.Pressed += TogglePoint;
@@ -156,7 +156,12 @@ namespace Telic
         bool recording;
 
         public bool Recording { get { return recording; } }
-        public int WaitSeconds { get { return settings.Wait; } }
+        public int NormalWait { get { return settings.Wait; } }
+        // The shared settings of the Telic pages, read once a second.
+        public string SendAfter = "";
+        public bool PopReplies = true;
+        void ReadShared() { string f = SharedSettings.Path(); SendAfter = SharedSettings.SendAfter(f); PopReplies = SharedSettings.PopReplies(f); }
+        int? WaitFor() { return SharedSettings.WaitSeconds(SendAfter, settings.Wait); }
         public bool PictureOn { get { return settings.Picture; } }
         public bool ExcerptOn { get { return settings.TextExcerpt; } }
         public string Appearance { get { return AppearanceRule.Normalize(settings.Appearance); } }
@@ -217,15 +222,28 @@ namespace Telic
             return null;
         }
 
-        public string SaveSettings(int waitSeconds, bool picture, bool excerpt, string cardText, string engine, string appearance)
+        /// <summary>Save the two shared settings, when the person changed them. Returns null, or the reason they were not saved.</summary>
+        public string SaveShared(string sendAfter, bool pops)
         {
-            settings.DebounceSeconds = Settings.ClampWait(waitSeconds); settings.Picture = picture; settings.TextExcerpt = excerpt;
+            string f = SharedSettings.Path();
+            try
+            {
+                if (sendAfter != SendAfter) SharedSettings.SetSendAfter(f, sendAfter);
+                if (pops != PopReplies) SharedSettings.SetPopReplies(f, pops);
+                return null;
+            }
+            catch (Exception ex) { return "Not saved: " + ex.Message; }
+            finally { ReadShared(); if (wait != null) wait.Change(WaitFor(), DateTime.UtcNow); }
+        }
+
+        public string SaveSettings(bool picture, bool excerpt, string cardText, string engine, string appearance)
+        {
+            settings.Picture = picture; settings.TextExcerpt = excerpt;
             bool redraw = CardTextSize.Normalize(cardText) != CardText || (engine.Length == 0 ? null : engine) != settings.DictationEngine;
             settings.Appearance = AppearanceRule.Normalize(appearance); Theme.Setting = settings.Appearance;   // the next tick builds the panels again in the new look
             settings.CardText = CardTextSize.Normalize(cardText); settings.DictationEngine = engine.Length == 0 ? null : engine;
             try { settings.Save(store.SettingsPath); }
             catch (Exception ex) { return "Not saved: " + ex.Message; }
-            finally { wait = new Wait(settings.Wait); }
             if (redraw) RedrawCards();
             return null;
         }
@@ -573,7 +591,8 @@ namespace Telic
             try
             {
                 if (Theme.Dark != shownDark) Rethink();
-                ApplyKey(false);
+                ApplyKey(false); ReadShared();
+                wait.Change(WaitFor(), DateTime.UtcNow);       // a Telic page changed Settings > Send after
                 var rs = File.GetLastWriteTimeUtc(store.RoutesPath);
                 if (rs != routesStamp) ReadRoutes(rs);   // a new route line works within a second
                 int queued = 0;
@@ -672,7 +691,7 @@ namespace Telic
                 string count = queued + (queued == 1 ? " note" : " notes");
                 if (autoBlocked) { ico = "cancel"; t = "NOT SENT  " + count + " kept"; }
                 else if (w.Kind == Wait.Kind.Counting) t = "WAIT  " + count + "  \u00B7  " + w.Seconds + " s";
-                else t = "WAIT  " + count + "  \u00B7  paused";
+                else t = "WAIT  " + count + (w.Kind == Wait.Kind.Manual ? "  \u00B7  press Send" : "  \u00B7  paused");
                 chip.Set(ico, t, true, "The wait before the notes go. Click to edit, delete or send now.");
                 return;
             }
@@ -831,25 +850,26 @@ namespace Telic
         {
             bool first = firstRead; firstRead = false;
             var all = DueItems(surfaces);
+            Func<CardItem, bool> pops = c => CardRules.Floats(c.Kind, c.Word, PopReplies);
             if (first && !File.Exists(store.AppStatePath))    // no memory file yet: old answers are history, not news. Questions stay.
             {
                 foreach (var c in all) if (c.Kind != "question") foreach (var k in c.SeenKeys) if (!seen.Contains(k)) seen.Add(k);
                 try { store.SaveAppState(seen); } catch (Exception ex) { Say("\u2716 could not save app-state.json: " + ex.Message, true, 8); }
                 all.RemoveAll(c => c.Kind != "question");
             }
-            var live = new HashSet<string>(all.Select(c => c.Key));
+            var live = new HashSet<string>(all.Where(pops).Select(c => c.Key));
             var waiting = new List<CardItem>();
             foreach (var c in all)
             {
-                if (cards.ContainsKey(c.Key)) continue;
+                if (cards.ContainsKey(c.Key) && pops(c)) continue;
                 // only a question and a finished change float; a progress reply goes quietly to the review list
-                bool floats = c.Floats && !parked.Contains(c.Key) && (evaluated.Contains(c.Key) && tickCount % 5 != 0 ? false : OnScreen(c));
+                bool floats = pops(c) && !parked.Contains(c.Key) && (evaluated.Contains(c.Key) && tickCount % 5 != 0 ? false : OnScreen(c));
                 evaluated.Add(c.Key);
                 if (floats) NewCard(c, first);
                 else
                 {
                     waiting.Add(c);
-                    if (c.Floats && !first && tray != null && notified.Add(c.Key)) Notify(c);
+                    if (pops(c) && !first && tray != null && notified.Add(c.Key)) Notify(c);
                 }
             }
             foreach (var k in new List<string>(cards.Keys))

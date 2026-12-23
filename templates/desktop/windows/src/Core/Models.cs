@@ -137,22 +137,27 @@ namespace Telic
     /// <summary>The wait before the batch goes. Pure: the app calls Tick once a second.</summary>
     public class Wait
     {
-        public enum Kind { Idle, Paused, Counting, Fire }
+        public enum Kind { Idle, Paused, Manual, Counting, Fire }
         public class State
         {
             public Kind Kind; public int Seconds;
             public override string ToString() { return Kind == Kind.Counting ? "Counting(" + Seconds + ")" : Kind.ToString(); }
         }
-        public readonly int Seconds;
+        /// <summary>Null: the notes go only when the person presses Send.</summary>
+        public int? Seconds { get; private set; }
         DateTime? deadline;
-        public Wait(int seconds) { Seconds = seconds; }
+        public Wait(int? seconds) { Seconds = seconds; }
 
-        public void Restart(DateTime now) { deadline = now.AddSeconds(Seconds); }
+        public void Restart(DateTime now) { deadline = Seconds == null ? (DateTime?)null : now.AddSeconds(Seconds.Value); }
+
+        /// <summary>A new Send after choice counts at once: the full new wait starts.</summary>
+        public void Change(int? s, DateTime now) { if (s != Seconds) { Seconds = s; Restart(now); } }
 
         public State Tick(DateTime now, int count, bool busy)
         {
             if (count == 0) { deadline = null; return new State { Kind = Kind.Idle }; }
             if (busy) { deadline = null; return new State { Kind = Kind.Paused }; }
+            if (Seconds == null) return new State { Kind = Kind.Manual };
             if (deadline == null) Restart(now);
             double left = (deadline.Value - now).TotalSeconds;
             if (left <= 0) { deadline = null; return new State { Kind = Kind.Fire }; }
