@@ -776,7 +776,7 @@ try {
       code ||= ok ? 0 : 1;
     }
   } else {
-    // ONLY=6 runs one page only (0 = the first page, 1 to 6 = visit2 to visit7, 7 to 27 = the ticket queue, 28 to 34 = who does the work)
+    // ONLY=6 runs one page only (0 = the first page, 1 to 6 = visit2 to visit7, 7 to 27 = the ticket queue, 28 to 40 = who does the work)
     const lines = [[false, steps], [true, visit2], [true, visit3], [true, visit4], [true, visit5], [true, visit6], [true, visit7], ...QR.map((l) => [true, l])].flatMap(([g, l], i) => !process.env.ONLY || process.env.ONLY.split(",").includes(String(i)) ? runOnce(null, g, l) : []).concat(sameBlocks()), failed = lines.filter((l) => l.startsWith("✖"));
     console.log(lines.join("\n"));
     console.log(`${failed.length ? "✖" : "✔"} ${lines.length - failed.length} PASS, ${failed.length} FAIL`);

@@ -1183,7 +1183,7 @@ function parseLedger(md) {
 // The page's own part of "who does the work": its copy for another AI, and how a panel opens.
 const AK = {
   api: window.__review, kind: "site", sees: "this site's folder", ready: () => ready && !!D?.fs, off: () => (D?.fs ? "Turn on full access first: click Requests." : "Open this page in the desktop app to link an AI."),
-  why: async () => ((await run("git", ["-C", abs(SITE.dir), "rev-parse", "--verify", "HEAD"])).code === 0 ? "" : "This site's folder has no git history, so another AI cannot get a safe copy. Only Claude can work here."),
+  why: async () => { const r = await run("git", ["-C", abs(SITE.dir), "ls-tree", "--name-only", "HEAD", "."]); return r.code === 0 && r.out.trim() ? "" : "The files of this site are not in a git commit, so another AI cannot get a safe copy. Only Claude can work here."; }, // ls-tree: a folder that git ignores has a history but no files in it
   copy: async (dir, keep) => { // a git worktree: the last commit of the site's repository, outside the live folder
     const w = dir + "/files", r = await run("/bin/sh", ["-c", `cd "$0" && ${keep ? "" : 'git worktree prune && { [ ! -e "$1/.git" ] || git worktree remove --force "$1"; } && git worktree add --detach "$1" HEAD && '}echo "IN=$(git rev-parse --show-prefix)"`, abs(SITE.dir), w]), m = r.out.match(/IN=(.*)/);
     if (r.code !== 0 || !m) throw new Error("No copy of the site could be made: " + (r.err || r.out).trim().slice(0, 400)); return (w + "/" + m[1].trim()).replace(/\/$/, "");
@@ -1213,15 +1213,17 @@ const AW = (() => {
   const busy = (a, b) => Object.assign(new Error(a === b ? `${agm(a)} finishes its last batch first. These go next.` : `${agm(a)} finishes its requests first. Then ${agm(b)} gets these.`), { busy: true });
   let ran = load("ran", null), telling = 0; const ranBy = () => ran?.k || agent;
   async function otherRuns() { // the start time too: after a restart another program can have the number
-    let n = 0; try { n = parseInt(await D.fs.readFile(inDir("agent.pid"), "utf8"), 10); } catch {} if (!(n > 1) || ran?.pid !== n || !ran.at) return false;
+    ran = load("ran", ran); let n = 0; try { n = parseInt(await D.fs.readFile(inDir("agent.pid"), "utf8"), 10); } catch {} if (!(n > 1) || ran?.pid !== n || !ran.at) return false;
     return (await run("/bin/ps", ["-p", String(n), "-o", "lstart="])).out.trim().startsWith(ran.at);
   }
   const claudeRuns = async () => { const w = CLAUDE && (await findWorker()); return !!w && (w.status ? w.status !== "idle" : w.state !== "blocked"); };
+  // The result of a run is in the copy until watch() took it, so nothing starts before that. Another window's run: wait 15 s for that window, which can be closed.
+  let ended = 0, own = 0; // when this page saw that the run is over; the run that this page started
   async function free(who) { // throws when `who` cannot start now
-    if (await otherRuns()) throw busy(ranBy(), who); if (!isOther(who)) return; if (await claudeRuns()) throw busy("claude", who);
-    await readLinks(); if (WHO[who]?.st !== "in") throw new Error(`${agm(who)} is not linked, or its link is not checked. Open Settings and click the AI at the top.`);
+    if (await otherRuns()) { ended = 0; throw busy(ranBy(), who); } if (ran?.open && (sent.some((x) => x.run && !x.done) || (own !== ran.pid && Date.now() - (ended ||= Date.now()) < 15000))) throw busy(ranBy(), who); if (!isOther(who)) return; if (await claudeRuns()) throw busy("claude", who);
+    await readLinks(); if (WHO[who]?.st === "wait") throw Object.assign(new Error(`${agm(who)} is in a link check. Then it gets these.`), { busy: true }); if (WHO[who]?.st !== "in") throw new Error(`${agm(who)} is not linked, or its link is not checked. Open Settings and click the AI at the top.`);
   }
-  // Every text to an AI goes through here, one at a time. only: say it to a worker that runs; never start one.
+  // Every request and reply goes through here, one at a time. (A comment that the person sends to Claude goes to Claude at once: it works in its own worktree.) only: say it to a worker that runs; never start one.
   const tell = (who, q, text, words, only) => { telling++; return RQ.inLine(async () => { if (isOther(who)) return only ? null : start(who, q); if (!only) await free("claude"); return TQ.start(text, words, only); }).finally(() => { telling--; }); };
 
   // ---- a run of another AI ----
@@ -1242,8 +1244,8 @@ const AW = (() => {
     const line = REG[who].start.map((v) => v.replaceAll("{brief}", () => ALONE() + brief(q, at)));
     const r = await run("/bin/sh", ["-c", 'cd "$0" && { nohup "$@" </dev/null >.kit/agent.log 2>&1 & echo $! | tee .kit/agent.pid; }', DIR(), ...line]), pid = parseInt(r.out.trim(), 10);
     if (r.code !== 0 || !(pid > 1)) throw new Error((r.err || r.out).trim().slice(0, 600) || agm(who) + " did not start.");
-    ran = { k: who, pid, at: (await run("/bin/ps", ["-p", String(pid), "-o", "lstart="])).out.trim() }; save("ran", ran);
-    for (const x of q) { Object.assign(real(x), { run: Date.now(), ready: false, pub: 0 }); await setRow(x, "WORKING"); } // the page writes the rows, so the columns are always right
+    ended = 0; own = pid; ran = { k: who, pid, open: true, at: (await run("/bin/ps", ["-p", String(pid), "-o", "lstart="])).out.trim() }; save("ran", ran);
+    for (const x of q) { Object.assign(real(x), { run: Date.now(), turn: Date.now(), ready: false, pub: 0 }); await setRow(x, "WORKING").catch((e) => toast("✖ changes.md was not saved: " + String(e.message || e))); } // the page writes the rows, so the columns are always right
     return who;
   }
   async function setRow(x, word) { // in the page's own changes.md: the row of this note, or a new one under ## Rows
@@ -1254,20 +1256,21 @@ const AW = (() => {
     else { let e = L.findIndex((l) => /^##\s+Rows/i.test(l)) + 1; for (let j = e; j < L.length && !/^##\s/.test(L[j]); j++) if (L[j].trim().startsWith("|")) e = j + 1; L.splice(e, 0, `| ${nid(x)} | ${cell(x.text)} | ${word} | |`); }
     await D.fs.writeFile(f + ".page.tmp", L.join("\n"), "utf8"); await D.fs.rename(f + ".page.tmp", f);
   }
-  async function pullThread(x) { // the other AI's new messages go to the note's own thread; true when its last word is a question
+  async function pullThread(x) { // the other AI's new messages go to the note's own thread; true when the last word there is its question
     let m = []; try { m = JSON.parse(await D.fs.readFile(inDir(`threads/${nid(x)}.json`), "utf8")).messages.filter((v) => v && v.from === "agent" && typeof v.text === "string"); } catch {}
-    if (m.length) await RQ.addMsgs(nid(x), m.map((v) => ({ id: String(v.id), from: "agent", text: v.text, at: ISO.test(v.at) ? v.at : new Date().toISOString() }))); return /\?\s*$/.test(m.at(-1)?.text || "");
+    if (m.length) await RQ.addMsgs(nid(x), m.map((v) => ({ id: String(v.id), from: "agent", text: v.text, at: ISO.test(v.at) ? v.at : new Date().toISOString() }))); const l = (await RQ.readThread(nid(x)).catch(() => [])).at(-1); return l?.from === "agent" && /\?\s*$/.test(l.text);
   }
   const doneText = (xs) => [`${agm(byOf(xs[0]))} already made this change in a copy. You check it and put it in. Do only the requests in this message, and collect no other notes for this step.`, "", "The requests:", "", xs.map(noteLine).join("\n\n"), "", AK.where(DIR()), "",
     "Take only what the requests ask for. If there is another change, for example one for a request that the person deleted, leave it out. You can correct a small fault. If you cannot separate the changes, or if there is a script from another site, do not put it in: set the row to FAILED and say why in the note's thread.",
-    "Then do your usual steps for a change, from your worktree to the end. Each request already has its row in changes.md. Leave the copy as it is: Telic removes it."].join("\n") + LEDGER_RULE;
+    "Then do your usual steps for a change, from your worktree to the end. Each request already has its row in changes.md. Leave the copy as it is: Telic removes it before the next run."].join("\n") + LEDGER_RULE;
 
   // ---- after a run: Claude gets the change, a run that left a note open says so, and the replies that waited go out ----
-  let owed = load("owed", []), said = "", watching = false; // owed: replies that wait until the run ends
-  const owe = (uid, text) => { owed.push([uid, text]); save("owed", owed); }, once = (t) => { if (said !== t) toast(said = t); };
-  async function watch() {
+  let said = "", watching = false; // the stored key "owed": replies that wait until the run ends. It is read again each time, because another window of this page can add to it.
+  const owed = () => load("owed", []), owe = (uid, text) => save("owed", [...owed(), [uid, text]]), once = (t) => { if (said !== t) toast(said = t); };
+  const watch = () => (navigator.locks ? navigator.locks.request("telic-ai " + DIR(), { ifAvailable: true }, (l) => (l ? watchNow() : null)) : watchNow()); // one window at a time, so a change or a reply goes out one time
+  async function watchNow() {
     const mine = () => sent.filter((x) => isOther(x.by) && !x.done);
-    if (watching || !AK.ready() || sending || telling || !(owed.length || mine().length)) return; watching = true;
+    if (watching || !AK.ready() || sending || telling || !(owed().length || mine().length)) return; watching = true;
     try {
       const runs = await otherRuns(), open = mine().filter((x) => x.run), asks = new Set(); for (const x of open) if (await pullThread(x)) asks.add(x);
       if (runs || sending || telling) return;
@@ -1279,21 +1282,24 @@ const AW = (() => {
         else { await setRow(x, "FAILED"); if (!st.startsWith("FAIL")) toast(`✖ ${agm(x.by)} stopped before it finished a request. Open Requests to see it.`); }
         RQ.persist();
       }
-      const has = (v) => RQ.known().find((x) => nid(x) === v[0]), first = owed.map(has).find(Boolean), same = (v) => has(v) && now(has(v)) === now(first); // one AI's replies at a time
-      const o = owed.filter(same); owed = owed.filter((v) => has(v) && !same(v)); save("owed", owed);
+      if (ran?.open && open.length && !open.some((x) => x.run)) { ran.open = false; save("ran", ran); }
+      const has = (v) => RQ.known().find((x) => nid(x) === v[0]), all = owed().filter(has), first = all.map(has)[0], o = all.filter((v) => now(has(v)) === now(first)); // one AI's replies at a time
       if (o.length) { // before the change goes to Claude: the AI goes on in the same copy
-        const xs = o.map((v) => RQ.withReply(has(v), v[1]));
-        try { await tell(now(first), xs, TQ.text(xs), o.map((v) => RQ.replyWords(has(v), v[1])).join("\n\n")); said = ""; RQ.persist(); } catch (e) { owed = [...o, ...owed]; save("owed", owed); if (!e.busy) once(`◐ A reply waits: ${e.message}`); }
+        const by = new Map(); for (const [u, w] of o) by.set(u, [...(by.get(u) || []), w]); const each = [...by].map(([u, w]) => [has([u]), w.join("\n\n")]), xs = each.map(([x, w]) => RQ.withReply(x, w));
+        try { await tell(now(first), xs, TQ.text(xs), each.map(([x, w]) => RQ.replyWords(x, w)).join("\n\n")); said = ""; save("owed", owed().filter((v) => !o.some((w) => w[0] === v[0] && w[1] === v[1]))); RQ.persist(); } // out of the store only after it went, so a reload loses nothing
+        catch (e) { if (!e.busy) once(`◐ A reply waits: ${e.message}`); }
         return;
       }
-      const go = mine().filter((x) => x.ready && !x.pub);
+      const key = (x) => nid(x) + "@" + x.turn, handed = () => load("handed", []), ready = mine().filter((x) => x.ready && !x.pub), go = ready.filter((x) => !handed().includes(key(x)));
+      for (const x of ready) if (!go.includes(x)) { x.pub = Date.now(); RQ.persist(); } // another window gave it to Claude
       if (go.length) {
+        const ks = go.map(key); save("handed", [...handed(), ...ks].slice(-200));
         try { await tell("claude", go, doneText(go)); for (const x of go) x.pub = Date.now(); said = ""; RQ.persist(); RQ.renderList(); toast("◐ The change is made. Claude checks it and puts it in."); }
-        catch (e) { if (!e.busy) once("✖ The change is made, but it is not in yet. Claude must check it: " + e.message); }
+        catch (e) { save("handed", handed().filter((k) => !ks.includes(k))); if (!e.busy) once("✖ The change is made, but it is not in yet. Claude must check it: " + e.message); }
         return;
       }
       const stuck = mine().filter((x) => x.pub && Date.now() - x.pub > API.pubAfter && RQ.row(x)?.st === "WORKING");
-      if (stuck.length && !(await claudeRuns())) for (const x of stuck) { await setRow(x, "FAILED"); toast("✖ Claude stopped before it put a change in. Open Requests to see it."); }
+      if (stuck.length && ![...askFiles.values()].some((v) => v.q && v.q.answer == null) && !(await claudeRuns())) for (const x of stuck) { await setRow(x, "FAILED"); toast("✖ Claude stopped before it put a change in. Open Requests to see it."); }
     } catch (e) { once("✖ " + String(e.message || e)); } finally { watching = false; }
   }
   setInterval(watch, 3000);
@@ -1401,7 +1407,7 @@ A person points at a part of a page with Telic and leaves a note. Telic then sta
   $("whoX").onclick = () => AK.show("");
   $("gearBtn").addEventListener("click", () => look());
   setInterval(() => { if (!$("whoPop").hidden) look(); }, 3000);
-  API.aw = { agent: () => agent, watch, look, owed: () => owed, dir: DIR, text: LINK_TEXT }; // for the tests
+  API.aw = { agent: () => agent, watch, look, owed, dir: DIR, text: LINK_TEXT }; // for the tests
   return { agent: () => agent, agm, byOf, now, isOther, mark, tell, free, setRow, owe, draw };
 })();
 const agm = (k) => AW.agm(k);
@@ -1827,7 +1833,7 @@ const RQ = (() => {
     if (!ev.key || ev.key.startsWith("kit.")) { setPaint(); drawPins(); drawReplies(true); }
   });
   TQ.api.rq = { lists: () => ({ queue, sent, ended, gone, old }), threads: () => threads, poll: pollThreads, save: persist, refresh, file: kitFile }; // for the tests
-  return { sendAll, sendDue, pressed, icon, addMsgs, withReply, replyWords, sentTick, inLine, ledger, persist, refresh, renderList, replaceNote, waitMs, waitText, since, lateTrash, pollThreads, setPaint, setErr, fileNotes, known: () => [...notes(), ...(trash?.items || []).map((t) => t.x)], row: (x) => rows[nid(x)] };
+  return { sendAll, sendDue, pressed, icon, addMsgs, withReply, replyWords, readThread, sentTick, inLine, ledger, persist, refresh, renderList, replaceNote, waitMs, waitText, since, lateTrash, pollThreads, setPaint, setErr, fileNotes, known: () => [...notes(), ...(trash?.items || []).map((t) => t.x)], row: (x) => rows[nid(x)] };
 })();
 // ---- ticket queue: end ----
 

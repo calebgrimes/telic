@@ -4,8 +4,8 @@
 The owner's words: "Just have it show if it's linked, verify the link works ... give us the option to be able to switch between the other AI agents, Gemini, Codex, etc."
 - **The app page and Site Review show who does the work.** The top row of Settings opens the same screen as in the embed block (0.31.3): Claude, Codex, Gemini, and any AI that you linked, each with its link state, Check link, and Use. One link in `~/.telic/agents.json` works in all three.
 - **The choice is real now.** Before, the AI menu changed only the icon and the name, and Claude did all the work. An old choice of the icon does not start another AI.
-- **Another AI works in a copy, never in the live folder.** An app: a copy of its page. Site Review: a git worktree of the last commit. Claude then checks the change, puts it in, and sets DONE. A site folder with no git history keeps Claude, and the screen says why.
-- **One AI at a time.** New requests and replies wait while the other AI works, and then go by themselves. Each request shows who has it.
+- **Another AI works in a copy, never in the live folder.** An app: a copy of its page. Site Review: a git worktree of the last commit. Claude then checks the change, puts it in, and sets DONE. A site whose files are not in a git commit keeps Claude, and the screen says why.
+- **One AI at a time.** New requests and replies wait while the other AI works, and then go by themselves. A comment that you send to Claude goes to Claude at once, because Claude works in its own worktree. Each request shows who has it.
 - **Plain marks** (a shape and two letters) are in place of the makers' logos, also on the Point button.
 - **The quick step runs only for Claude.** `data-quick-model` and `data-agent` on `<html>` do nothing now.
 - **Limits.** Gemini made one real change in a copy of a small test site, and a Claude worker checked it and merged it. Nobody tested Codex, and the screen says so. The desktop app does not have this screen yet.

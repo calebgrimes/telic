@@ -26,6 +26,6 @@ A person points at a part of a page with Telic and leaves a note. Telic then sta
 - Another AI always works in a copy, never in the live page or folder. Claude then checks the change and puts it in.
   - A page with the embed block: a copy of the page in `~/telic/<page name>/page.html`. Claude publishes it, because only Claude can publish a Claude artifact.
   - An app: a copy of its `index.html` in `~/telic/ai-work/app-<name>/`.
-  - Site Review: a git worktree of the site's last commit in `~/telic/ai-work/site-<name>/files`. The AI can read every file of that commit. A site folder with no git history keeps Claude.
+  - Site Review: a git worktree of the site's last commit in `~/telic/ai-work/site-<name>/files`. The AI can read every file of that commit. A site whose files are not in a git commit keeps Claude.
 - A page with its own worker, such as a game with its own app, uses only Claude.
 - The desktop app does not use this list yet. For the MCP server, see `agent.start` in [mcp/README.md](../mcp/README.md).

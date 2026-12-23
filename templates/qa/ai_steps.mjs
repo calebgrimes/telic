@@ -24,7 +24,13 @@ export const AI_NAMES = {
   turn: "with a Claude worker still at work, the notes for the other AI wait, the screen says so, and Undo keeps Claude",
   old: "an old choice of the icon does not start another AI",
   row: "a new row goes in the table under Rows and keeps the other text of changes.md",
-  nogit: "a site folder with no git history keeps Claude, and the screen says why",
+  nogit: "a site whose files are not in a git commit keeps Claude, and the screen says why",
+  fast: "a note that goes out right after a run ends does not delete the finished change: Claude still gets it",
+  win: "a second window that loaded before the run sees it, and starts nothing over it",
+  reload: "a reply that waits is still there when the page reloads while it goes out",
+  twice: "a change that another window gave to Claude does not go to Claude again",
+  quiet: "a run that stops without a word after an answered question sets the request to FAILED",
+  recheck: "a note that goes out during a link check waits, and goes by itself after the check",
 };
 const AGY = "/opt/ai/agy", LINKED = { gemini: { name: "Gemini", start: [AGY, "-p", "{brief}", "--mode", "accept-edits"] } }, H = "/Users/example/.telic/";
 const layer = (links, checked) => `eval=((() => { const D = window.__deskFake, S = D.childProcess.spawn, ai = (window.__ai = { answer: true, alive: false, git: true, starts: [], checks: [], copies: 0 });
@@ -32,7 +38,7 @@ const layer = (links, checked) => `eval=((() => { const D = window.__deskFake, S
   const R = D.fs.readFile; D.fs.readFile = async (p) => (String(p).endsWith("/index.html") && !(p in __mem) ? "<p>the live page</p>" : R(p));
   D.childProcess.spawn = (sh, args, opts) => { const a = args.slice(2), h = {}, end = (out, code) => { h.out && h.out(out); h.close && h.close(code); }, p = { stdout: { on: (e, f) => (h.out = f) }, stderr: { on: () => {} }, on: (e, f) => (h[e] = f), kill: async () => end("", 1) }, say = (out, code = 0) => (setTimeout(() => end(out, code), 5), p);
     if (a[0] === "/bin/ps") return ai.alive ? say("Wed Dec 23 13:00:00 2026") : say("", 1);
-    if (a[0] === "git") return say("", ai.git ? 0 : 128);
+    if (a[0] === "git") return say(ai.git === true ? "index.html" : "", ai.git === false ? 128 : 0);
     if (a[0] === "/bin/sh" && a[2].includes("show-prefix")) { if (a[2].includes("worktree add")) ai.copies++; return say("IN=" + String.fromCharCode(10)); }
     if (a[0] === "/bin/sh") { ai.starts.push(a.slice(3)); ai.alive = true; __mem[a[3] + "/.kit/agent.pid"] = "4242"; return say("4242"); }
     if (a[0].startsWith("/opt/ai/")) { ai.checks.push({ argv: a, cwd: opts.cwd }); const m = a.join(" ").match(/Write the file (.+?) with only this text: (telic-[a-z0-9]+)/); if (ai.answer) __mem[m[1]] = m[2]; return say(ai.answer ? "ok" : "I would write " + m[2] + ". Please sign in"); }
@@ -83,12 +89,25 @@ export function aiRuns(check, c, linkText) {
     // 4: Only when I press Send, and the link is gone
     [...start(), ...use("gemini"), js(`localStorage.setItem("kit.sendAfter", "0")`), N("n-1", "Shorten this"), ...send, N("n-2", "Make it bold", 1), N("n-3", "Move it", 2), "click=#reqBtn", "wait=200", `click=#rqList [data-uid="n-2"] .tq-ck input`, "click=#rqSendSel", "wait=900", "click=#rqX", js(`window.__p = ${uids("queue")}`), says("n-1", "FAILED"), end, "wait=5000",
       check(AI_NAMES.press, `__p === "n-2,n-3" && ${uids("queue")} === "n-3" && __ai.starts.length === 2 && __ai.starts[1][3].includes("Note n-2") && !__ai.starts[1][3].includes("Note n-3")`),
-      end, says("n-2", "FAILED"), js(`__mem["${H}agents.json"] = "{}"`), ...send, check(AI_NAMES.gone, `${uids("queue")} === "n-3" && __ai.starts.length === 2 && !__bg.length && ${n("rqErr")}.textContent.includes("Gemini is not linked")`)],
-    // 5: the turn from Claude to another AI
+      says("n-2", "FAILED"), end, tick, js(`__mem["${H}agents.json"] = "{}"`), ...send, check(AI_NAMES.gone, `${uids("queue")} === "n-3" && __ai.starts.length === 2 && !__bg.length && ${n("rqErr")}.textContent.includes("Gemini is not linked")`)],
+    // 5: the faults from the review. A fast send, a second window, a reload, a change that went already, a silent second run, a link check
+    [...start(), ...use("gemini"), N("n-1", "Shorten this"), ...send, "wait=600", N("n-2", "Make it bold", 1), says("n-1", "READY"), js(`(__ai.alive = false, ${c.send})`), "wait=900", js(`window.__q = [__ai.starts.length, ${uids("queue")}].join()`), "wait=9000",
+      check(AI_NAMES.fast, `__q === "1,n-2" && !${md}.includes("| n-1 | Shorten this | FAILED |") && __bg.length === 1 && __bg[0].includes("Note n-1")`)],
+    [...start(), ...use("gemini"), js(`(__mem[${dir} + "/.kit/agent.pid"] = "4242", __ai.alive = true, localStorage.setItem(Object.keys(localStorage).find((k) => k.endsWith("worker")).replace(/worker$/, "ran"), JSON.stringify({ k: "gemini", pid: 4242, open: true, at: "Wed Dec 23 13:00:00 2026" })))`), N("n-1", "Shorten this"), ...send,
+      check(AI_NAMES.win, `!__ai.starts.length && ${uids("queue")} === "n-1" && __toasts.includes("Gemini finishes")`)],
+    [...start(), ...use("gemini"), N("n-1", "Shorten this"), ...send, says("n-1", "READY"), "wait=500", "click=#reqBtn", "wait=200", `click=#rqList [data-uid="n-1"] .tq-open`, "wait=200", "type=#rqCvIn::Use navy", "click=#rqCvGo", "wait=900", "key=Escape",
+      js(`(window.__ow = [], window.__sp = __deskFake.childProcess.spawn, __deskFake.childProcess.spawn = (...a) => { if (a[1][2] === "/bin/sh") __ow.push(${c.api}.aw.owed().length); return __sp(...a); }, __ai.alive = false)`), "wait=5000",
+      check(AI_NAMES.reload, `__ow.length > 0 && __ow.every((n) => n === 1) && __ai.starts.length === 2 && !${c.api}.aw.owed().length`)],
+    [...start(), ...use("gemini"), N("n-1", "Shorten this"), ...send, says("n-1", "READY"), js(`localStorage.setItem(Object.keys(localStorage).find((k) => k.endsWith("worker")).replace(/worker$/, "handed"), JSON.stringify(["n-1@" + ${L}.sent[0].turn]))`), end, "wait=6500", check(AI_NAMES.twice, `!__bg.length && ${L}.sent[0].pub > 0`)],
+    [...start(), ...use("gemini"), N("n-1", "Shorten this"), ...send, says("n-1", "WORKING", "Which part?"), end, "wait=6500", "click=#reqBtn", "wait=300", `click=#rqList [data-uid="n-1"] .tq-open`, "wait=200", "type=#rqCvIn::The first", "click=#rqCvGo", "wait=1200", "key=Escape", js(`window.__s2 = __ai.starts.length`), end, "wait=6500",
+      check(AI_NAMES.quiet, `__s2 === 2 && ${md}.includes("| n-1 | Shorten this | FAILED |")`)],
+    [...start(), ...use("gemini"), js(`(window.__sp = __deskFake.childProcess.spawn, __deskFake.childProcess.spawn = (sh, a, o) => { const p = __sp(sh, a, o); if (!String(a[2]).startsWith("/opt/ai/")) return p; const on = p.on; return { ...p, on: (e, f) => on(e, e === "close" ? (...v) => setTimeout(() => f(...v), 2500) : f) }; })`), ...open, "click=[data-k=ai-gemini]", "wait=100", B("working"), "wait=200", "click=#whoX", N("n-1", "Shorten this"), js(c.send), "wait=600", js(`window.__r = [${uids("queue")}, ${n("reqPop")}.hidden, __ai.starts.length].join()`), "wait=5000",
+      check(AI_NAMES.recheck, `__r === "n-1,true,0" && __ai.starts.length === 1 && !${L}.queue.length`)],
+    // 11: the turn from Claude to another AI
     [...start(), live("busy"), ...open, "click=[data-k=rd-gemini]", "wait=500", js(`window.__t = ${n("whoB")}.textContent.includes("Claude finishes its requests. Then Gemini starts.")`), "click=#whoX", N("n-1", "Shorten this"), ...send, js(`window.__t += "|" + __ai.starts.length + "|" + ${uids("queue")} + "|" + __toasts.includes("Claude finishes its requests first")`),
       ...open, "click=[data-k=ai-gemini]", "wait=100", B("undo"), "wait=400", check(AI_NAMES.turn, `__t === "true|0|n-1|true" && ${n("whoBtn")}.textContent.includes("Claude does the work")`)],
-    // 6: only Site Review: no git history
-    ...(c.kind === "site" ? [[...start(), js(`__ai.git = false`), ...open, js(`window.__g = ${st("gemini")}`), "click=[data-k=rd-gemini]", "wait=200", check(AI_NAMES.nogit, `__g === "no" && ${one} === "no" && ${n("whoB")}.textContent.includes("no git history") && !document.querySelector("#whoB [data-k=use]") && ${c.api}.aw.agent() === "claude"`)]] : []),
+    // 12: only Site Review: the files are not in git
+    ...(c.kind === "site" ? [[...start(), js(`__ai.git = "ignored"`), ...open, js(`window.__g = ${st("gemini")}`), "click=[data-k=rd-gemini]", "wait=200", check(AI_NAMES.nogit, `__g === "no" && ${one} === "no" && ${n("whoB")}.textContent.includes("not in a git commit") && !document.querySelector("#whoB [data-k=use]") && ${c.api}.aw.agent() === "claude"`)]] : []),
   ];
 }
 // [find, replace, the check that must fail, its run]. The text is in the block that both pages share.
@@ -114,6 +133,12 @@ export const AI_BREAKS = [
   ['for (const x of stuck) { await setRow(x, "FAILED");', "for (const x of stuck) {", AI_NAMES.stuck, 3],
   ["if (!RQ.waitMs() && !RQ.pressed().length) due = 0;", "if (!RQ.waitMs()) due = 0;", AI_NAMES.press, 4],
   ['if (WHO[who]?.st !== "in") throw', "if (false) throw", AI_NAMES.gone, 4],
-  ['if (await claudeRuns()) throw busy("claude", who);', "", AI_NAMES.turn, 5],
-  ['isOther(k) && whyNo ? "no" :', "", AI_NAMES.nogit, 6],
+  ['if (await claudeRuns()) throw busy("claude", who);', "", AI_NAMES.turn, 11],
+  ["if (ran?.open && (sent.some(", "if (false && (sent.some(", AI_NAMES.fast, 5],
+  ['ran = load("ran", ran); let n = 0;', "let n = 0;", AI_NAMES.win, 6],
+  ["try { await tell(now(first), xs,", 'save("owed", []); try { await tell(now(first), xs,', AI_NAMES.reload, 7],
+  ["ready.filter((x) => !handed().includes(key(x)))", "ready", AI_NAMES.twice, 8],
+  ['return l?.from === "agent" && ', 'return /\\?\\s*$/.test(m.at(-1)?.text || "") || l?.from === "agent" && ', AI_NAMES.quiet, 9],
+  ['if (WHO[who]?.st === "wait") throw', "if (false) throw", AI_NAMES.recheck, 10],
+  ['isOther(k) && whyNo ? "no" :', "", AI_NAMES.nogit, 12],
 ];
