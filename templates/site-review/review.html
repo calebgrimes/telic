@@ -1225,7 +1225,7 @@ const AW = (() => {
   // The result of a run is in the copy until watch() took it, so nothing starts before that. Another window's run: wait 15 s for that window, which can be closed.
   let ended = 0, own = 0; // when this page saw that the run is over; the run that this page started
   async function free(who) { // throws when `who` cannot start now
-    if (await otherRuns()) { ended = 0; throw busy(ranBy(), who); } take(); if (ran?.open && (sent.some((x) => x.run && !x.done) || (own !== ran.pid && Date.now() - (ended ||= Date.now()) < 15000))) throw busy(ranBy(), who); if (!isOther(who)) return; if (await claudeRuns()) throw busy("claude", who);
+    if (await otherRuns()) { ended = 0; throw busy(ranBy(), who); } take(); if (ran?.open && (sent.some((x) => x.run && !x.done) || (own !== ran.pid && Date.now() - (ended ||= Date.now()) < 15000))) throw busy(ranBy(), who); if (ran?.open) { ran.open = false; save("ran", ran); } if (!isOther(who)) return; if (await claudeRuns()) throw busy("claude", who);
     await readLinks(); if (WHO[who]?.st === "wait") throw Object.assign(new Error(`${agm(who)} is in a link check. Then it gets these.`), { busy: true }); if (WHO[who]?.st !== "in") throw new Error(`${agm(who)} is not linked, or its link is not checked. Open Settings and click the AI at the top.`);
   }
   // Every request and reply goes through here, one at a time. (A comment that the person sends to Claude goes to Claude at once: it works in its own worktree.) only: say it to a worker that runs; never start one.
@@ -1246,7 +1246,7 @@ const AW = (() => {
   const real = (x) => RQ.known().find((y) => nid(y) === nid(x)) || x; // a reply sends a copy of the note with more text
   async function start(who, q) {
     await free(who); await D.fs.mkdir(inDir("threads"), { recursive: true });
-    const all = take(), led = await RQ.ledger(), keep = sent.some((x) => !x.done && x.ready) || Object.keys(all).some((u) => all[u].ready && (!led || (led[u] && !/^D/.test(led[u].st)))); // a change that is not DONE or DROPPED stays in the copy, also one from another window
+    const all = take(), led = await RQ.ledger(), dead = new Set(load("dead", [])), keep = sent.some((x) => !x.done && x.ready) || Object.keys(all).some((u) => all[u].ready && !dead.has(u) && (!led || (led[u] && !/^[DF]/.test(led[u].st)))); // a change that still waits for Claude (not DONE, DROPPED or FAILED) stays in the copy, also one from another window
     const at = await AK.copy(DIR(), keep);
     await D.fs.writeFile(DIR() + "/changes.md", HEAD + q.map((x) => `| ${nid(x)} | ${cell(x.text)} | WORKING | |\n`).join(""), "utf8");
     for (const x of q) { const m = await D.fs.readFile(kitFile(`threads/${nid(x)}.json`), "utf8").catch(() => ""); if (m) await D.fs.writeFile(inDir(`threads/${nid(x)}.json`), m, "utf8"); }
