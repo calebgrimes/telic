@@ -238,7 +238,7 @@ const BREAKS = [
   ['$("tClear").onclick = () => { tools = []; $("tErr").textContent = ""; $("tIssue").hidden = true; renderTools(); };', '$("tClear").onclick = () => {};', "✕ Clear empties the tool notes"],
   ["  if (on) setTool(false);\n", "", "turning on page Point turns tool mode off"],
   ["if (on) setPointing(false); else if (target?.tool)", "if (false) setPointing(false); else if (target?.tool)", "turning on tool mode turns page Point off"],
-  ['await D.fs.rename(f + ".page.tmp", f);', "", "with full access, Copy for Claude also saves the notes to kit-notes.md"],
+  ['+ add, "utf8"); await D.fs.rename(f + ".page.tmp", f);', '+ add, "utf8");', "with full access, Copy for Claude also saves the notes to kit-notes.md"],
   // 0.14.1
   ["    await saveToolFile();\n    const fresh", "    const fresh", TN.send],
   // 0.16.0
@@ -281,7 +281,7 @@ const BREAKS = [
   ["(a.model && !model)", "false", QUICK_NAMES.agent],
   // 0.10 (BREAK_FROM = the index of the first of these six)
   ["w: Math.max(0, Math.min(vw, r.right) - x),", "w: vw + 1000,", NF.write],
-  ['if (k === "queue" || k === "sent") notesDirty();', 'if ((k === "queue" || k === "sent") && !window.__nw1) { window.__nw1 = 1; notesDirty(); }', NF.rewrite],
+  ['if (k === "queue" || k === "sent") notesDirty();', 'if ((k === "queue" || k === "sent") && !window.__nw1) { window.__nw1 = 1; notesDirty(); }', NF.rewrite, [['saveList("gone", gone); notesDirty();', 'saveList("gone", gone);']]], // two places keep the file fresh
   ["function notesDirty() { if (!nwTimer && ready && D?.fs) nwTimer", "function notesDirty() { if (!nwTimer) nwTimer", NF.none, [["nwTimer = 0; if (!ready || !D?.fs) return;", "nwTimer = 0;"]]],
   ['return r || isCollected(x) ? "working" : "sent";', 'return r ? "working" : "sent";', NF.shown],
   ["await collectTick(); const all =", "const all =", NF.push, [["const mv = queue.filter(isCollected);", "const mv = [];"]]],
@@ -303,7 +303,6 @@ const BREAKS = [
   ['<div class="row"><button class="btn rnd" id="popCancel"', '<div class="row"><button class="btn" id="popFontUp">A+</button><button class="btn rnd" id="popCancel"', LK.cbbox],
   ['look.outline = l.outline === true || l.style === "outline";', 'look.outline = l.outline === true;', LK.cbOld],
   ["Object.entries(rows).filter(([u, r]) => !known", "Object.entries({}).filter(([u, r]) => !known", RQ.show],
-  ["queue = out(queue); sent = out(sent);", "sent = out(sent);", RQ.sure],
   ["height:calc(40px*var(--ks)*var(--kb,1));min-height:0;padding:0;border:var(--kbd,0)", "height:calc(40px*var(--ks));min-height:0;padding:0;border:var(--kbd,0)", LOOK_NAMES.bsize],
   ["border-radius:var(--kr,999px);background:var(--kbg,transparent)", "border-radius:999px;background:var(--kbg,transparent)", LOOK_NAMES.round],
   ["gap:calc(4px*var(--kd,1));padding-block", "gap:4px;padding-block", LOOK_NAMES.space],
