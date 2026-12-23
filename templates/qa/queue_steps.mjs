@@ -71,6 +71,7 @@ export const Q_NAMES = {
   winKeep: "a save from a window with an old list keeps the new note that another window saved",
   winGone: "a note that another window deleted or edited does not come back when this window saves its old list",
   winLoad: "a deleted note that an old window wrote back does not load",
+  winOld: "a saved note without an id, from an older kit, is not saved twice",
   winIdle: "a waiting note from another window is not taken over here, so this window never sends it",
   winFull: "with a full storage, a new note stays on the screen, also when another window saves",
   winUndo: "a delete here does not end an Undo that is open in another window",
@@ -201,7 +202,8 @@ export function queueRuns(check, c) {
       check(Q_NAMES.winFull, `!${stored("queue")}.includes("f-1") && ${uids("queue")}.includes("f-1")`),
       js(`localStorage.setItem(${P} + "trash", JSON.stringify([{ until: Date.now() + 60000, items: [{ x: { ...${L}.queue[1], uid: "far-1" }, l: "sent", run: true }] }]))`), js(`${c.api}.undoWait = 500`), "click=#reqBtn", "wait=200", box("n-2"), "click=#rqDelSel", "wait=2000",
       check(Q_NAMES.winUndo, `((d, t) => d.includes("n-2") && !d.includes("far-1") && t.includes("far-1"))(localStorage.getItem(${P} + "dead"), localStorage.getItem(${P} + "trash")) && !__mem[${c.api}.rq.file("threads/far-1.json")]`),
-      js(other(`L.queue.push({ ...L.queue[0], uid: "n-1" })`)), "reload", "wait=500", check(Q_NAMES.winLoad, `!${uids("queue")}.includes("n-1") && ${uids("queue")}.includes("w-1")`)],
+      js(other(`L.queue.push({ ...L.queue[0], uid: "n-1" })`)), "reload", "wait=500", check(Q_NAMES.winLoad, `!${uids("queue")}.includes("n-1") && ${uids("queue")}.includes("w-1")`),
+      js(other(`L.queue.push({ text: "Old kit note" })`)), "reload", "wait=500", js(`${c.api}.rq.save()`), js(`${c.api}.rq.save()`), check(Q_NAMES.winOld, `localStorage.getItem(${P} + "queue").split("Old kit note").length === 2`)],
     // 11: what counts as seen
     [...some(2), js(`(${c.api}.tidyWait = 1000, localStorage.setItem("kit.popReplies", "0"))`), ...send, said("n-1", "I start now."), ...poll, "click=#reqBtn", "wait=200", open("n-1"), "click=#rqBack", "click=#rqX", rows("n-1 | a | DONE | abc1234", "n-2 | b | DONE | abc1234"), "wait=5000",
       check(Q_NAMES.tidyOld, `!${L}.gone.length && ${L}.ended.length === 2`),
@@ -233,7 +235,8 @@ export function queueRuns(check, c) {
 }
 // [find, replace, the check that must fail, its run]. The text is in the block that both pages share.
 export const Q_BREAKS = [
-  [", ...list(k).filter((x) => alive(x) && !had.has(nid(x)))]);", "]);", Q_NAMES.winKeep, 10],
+  [", ...list(k).filter((x) => x.uid && alive(x) && !had.has(x.uid))]);", "]);", Q_NAMES.winKeep, 10],
+  ["x.uid && alive(x) && !had.has(x.uid)", "alive(x) && !had.has(x.uid)", Q_NAMES.winOld, 10],
   ["save(k, [...l.filter(alive), ...", "save(k, [...l, ...", Q_NAMES.winGone, 10],
   ["queue = queue.filter(alive); sent = sent", "sent = sent", Q_NAMES.winLoad, 10],
   ['addEventListener("storage", (ev) => {', 'addEventListener("storage", (ev) => { if (ev.key === "x-queue") queue = list("queue");', Q_NAMES.winIdle, 10],

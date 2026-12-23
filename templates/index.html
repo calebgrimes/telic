@@ -1639,7 +1639,7 @@ const RQ = (() => {
   // Another window of this page can have saved a note that this one never had: a save here keeps it. A deleted or edited note (dead) never comes back from an old list.
   // shortcut: the windows do not share their lists live, so that note shows here only after a reload. A live shared list needs a lock and one sender.
   const alive = (x) => !dead.has(nid(x)); queue = queue.filter(alive); sent = sent.filter(alive); ended = ended.filter(alive); gone = gone.filter(alive);
-  const had = new Set([...queue, ...sent, ...ended, ...gone].map(nid)), saveList = (k, l) => save(k, [...l.filter(alive), ...list(k).filter((x) => alive(x) && !had.has(nid(x)))]);
+  const had = new Set([...queue, ...sent, ...ended, ...gone].map(nid)), saveList = (k, l) => save(k, [...l.filter(alive), ...list(k).filter((x) => x.uid && alive(x) && !had.has(x.uid))]); // no uid: from an older kit, so this window loaded it and has it
   function persist() {
     ended = ended.slice(-200); gone = gone.slice(-200); for (const x of [...notes(), ...(trash?.items || []).map((t) => t.x)]) had.add(nid(x));
     dead = new Set([...new Set([...load("dead", []), ...dead])].slice(-500)); save("dead", [...dead]);
