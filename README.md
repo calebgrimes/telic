@@ -87,7 +87,9 @@ Use the same loop on a whole static website, not only on an app.
 4. You run `claude` once in the site's folder (to trust it; `make` prints the folder), install the artifact as an app, and allow full access. Then pick a page, point at parts, write a note, and click Send.
 5. One worker named "<site name> change" works in the site's folder. It records each note in `changes.md`, edits in a git worktree, runs the site's checks, and deploys as the folder's docs say. With full access, the page reads the site from your Mac, so each change shows at once and no republish turns full access off.
 
-![Notes wait 15 seconds in a list you can edit, then go to the worker together](docs/images/notes-list.png)
+![The Requests panel: six requests, each with a shape and a word for its state, and buttons to send the waiting ones or clear the finished ones](docs/images/notes-list.png)
+
+![One request opened as a conversation: your words, the two answers from Claude, Done, and a field to reply](docs/images/request-talk.png)
 
 When the worker needs a decision, it asks in the page and points at the part:
 
@@ -147,7 +149,7 @@ The app takes your notes. An AI worker on your Mac answers them, so you also nee
 
 Every panel, in light and in dark:
 
-![Telic Desktop in light mode: the comment box with three numbered parts, the notes list, three answer cards, and Settings](docs/images/desktop-light.png)
+![Telic Desktop in light mode: the Requests panel, one request opened as a conversation with two choices, the comment box with three numbered parts, three answer cards, and Settings](docs/images/desktop-light.png)
 
 ![The same panels in dark mode](docs/images/desktop-dark.png)
 
@@ -172,7 +174,7 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 
 | Spec | Telic Desktop for the Mac |
 |---|---|
-| Version | 0.32.1 (the download is 0.30.22) |
+| Version | 0.33.0 (the download is 0.30.22, and it has the older notes list) |
 | Runs on | macOS 14 (Sonoma) or newer, Apple silicon and Intel. The Intel part was tested only through Rosetta on an Apple silicon Mac |
 | Signature | Signed with the project's own key, not notarized by Apple. macOS blocks the first open |
 | Size | About 6 MB, one menu bar app, no Dock icon |
