@@ -511,18 +511,18 @@ RUNS.push(
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
   // 0.29 breaks: shared Settings (the last run)
-  ['for (const k of ks) d[k] = get(k);', 'for (const k of ks) void k;', SN.write, [RUNS.length - 1]],
-  ['const SHK = { pointKey: "kit.pointKey" };', 'const SHK = new Proxy({}, { get: (o, k) => "kit." + String(k) });', SN.only, [RUNS.length - 1]],
-  ['if (ch) cb();', 'if (ch) void 0;', SN.pull, [RUNS.length - 1]],
-  ['  if (SH.get("kit.pointKey") == null && typeof old("pointKey") === "string") SH.set("kit.pointKey", JSON.stringify(old("pointKey")));', '', SN.carry, [RUNS.length - 1]],
+  ['for (const k of ks) d[k] = get(k);', 'for (const k of ks) void k;', SN.write, [24]],
+  ['const SHK = { pointKey: "kit.pointKey" };', 'const SHK = new Proxy({}, { get: (o, k) => "kit." + String(k) });', SN.only, [24]],
+  ['if (ch) cb();', 'if (ch) void 0;', SN.pull, [24]],
+  ['  if (SH.get("kit.pointKey") == null && typeof old("pointKey") === "string") SH.set("kit.pointKey", JSON.stringify(old("pointKey")));', '', SN.carry, [24]],
   // 0.28 breaks: the Point key (the run before the last)
-  ['ev.preventDefault(); if (ROOT.dataset.open !== "1") setOpen(true, true); setPointing(!pointing);', "ev.preventDefault(); setPointing(!pointing);", KY.opens, [RUNS.length - 2]],
-  ["|| PK.of(ev) !== pointKey() ||", "|| !PK.of(ev) ||", KY.other, [RUNS.length - 2]],
-  ['$("aflPk").onclick = () => { pkRec = !pkRec; pkPaint(); };', '$("aflPk").onclick = () => {};', KY.set, [RUNS.length - 2]],
-  ['if (ROOT.dataset.open !== "1") setOpen(true, true); setPointing(!pointing);', 'if (ROOT.dataset.open !== "1") setOpen(true, true);', KY.on, [RUNS.length - 2]],
-  ['save("pointKey", k); return pkPaint', 'return pkPaint', KY.use, [RUNS.length - 2]],
-  ['save("pointKey", ""); pkRec = false;', 'pkRec = false;', KY.reset, [RUNS.length - 2]],
-  ['|| PK.norm(ROOT.dataset.pointKey) ||', '||', KY.base, [RUNS.length - 2]],
+  ['ev.preventDefault(); if (ROOT.dataset.open !== "1") setOpen(true, true); setPointing(!pointing);', "ev.preventDefault(); setPointing(!pointing);", KY.opens, [23]],
+  ["|| PK.of(ev) !== pointKey() ||", "|| !PK.of(ev) ||", KY.other, [23]],
+  ['$("aflPk").onclick = () => { pkRec = !pkRec; pkPaint(); };', '$("aflPk").onclick = () => {};', KY.set, [23]],
+  ['if (ROOT.dataset.open !== "1") setOpen(true, true); setPointing(!pointing);', 'if (ROOT.dataset.open !== "1") setOpen(true, true);', KY.on, [23]],
+  ['save("pointKey", k); return pkPaint', 'return pkPaint', KY.use, [23]],
+  ['save("pointKey", ""); pkRec = false;', 'pkRec = false;', KY.reset, [23]],
+  ['|| PK.norm(ROOT.dataset.pointKey) ||', '||', KY.base, [23]],
   ['<div id="aflKit" data-open="0"', '<div id="aflKit" data-open="1"', N.collapsed, [0]],
   ['$("aflFab").onclick = () => setOpen(true);', '$("aflFab").onclick = () => {};', N.expand, [0]],
   ['$("aflMin").onclick = () => setOpen(false);', '$("aflMin").onclick = () => {};', N.collapse, [0]],
@@ -542,7 +542,7 @@ const BREAKS = [
   ["await D.fs.rename(f + \".page.tmp\", f); nwFailed = false;", "nwFailed = false;", N.file, [2]],
   ["const r = rows[x.uid]; if (x.via", "const r = Object.values(rows)[0]; if (x.via", N.notDone, [2]],
   ["x.done = true; x.end = hit = r.st;", "", N.done, [2]],
-  ['"✖ Not sent: " + String(e.message || e)', '"Sent"', N.fail, [2]],
+  ['$("aflErr").textContent = "✖ Not sent: " + String(e.message || e)', '$("aflErr").textContent = "Sent"', N.fail, [2]],
   ["let p; try { p = C.openComposer({ element: es[0] });", "let p; try { p = C.openComposer({ element: es[0], text: \"x\" });", N.comp, [3]],
   ["if (!opened) { $(\"aflBoxErr\").hidden = false;", "if (false) { $(\"aflBoxErr\").hidden = false;", N.compNo, [3]],
   ['route = C && typeof C.openComposer === "function" ? "composer" : C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : "none";', 'route = C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : C && typeof C.openComposer === "function" ? "composer" : "none";', N.fullComp, [3]],
@@ -595,7 +595,7 @@ const BREAKS = [
   ["...[...gone, ...sent].filter", "...sent.filter", N.qFile, [19]],
   ["popTarget = targetOf(group.map((g) => g.el)); boxHead(popTarget.els);", "", N.qMore, [19]],
   ["queue = queue.filter((q) => q !== t.edit); sent", "sent", N.qEdit, [19]],
-  ['uid = popsOn() ? [', "uid = true ? [", N.qPops, [19]],
+  ['uid = !popsOn() ? "" : stay', "uid = stay", N.qPops, [19]],
   ['/\\?\\s*$/.test(m.text)) ? "asks"', 'false) ? "asks"', N.qAsk, [19]],
   ["queue.filter((x) => !x.hold && waitMs())", "queue", N.qHeld, [17]],
   ['if (!$("aflReqPop").hidden) $("aflUndo").focus();', "", N.qFocus, [17]],
@@ -628,7 +628,7 @@ const BREAKS = [
   ["if (b) $(b[1]).focus(); }", "}", N.fEsc, [30]],
   ["textarea,select){all:revert}", "textarea,select){}", N.qHost, [20]],
   ["height:min(556px,calc(100vh - 80px))", "height:620px;max-height:none", N.qFit, [20]],
-  ['$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid; for (const m of unread(uid)) read.add(uid + "/" + m.id);', '$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid;', N.thrGot, [15]],
+  ['$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid; drafts.delete(uid); markRead(uid);', '$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid;', N.thrGot, [15]],
 ];
 const failsOf = (lines) => lines.filter((l) => l.startsWith("✖")).map((l) => l.replace(/^✖ (FAIL )?/, ""));
 const SHOTS = process.env.SHOTS;
