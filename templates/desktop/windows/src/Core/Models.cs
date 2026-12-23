@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -52,7 +53,33 @@ namespace Telic
 
     public static class Clock
     {
-        public static string Iso(DateTime d) { return d.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"); }
+        public static string Iso(DateTime d) { return d.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture); }
+
+        /// <summary>Reads the form above, and the one with parts of a second that a page writes. Null when it is neither.</summary>
+        public static DateTime? Date(string s)
+        {
+            DateTime d;
+            return s != null && DateTime.TryParseExact(s, new[] { "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK" }, CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out d) ? d : (DateTime?)null;
+        }
+
+        /// <summary>The age on a row: "now", "6 min", "2 h", then the day.</summary>
+        public static string Ago(string s, DateTime now)
+        {
+            var d = Date(s);
+            if (d == null) return "";
+            double n = (now - d.Value).TotalSeconds;
+            return n < 60 ? "now" : n < 3600 ? (int)(n / 60) + " min" : n < 86400 ? (int)(n / 3600) + " h" : d.Value.ToLocalTime().ToString("MMM d");
+        }
+
+        /// <summary>The time in a conversation: "4:49 PM", with the day when it is not from the last 20 hours.</summary>
+        public static string Time(string s, DateTime now)
+        {
+            var d = Date(s);
+            if (d == null) return "";
+            string t = d.Value.ToLocalTime().ToString("t");
+            return (now - d.Value).TotalSeconds < 72000 ? t : t + ", " + d.Value.ToLocalTime().ToString("MMM d");
+        }
     }
 
     /// <summary>settings.json: what the person can set. A missing file or a missing key gives the default.</summary>
