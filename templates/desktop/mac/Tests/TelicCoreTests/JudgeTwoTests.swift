@@ -33,10 +33,11 @@ extension Desk {   // the app is closed: files change and nobody looks
     #expect(d.at(n)?.news == true); d.wait(121); d.tidy(); #expect(d.at(n)?.cleared == false)
 }
 
-@Test func withAnOlderKitTheQuestionShowsAndTheRowTextDecides() throws {
+@Test func withAnOlderKitTheNewerOfResultAndQuestionShows() throws {
     let d = Desk(), n = d.sent(); d.asks(n.id); d.wait(60)
     let file = try Data(contentsOf: d.store.ledgerURL(d.sf)); try writeAtomic(Data(String(decoding: file, as: UTF8.self).replacingOccurrences(of: "WORKING", with: "DONE").utf8), to: d.store.ledgerURL(d.sf))
-    d.look(); #expect(!FileManager.default.fileExists(atPath: d.store.endsURL(d.sf).path) && d.at(n)?.state == .asks)
+    d.look(); #expect(!FileManager.default.fileExists(atPath: d.store.endsURL(d.sf).path) && d.at(n)?.state == .done)
+    d.wait(60); d.asks(n.id); #expect(d.at(n)?.state == .asks)
     try d.book.reply(d.key(n), "A", answering: "q-1", now: d.now); #expect(d.at(n)?.state == .done)
 }
 @Test func aSecondEndAfterTheRowWasOnTheScreenIsNotSeen() {

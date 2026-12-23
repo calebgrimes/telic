@@ -173,10 +173,13 @@ class Desktop(Blender):
         return sorted(got)
 
     def replies_waiting(self):
-        """True if any person message in a thread is unread (read only)."""
+        """True if any person message in a thread is unread (read only). The stop message of a deleted note does not count: it starts no worker."""
+        gone = {str(n.get("id")) for n in self.saved() if isinstance(n, dict) and n.get("status") == "dropped"}
         seen_f = self.threads / ".seen"
         seen = set(seen_f.read_text().split()) if seen_f.is_file() else set()
         for f in sorted(self.threads.glob("*.json")) if self.threads.is_dir() else []:
+            if f.stem in gone:
+                continue
             try:
                 msgs = json.loads(f.read_text())["messages"]
             except (OSError, ValueError, KeyError, TypeError):

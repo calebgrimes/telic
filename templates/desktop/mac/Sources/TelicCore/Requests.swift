@@ -195,7 +195,9 @@ public final class RequestBook {
     /// This question is open on this request. A result that is newer than the question replaces it: the worker went on without the answer.
     private func asks(_ q: Store.Question, _ id: String, _ s: Shelf) -> Bool {
         guard q.answer == nil, owner(q, s)?.id == id else { return false }
-        guard let end = Clock.date(s.ends[id]?.at) else { return true }      // an older kit: only the server knows the time
+        // endAt is the server's time for mark_done. A result that the worker set by hand has none there, so it counts from when this app saw it.
+        let m = s.file.requests[id], at = m?.end != nil ? m?.endAt : s.ends[id]?.at
+        guard let end = Clock.date(at) else { return true }
         return end <= (Clock.date(q.created) ?? .distantPast)
     }
 
@@ -478,7 +480,7 @@ public final class RequestBook {
     public func undoLast() throws {
         guard let u = undo else { return }
         if let marks = u.cleared {                              // as it was, unread marks too; it stays until the person clears it
-            for (name, notes) in groups(Array(marks.keys)) { try change(name) { s in for id in notes { s.file.requests[id] = marks[name + "/" + id]; s.file.requests[id]!.keep = true } } }
+            for (name, notes) in groups(Array(marks.keys)) { try change(name) { s in for id in notes where s.file.requests[id]?.cleared != nil { s.file.requests[id] = marks[name + "/" + id]; s.file.requests[id]!.keep = true } } }   // a reply after the clear took one back already
             seen.subtract(u.read); seenList.removeAll { u.read.contains($0) }; save { try saveSeen() }
         } else {
             for name in shelves.keys.sorted() {
