@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.32.0 (2026-12-22)
+The owner's words: "lets also adjust teh queue to auto archive completed items in telic."
+- **The app page and Site Review have the ticket queue.** One panel replaces the notes list and the old Requests list. It has the look and the behavior of the embed block: six views, select all, Send, Clear, Delete with Undo, Bring back, and a conversation for each request with a reply field.
+- **What those lists did stays.** Size marks (● LARGE, ○ small), the pickup line, "With Claude" for collected notes, Clear for a stuck note, Copy all (Site Review), and the ✔ DONE stamp.
+- **Questions join their request.** A question from the worker shows as "Asks you", with its choices in the conversation. `ask.py --row` takes a note id now. A question that names no request has a row of its own. The Claude asks card stays.
+- **Old rows are in Cleared.** Finished rows of `changes.md` that the page does not know, and rows that "Clear finished" hid before, open there with their messages. A row that is still open stays in All.
+- **Done requests go to Cleared by themselves**, two minutes after the result or the last message, and only after you saw it. Nothing moves while Requests is open. Failed, Dropped, Asks you and Answered stay, and so does one that you brought back.
+- **Settings:** Send after, Pop up replies, and Outlines, with the same shared keys as the embed block. Outlines off hides the outlines and numbers on the parts that have an open request.
+- **The worker talks back.** The brief of both pages tells it to answer in the note's thread, and to set FAILED with the reason when it cannot do a note.
+- **Notes no longer wait behind a worker that is finished** on these two pages too (see 0.31.1).
+- The notes chip opens Requests. The number on Requests counts what needs you, not every open row. In the app, a note keeps one number from the pin to Cleared.
+- Checks: `templates/qa/queue_steps.mjs` holds the queue checks and their breaks; both click suites run them.
+
 ## 0.31.1 (2026-12-22)
 The owner's words: "i want to be able to toggle the pending outline things on and off, so I don't have to see them if I don't want to."
 - **Settings > Outlines.** Off hides the outlines and numbers on the parts that have an open request. Requests still lists them, and Point still frames the part under the pointer. The choice is shared with the other Telic apps on the computer.
@@ -17,7 +30,7 @@ The owner's words: "It should be a ticket queue ... You can see what you can sen
 - **The page's styles stay out.** A page rule for `.row`, `.btn`, `input` or `p` no longer changes the kit.
 - **After a second review:** a picked send keeps the others out of the notes file, a reload does not end an open Undo, two sends never overlap, and Undo gets the keyboard focus.
 - For a host app: `__afl.sendNow()` holds while Requests is open and keeps to Send after. A host that rings the worker itself sets `window.__afl_rings = true`.
-- Not here yet: the app page, Site Review, and Telic Desktop still have the old list.
+- Not here yet: Telic Desktop still has the old list.
 
 ## 0.30.23 (2026-12-22)
 The owner's words: "The queue and clearing the queue, clear finished ... I can't clear it."
