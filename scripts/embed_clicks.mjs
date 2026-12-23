@@ -131,6 +131,9 @@ const N = {
   qOut: "Settings > Outlines off hides the outlines and numbers of open requests at once and after a reload; Point still frames a part; Defaults shows them again",
   qIdle: "a worker that ended its turn (state blocked, status idle) gets new notes",
   qAsks: "a worker that waits on a question, or whose status cannot be read, gets nothing typed in",
+  qTidy: "a Done request whose reply was read goes to Cleared by itself; one with an unread reply, a Failed one, and one that asks stay",
+  qTidyOpen: "nothing moves while Requests is open, and a Done one with no reply moves only after it was in the open list",
+  qKeep: "a request that the person brought back from Cleared stays in the list",
   qHost: "a host page with its own rules for .row, .btn, input, label, li and p does not change the kit",
   qFit: "Requests, a conversation and Settings fit in the window",
   qPops: "with Pop up replies off no card opens, and the number on the bar still shows it",
@@ -416,6 +419,20 @@ const RUNS = [
         check(N.qAsks, `__w1 === "0|4" && __ptySpawns === 0 && __afl.queue().length === 4 && document.getElementById("aflErr").textContent.includes("waits on a question")`),
         W({ status: "idle" }), send, "wait=4000", check(N.qIdle, `__ptySpawns === 1 && __afl.sent().length === 4 && !__bg.length`)])];
   },
+  // 22: Done requests go to Cleared by themselves. 1: Done, read. 2: Done, unread. 3: Failed, read. 4: Done, no reply
+  (brk) => {
+    const names = (l) => `__afl.${l}().map((x) => x.text.slice(-1)).sort().join("")`;
+    return desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(__afl.tidyWait = 1500, localStorage.setItem("kit.popReplies", "0"), __afl.sendNow(), "ok")`, "wait=900",
+      said("__afl.sent()[0].uid", "Made shorter."), said("__afl.sent()[1].uid", "Made it blue."), said("__afl.sent()[2].uid", "No such file."), "wait=6500",
+      "click=#aflReq", "wait=100", ...[1, 3].flatMap((i) => [`eval=(document.querySelector('[data-uid="' + __afl.sent().find((x) => x.text === "Note ${i}").uid + '"] .afl-open').click(), "ok")`, "wait=100", "click=#aflBack", "wait=50"]), "click=#aflReqX",
+      ledger(row(0, "DONE abc"), row(1, "DONE abc"), row(2, "FAILED"), row(3, "DONE abc")), "wait=6500",
+      check(N.qTidy, `${names("gone")} === "1" && ${names("sent")} === "234"`),
+      "click=#aflReq", "wait=5000", check(N.qTidyOpen, `${names("gone")} === "1" && ${names("sent")} === "234"`), "click=#aflReqX", "wait=2500",
+      check(N.qTidyOpen, `${names("gone")} === "14" && ${names("sent")} === "23"`),
+      "click=#aflReq", "wait=100", "click=[data-tab=cleared]", "wait=100", "click=#aflAll", "wait=100", "click=#aflBackSel", "wait=100", "click=#aflReqX", "wait=4500",
+      check(N.qKeep, `${names("gone")} === "" && ${names("sent")} === "1234"`),
+    ]);
+  },
 ];
 
 RUNS.push((brk) => [
@@ -517,8 +534,8 @@ const BREAKS = [
   ["#aflKit:has(.afl-pop:not([hidden])) .afl-rep{display:none}", "", N.clrTop, [16]],
   ['w.startsWith("FAIL") ? "FAILED" :', "", N.clrEnds, [16]],
   ['(x.done && (x.end || "DONE") === r.st)) continue;', "x.done) continue;", N.clrEnds, [16]],
-  ["sent = sent.filter((x) => !xs.includes(x)); gone.push(...xs);", "gone.push(...xs);", N.clrGone, [16]],
-  ["gone = gone.filter((x) => !xs.includes(x)); sent.push(...xs); });", "});", N.clrNone, [16]],
+  ["sent = sent.filter((x) => !xs.includes(x)); gone.push(...xs); for", "gone.push(...xs); for", N.clrGone, [16]],
+  ["gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) x.keep = true; sent.push(...xs); });", "});", N.clrNone, [16]],
   ["sel = new Set(on ? v.map((x) => x.uid) : []);", "sel = new Set(on ? v.slice(1).map((x) => x.uid) : []);", N.qAll, [17]],
   ["held = false; sel.clear(); sendAll(q); };", "held = false; sel.clear(); sendAll(); };", N.qSend, [17]],
   ['(!$("aflReqPop").hidden || (sendAfter()', '(false || (sendAfter()', N.qPause, [17]],
@@ -547,6 +564,10 @@ const BREAKS = [
   ['SH.set("kit.outlines", "1"); save(', "save(", N.qOut, [21]],
   ['s !== "idle" && s !== "busy" && w.state', "w.state", N.qIdle, [21]],
   ['return s === "waiting" || (', "return (false && s) || (false && ", N.qAsks, [21]],
+  ["    tidy();\n", "", N.qTidy, [22]],
+  ['kindOf(x) === "done" && !unread(x.uid).length && (x.seen', 'kindOf(x) === "done" && (x.seen', N.qTidy, [22]],
+  ['if (!$("aflReqPop").hidden) { for (const x of sent)', 'if (false) { for (const x of sent)', N.qTidyOpen, [22]],
+  ["for (const x of xs) x.keep = true; gone = gone", "gone = gone", N.qKeep, [22]],
   ["textarea,select){all:revert}", "textarea,select){}", N.qHost, [20]],
   ["height:min(556px,calc(100vh - 80px))", "height:620px;max-height:none", N.qFit, [20]],
   ['$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid; for (const m of unread(uid)) read.add(uid + "/" + m.id);', '$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid;', N.thrGot, [15]],
