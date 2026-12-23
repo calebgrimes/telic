@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.31.0 (2026-12-22)
+The owner's words: "It should be a ticket queue ... You can see what you can send, open each thread, delete it, have a select all, select each pending request. It's like a conversational thread system." He picked layout A.
+- **Requests is a ticket queue (embed block v12).** One corner panel lists every request with a shape, a word, the part, and the time. Views: All, For you, Waiting, Working, Finished, Cleared. Pick one, some, or all, then Send, Clear, or Delete. Clear and Delete have Undo.
+- **Each request is a conversation.** A click opens it in the same panel, with your words, the replies, and what happened. A reply on a finished or cleared request opens it again, and the worker hears it.
+- **Old conversations come back.** Cleared keeps what you cleared, and shows older rows of `changes.md` with their messages.
+- **Delete tells the worker.** When Undo is over, the worker gets a stop message for a request that it still had. It goes on with the others.
+- **Edit** changes a waiting request before it goes. **Shift-click** adds a part while the comment box is open.
+- **Settings:** Send after (5 to 60 s, or only when you press Send), Pop up replies, and Text size are new. All are shared with the other Telic apps on the computer.
+- **The page's styles stay out.** A page rule for `.row`, `.btn`, `input` or `p` no longer changes the kit.
+- For a host app: `__afl.sendNow()` holds while Requests is open and keeps to Send after. A host that rings the worker itself sets `window.__afl_rings = true`.
+- Not here yet: the app page, Site Review, and Telic Desktop still have the old list.
+
 ## 0.30.23 (2026-12-22)
 The owner's words: "The queue and clearing the queue, clear finished ... I can't clear it."
 - **Clear finished works while a reply waits.** In the embed block, the reply window had the same place as Requests and sat on top of it, so it covered Clear finished and most of the list. Now the reply window waits while Requests or Settings is open, and comes back when you close it.

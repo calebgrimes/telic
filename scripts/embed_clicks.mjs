@@ -77,7 +77,7 @@ const N = {
   auto: "the note goes by itself after the wait: ONE worker starts in the kit folder of the page with the note id in its brief",
   file: "the notes file .kit/notes.json holds the note with a part box inside its viewport",
   notDone: "a DONE row with another id does not mark the note done",
-  done: "a DONE row with the note's id shows ✔ DONE in Requests",
+  done: "a DONE row with the note's id shows Done with a check mark in Requests",
   fail: "a failed start shows ✖ Not sent with the reason, and the note stays",
   comp: "on the composer-only grant a Point click opens Claude's own comment box on that part, with the element only, and no box of ours",
   compNo: "when Claude's comment box does not open, our box shows; its Send tries again, shows ✖ Comment box and Copy, and the words stay",
@@ -107,8 +107,26 @@ const N = {
   thrGot: "Got it hides the reply window",
   clrTop: "with an unread reply, Requests is not covered: Clear finished is on top at its own place, and the reply window comes back when Requests closes",
   clrEnds: "a FAILED row and a DROPPED row show in Requests with a shape and a word, and a FAILED one can still become DONE",
-  clrGone: "a real click on Clear finished takes DONE, FAILED and DROPPED off the list, keeps the one that is still with the worker, and says ✔ Cleared 3 in the panel",
-  clrNone: "Clear finished with nothing finished says so in the panel, with the count that is still with the worker",
+  clrGone: "a real click on Clear finished moves DONE, FAILED and DROPPED to Cleared, keeps the one that is still with the worker, and says ✔ Cleared 3 in the panel",
+  clrNone: "with nothing finished there is no Clear button, and Undo brings the cleared ones back",
+  qAll: "Select all picks every request in the view, and the count and the buttons follow",
+  qSend: "Send 1 sends only the picked waiting request; the others keep waiting",
+  qPause: "a host app's own sendNow holds while Requests is open, and with Send after set to Only when I press Send",
+  qDel: "Delete takes a request off the list and Undo brings it back; the worker hears nothing",
+  qStop: "when Undo is over, a deleted request that the worker has gets a stop message, and it does not come back",
+  qQuiet: "a deleted request that no worker has sends nothing",
+  qTrash: "a delete with Undo still open is finished after a reload",
+  qOld: "a request from before (a row of changes.md that the page does not know) is in Cleared, and opens with its messages",
+  qAgain: "a reply on a cleared, done request opens it again: it stays With Claude while its old DONE row stands, and the worker hears the reply",
+  qAnew: "that request is Done again only after its row moved",
+  qWords: "an answer in words only, with the row not moved, shows Answered and can be cleared",
+  qAsk: "a question from the worker shows Asks you, the number on the bar, and the For you view",
+  qEdit: "Edit opens the comment box with the words, and Add makes a new note in place of the old one",
+  qFile: "a cleared note stays in notes.json as done, so the reply tool knows it and collect_notes does not return it",
+  qHost: "a host page with its own rules for .row, .btn, input, label, li and p does not change the kit",
+  qFit: "Requests, a conversation and Settings fit in the window",
+  qPops: "with Pop up replies off no card opens, and the number on the bar still shows it",
+  qMore: "Shift-click while the comment box is open adds a part and keeps the words",
   thrOff: "with window.__afl_threads === false no reply window shows and no thread is read",
   thrXss: "thread text with an img tag shows as text and makes no element",
   dragEmpty: "a drag frame over empty space says ✖ Nothing picked and opens no box; a frame over parts does not say it",
@@ -116,6 +134,7 @@ const N = {
 };
 const SNAP = `(() => { const P = ["display","position","fontFamily","fontSize","fontWeight","lineHeight","color","backgroundColor","marginTop","marginLeft","paddingTop","paddingLeft","borderTopWidth","boxSizing","width","height","cursor","outlineStyle"], o = {}; for (const s of ["body","#title","#lead","#second","#tbl","#tbl td","#hostBtn","#lnk"]) { const e = document.querySelector(s), c = getComputedStyle(e), r = e.getBoundingClientRect(); o[s] = P.map((k) => c[k]).concat([r.x, r.y, r.width, r.height]).join("|"); } o.doc = [document.documentElement.scrollWidth, document.documentElement.scrollHeight].join("x"); return "SNAP " + JSON.stringify(o); })()`;
 const vis = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].filter((x) => x.getClientRects().length)`;
+const st = (i) => `document.querySelectorAll("#aflList .afl-st")[${i}]?.dataset.st`; // the state of row i in Requests (newest first)
 const same = (a, b, name) => { try { const x = JSON.parse(a.slice(5)), y = JSON.parse(b.slice(5)), bad = Object.keys(x).filter((k) => x[k] !== y[k]); return bad.length ? `✖ FAIL ${name} (${bad.join(", ")})` : `✔ PASS ${name}`; } catch { return `✖ FAIL ${name} (no snapshot)`; } };
 
 // 0.28: the Point key turns Point mode on and off; Settings > Point key changes it. Shared by the checks and their breaks.
@@ -141,6 +160,11 @@ const keySteps = (check, point, gear, pk, reset, setBase) => {
     `click=#${gear}`, "wait=150", "key=Control+Alt+k", "wait=150", `eval=(window.__k2 = ${on}, "ok")`, "key=Escape", "wait=150", "key=Alt+c", "wait=150", check(KY.use, `window.__k2 && !(${on})`),
     "key=Escape", `click=#${gear}`, `click=#${reset}`, `click=#${gear}`, "wait=150", "key=Control+Alt+j", "wait=150", check(KY.reset, on), "key=Escape", "wait=150"];
 };
+// Shared by the ticket queue runs (16 to 19): a page on the desktop route, four waiting notes, a thread message, and rows of changes.md.
+const QD = "/Users/example/telic/quarterly-report", QPAGE = (extra = "", head = "") => PAGE(FULL + extra).replace("<head>", "<head>" + head + "<script>" + fake + "</script>");
+const four = [`eval=(__afl.sendWait = 90000, "ok")`, "click=#aflFab", ...["#lead", "#second", "#title", "#lnk"].flatMap((p, i) => ["click=#aflPoint", "click=" + p, "type=#aflText::Note " + (i + 1), "click=#aflGo", "wait=200"])];
+const said = (uid, text, k = 1) => `eval=((u => { const f = "${QD}/.kit/threads/" + u + ".json", o = JSON.parse(__mem[f] || '{"messages":[]}').messages; __mem[f] = JSON.stringify({ note: u, messages: [...o, { id: "b${k}", from: "agent", text: ${JSON.stringify(text)}, at: new Date().toISOString() }] }); })(${uid}), "ok")`;
+const row = (i, s) => `"| " + (window.__ids ||= __afl.sent().map((x) => x.uid))[${i}] + " | x | ${s} | |\\n"`, ledger = (...rs) => `eval=(window.__mem["${QD}/changes.md"] = "| # | Request | Status | Where |\\n|---|---|---|---|\\n" + ${rs.join(" + ")}, "ok")`;
 const RUNS = [
   // 0: collapsed, expand, collapse, remember, and the host page unchanged
   (brk) => {
@@ -179,14 +203,14 @@ const RUNS = [
       `eval=(window.__ledger = "# L\\n\\n## Rows\\n| # | Request | Status | Where |\\n|---|---|---|---|\\n", "ok")`,
       `eval=(__afl.sendWait = 1500, "ok")`,
       "click=#aflFab", "click=#aflPoint", "click=#lead", "type=#aflText::Shorten this sentence", "click=#aflGo", "wait=300",
-      check(N.queued, `__afl.route() === "desktop" && __afl.queue().length === 1 && /◐ 1/.test(document.getElementById("aflChip").textContent) && !document.getElementById("aflChip").hidden && [...document.querySelectorAll("#aflKit .pin")].some((p) => p.textContent === "1")`),
+      check(N.queued, `__afl.route() === "desktop" && __afl.queue().length === 1 && /◐ 1/.test(document.getElementById("aflChip").textContent) && !document.getElementById("aflChip").hidden && [...document.querySelectorAll("#aflKit .afl-pin")].some((p) => p.textContent === "1")`),
       "wait=3500",
       check(N.auto, `__bg.length === 1 && __bg[0].includes("Note " + __afl.sent()[0].uid + ":") && __cwds[0] === "${D}" && __afl.sent().length === 1 && __afl.queue().length === 0 && __bg[0].includes("Shorten this sentence")`),
       check(N.file, `(() => { const j = JSON.parse(__mem["${D}/.kit/notes.json"]), n = j.notes[0], b = n.parts[0].box; return j.notes.length === 1 && n.status === "sent" && n.text === "Shorten this sentence" && b.w > 0 && b.x + b.w <= b.viewport.w && b.y + b.h <= b.viewport.h; })()`),
       `eval=(window.__mem["${D}/changes.md"] = window.__ledger + "| other-id | x | DONE abc | |\\n", "ok")`, "wait=2600", "click=#aflReq",
-      check(N.notDone, `!document.getElementById("aflList").textContent.includes("✔ DONE") && document.getElementById("aflList").textContent.includes("◐ sent")`),
+      check(N.notDone, `${st(0)} === "working"`),
       `eval=(window.__mem["${D}/changes.md"] += "| " + __afl.sent()[0].uid + " | x | DONE abc | |\\n", "ok")`, "wait=2600",
-      check(N.done, `document.getElementById("aflList").textContent.includes("✔ DONE")`),
+      check(N.done, `${st(0)} === "done" && document.querySelector("#aflList .afl-st").textContent === "Done"`),
       "click=#aflReq", "click=#aflPoint", "click=#second", "type=#aflText::Second note", "click=#aflGo", "wait=300",
       `eval=(window.__bgFail = true, window.__agents = [], __afl.sendNow(), "ok")`, "wait=900",
       check(N.fail, `(() => { const e = document.getElementById("aflErr"); return !e.hidden && e.textContent.startsWith("✖ Not sent: Workspace not trusted") && __afl.queue().length === 1; })()`),
@@ -212,10 +236,10 @@ const RUNS = [
   // 5: settings
   (brk) => desk(write(withEmbed(PAGE(), brk)), ["click=#aflFab", "click=#aflSet", "clicktext=Dark", "wait=200",
     `eval=(sessionStorage.bgDark = getComputedStyle(document.getElementById("aflBar")).backgroundColor, "ok")`, "reload", "wait=300",
-    check(N.dark, `document.getElementById("aflKit").dataset.theme === "dark" && sessionStorage.bgDark === "rgb(28, 34, 42)" && getComputedStyle(document.getElementById("aflBar")).backgroundColor === "rgb(28, 34, 42)"`),
+    check(N.dark, `document.getElementById("aflKit").dataset.theme === "dark" && sessionStorage.bgDark === "rgba(34, 34, 38, 0.97)" && getComputedStyle(document.getElementById("aflBar")).backgroundColor === "rgba(34, 34, 38, 0.97)"`),
     "click=#aflSet", "click=[data-ag=gemini]",
-    check(N.agent, `(() => { const k = document.getElementById("aflKit"), c = (e) => getComputedStyle(e).getPropertyValue("--ag").trim(); return k.dataset.agent === "gemini" && c(k) === "#4285F4" && document.querySelector("#aflPoint .mk path.f").getAttribute("d").startsWith("M11.04") && getComputedStyle(document.getElementById("aflReq")).color !== "rgb(66, 133, 244)"; })()`),
-    check(N.menu, `(() => { const c = (a) => getComputedStyle(document.querySelector("#aflKit .seg [data-ag=" + a + "]")).getPropertyValue("--ag").trim(); return c("claude") === "#D97757" && c("codex") === "#E8ECF0" && c("gemini") === "#4285F4" && c("other") === "#E8ECF0"; })()`),
+    check(N.agent, `(() => { const k = document.getElementById("aflKit"), c = (e) => getComputedStyle(e).getPropertyValue("--ag").trim(); return k.dataset.agent === "gemini" && c(k) === "#4285F4" && document.querySelector("#aflFab .afl-mk path.f").getAttribute("d").startsWith("M11.04") && getComputedStyle(document.getElementById("aflReq")).color !== "rgb(66, 133, 244)"; })()`),
+    check(N.menu, `(() => { const c = (a) => getComputedStyle(document.querySelector("#aflKit .afl-seg [data-ag=" + a + "]")).getPropertyValue("--ag").trim(); return c("claude") === "#D97757" && c("codex") === "#E8ECF0" && c("gemini") === "#4285F4" && c("other") === "#E8ECF0"; })()`),
   ]),
   // 6-10: the full comments route (sendToClaude). The box's Send is the gesture and sends at once; the chip is only for notes left waiting.
   (brk) => desk(write(withEmbed(PAGE(FULLS), brk)), ["click=#aflFab", "click=#aflPoint", "click=#lead", "type=#aflText::Shorten this", "click=#aflGo", "wait=500",
@@ -244,7 +268,7 @@ const RUNS = [
     const run = (c) => desk(write(withEmbed(PAGE(FULLS), brk)), [...pre, c]);
     if (mode === "writers_only") return run(check(N.writers, `${calls}.length === 1 && ${calls}[0][0] === "create" && ${calls}[0][1].text.includes("Shorten this") && document.getElementById("aflSay").textContent === "◐ Posted as a comment; only editors can send to Claude" && __afl.queue().length === 0`));
     if (mode === "no_session") return run(check(N.noSess, `${calls}.length === 0 && document.getElementById("aflErr").textContent.startsWith("◐ No Claude session is open to receive it") && !document.getElementById("aflPost").hidden && !document.getElementById("aflCopyAll").hidden && __afl.queue().length === 1`));
-    if (err === "claude_unavailable") return run(check(N.claudeDown, `${calls}.length === 1 && __afl.queue().length === 1 && document.getElementById("aflErr").textContent.startsWith("✖ Not sent: Claude could not be reached") && ${chip}.includes("Not sent") && !${list}.includes("✔ Sent")`));
+    if (err === "claude_unavailable") return run(check(N.claudeDown, `${calls}.length === 1 && __afl.queue().length === 1 && document.getElementById("aflErr").textContent.startsWith("✖ Not sent: Claude could not be reached") && ${chip}.includes("Not sent") && !${list}.includes("In comments")`));
     return run(check(N.consent, `${calls}.length === 1 && __afl.queue().length === 1 && document.getElementById("aflErr").textContent.startsWith("✖ Not sent: you have not allowed")`));
   }),
   // 12: the quick path
@@ -282,7 +306,7 @@ const RUNS = [
         check(N.thrXss, `(() => { const r = ${rep}; return r.textContent.includes("<img src=x") && !r.querySelector("img") && !document.querySelector("#aflKit img") && !window.__xss; })()`),
         "type=#aflRepIn::Thanks, one more thing", "click=#aflRepGo", "wait=500",
         check(N.thrReply, `(() => { const u = __afl.queue()[0].uid, j = JSON.parse(__mem["${D}/.kit/threads/" + u + ".json"]), l = j.messages[j.messages.length - 1]; return j.note === u && j.messages.length === 3 && j.messages[0].id === "a1" && j.messages[0].from === "agent" && l.from === "person" && /^p[0-9a-f]{8}$/.test(l.id) && l.text === "Thanks, one more thing" && !isNaN(Date.parse(l.at)) && !("${D}/.kit/threads/" + u + ".json.page.tmp" in __mem); })()`),
-        "click=#aflRepOk", "wait=300",
+        check(N.thrReply, `${rep}.hidden`), said("__afl.queue()[0].uid", "One more answer.", 2), "wait=6800", check(N.thrGot, `!${rep}.hidden`), "click=#aflRepOk", "wait=300",
         check(N.thrGot, `${rep}.hidden && !${rep}.getClientRects().length`),
       ]),
       ...desk(write(withEmbed(PAGE(FULL, `<script>window.__afl_threads = false;</script>`).replace("<head>", "<head><script>" + fake + "</script>"), brk)), [...note, put, "wait=6800",
@@ -292,26 +316,79 @@ const RUNS = [
   },
   // 16: clear the list while a reply waits (desktop route)
   (brk) => {
-    const D = "/Users/example/telic/quarterly-report", rep = `document.getElementById("aflRep")`, list = `document.getElementById("aflList").textContent`, res = `document.getElementById("aflRes")`;
-    const onTop = `(() => { const c = document.getElementById("aflClr").getBoundingClientRect(), t = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); return !!t && t.id === "aflClr"; })()`;
-    const row = (i, st) => `"| " + __afl.sent()[${i}].uid + " | x | ${st} | |\\n"`, ledger = (...rows) => `eval=(window.__mem["${D}/changes.md"] = "| # | Request | Status | Where |\\n|---|---|---|---|\\n" + ${rows.join(" + ")}, "ok")`;
-    return desk(write(withEmbed(PAGE(FULL, `<script>window.__afl_pre = 1;</script>`).replace("<head>", "<head><script>" + fake + "</script>"), brk)), [
-      `eval=(__afl.sendWait = 90000, "ok")`, "click=#aflFab",
-      ...["#lead", "#second", "#title", "#lnk"].flatMap((p, i) => ["click=#aflPoint", "click=" + p, "type=#aflText::Note " + (i + 1), "click=#aflGo", "wait=200"]),
-      `eval=(__afl.sendNow(), "ok")`, "wait=900",
-      `eval=((u => { __mem["${D}/.kit/threads/" + u + ".json"] = JSON.stringify({ note: u, messages: [{ id: "a1", from: "agent", text: "Built. ".repeat(30), at: "2026-12-17T10:00:00Z" }] }); })(__afl.sent()[3].uid), "ok")`,
+    const D = QD, rep = `document.getElementById("aflRep")`, sts = `[...document.querySelectorAll("#aflList .afl-st")].map((e) => e.dataset.st + ":" + e.textContent + ":" + !!e.querySelector("svg")).join()`, res = `document.getElementById("aflRes")`, clr = `document.getElementById("aflClr")`;
+    const onTop = `(() => { const c = ${clr}.getBoundingClientRect(), t = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); return !!t && !!t.closest("#aflClr"); })()`;
+    return desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(__afl.sendNow(), "ok")`, "wait=900", said("__afl.sent()[3].uid", "Built. ".repeat(30)),
       ledger(row(0, "DONE abc"), row(1, "FAILED"), row(2, "DROPPED"), row(3, "WORKING")), "wait=6800", "click=#aflReq", "wait=150",
-      check(N.clrEnds, `${list}.includes("✔ DONE") && ${list}.includes("✖ FAILED") && ${list}.includes("○ DROPPED") && ${list}.includes("◐ sent")`),
+      check(N.clrEnds, `${sts} === "working:With Claude:true,dropped:Dropped:true,failed:Failed:true,done:Done:true"`),
       check(N.clrTop, `${onTop} && !${rep}.hidden && !${rep}.getClientRects().length`),
       "click=#aflClr", "wait=150",
-      check(N.clrGone, `__afl.sent().length === 1 && __afl.sent()[0].text === "Note 4" && !${res}.hidden && ${res}.textContent.startsWith("✔ Cleared 3 finished requests")`),
-      "click=#aflClr", "wait=150",
-      check(N.clrNone, `__afl.sent().length === 1 && ${res}.textContent.startsWith("◐ Nothing finished to clear. 1 still with Claude")`),
+      check(N.clrGone, `__afl.sent().length === 1 && __afl.sent()[0].text === "Note 4" && __afl.gone().length === 3 && !${res}.hidden && ${res}.textContent === "✔ Cleared 3"`),
+      `eval=(window.__c1 = ${clr}.hidden, "ok")`, "click=#aflUndo", "wait=150",
+      check(N.clrNone, `__c1 && __afl.sent().length === 4 && __afl.gone().length === 0 && !${clr}.hidden`),
       "click=#aflReq", "wait=150",
       check(N.clrTop, `document.getElementById("aflReqPop").hidden && ${rep}.getClientRects().length > 0`),
-      ledger(row(0, "FAILED")), "wait=2600", ledger(row(0, "DONE abc")), "wait=2600", "click=#aflReq", "wait=150",
-      check(N.clrEnds, `${list}.includes("✔ DONE") && !${list}.includes("FAILED")`),
+      ledger(row(0, "FAILED")), "wait=2600", check(N.clrEnds, `__afl.sent().find((x) => x.text === "Note 1").end === "FAILED"`), ledger(row(0, "DONE abc")), "wait=2600", "click=#aflReq", "wait=150",
+      check(N.clrEnds, `document.querySelector('[data-uid="' + __afl.sent().find((x) => x.text === "Note 1").uid + '"] .afl-st').dataset.st === "done"`),
     ]);
+  },
+  // 17: select, send some, hold, delete, undo
+  (brk) => {
+    const D = QD, n = (id) => `document.getElementById("${id}")`, box = (i) => `click=#aflList .afl-row:nth-child(${i}) .afl-ck input`, thr = (u) => `JSON.parse(__mem["${D}/.kit/threads/" + ${u} + ".json"] || '{"messages":[]}').messages`;
+    return desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(__afl.undoWait = 1500, "ok")`, "click=#aflReq", "wait=150",
+      `eval=(__afl.sendNow(), "ok")`, "wait=500", `eval=(window.__h1 = __afl.queue().length === 4 && !__bg.length, "ok")`,
+      "click=#aflAll", "wait=100", check(N.qAll, `${n("aflNsel")}.textContent === "4 selected" && ${n("aflSendSel")}.textContent === "Send 4" && ${n("aflClrSel")}.hidden && !${n("aflDelSel")}.hidden && document.querySelectorAll("#aflList input:checked").length === 4`),
+      "click=#aflAll", box(2), "wait=100", "click=#aflSendSel", "wait=900",
+      check(N.qSend, `__afl.sent().length === 1 && __afl.sent()[0].text === "Note 3" && __afl.queue().map((x) => x.text).join() === "Note 1,Note 2,Note 4" && __bg.length === 1 && __bg[0].includes("Note 3") && !__bg[0].includes(": Note 1")`),
+      `eval=(window.__u3 = __afl.sent()[0].uid, window.__u4 = __afl.queue()[2].uid, "ok")`,
+      box(1), box(2), "wait=100", "click=#aflDelSel", "wait=150", `eval=(window.__d1 = __afl.sent().length + "|" + __afl.queue().length + "|" + ${n("aflRes")}.textContent, "ok")`, "click=#aflUndo", "wait=2000",
+      check(N.qDel, `__d1 === "0|2|Deleted 2" && __afl.sent().length === 1 && __afl.queue().length === 3 && ${thr("__u3")}.length === 0`),
+      `eval=(window.__agents = [{ id: "f0f0f0f0", name: "Quarterly report page change", state: "running", pid: 1 }], "ok")`,
+      box(1), box(2), "wait=100", "click=#aflDelSel", "wait=5000",
+      check(N.qStop, `(() => { const m = ${thr("__u3")}; return m.length === 1 && m[0].from === "person" && m[0].text.startsWith("The person deleted this request") && __pty.join("").includes(__u3) && __bg.length === 1 && !__afl.sent().length; })()`),
+      check(N.qQuiet, `${thr("__u4")}.length === 0 && !__pty.join("").includes(__u4)`),
+      ledger(`"| " + __u3 + " | Note 3 | DROPPED | |\\n"`), "click=#aflReq", "click=#aflReq", "wait=300", "click=[data-tab=cleared]", "wait=100",
+      check(N.qStop, `!document.querySelector("#aflList .afl-row")`),
+      "click=[data-tab=all]", `eval=(__afl.undoWait = 60000, "ok")`, box(1), "wait=100", "click=#aflDelSel", "wait=100", "reload", "wait=600", "click=#aflReq", "wait=200",
+      check(N.qTrash, `__afl.queue().length === 1 && document.querySelectorAll("#aflList .afl-row").length === 1 && !JSON.parse(Object.entries(localStorage).find(([k]) => k.endsWith(":trash"))[1])`),
+      "click=#aflReq", `eval=(localStorage.setItem("kit.sendAfter", "0"), __afl.sendNow(), "ok")`, "wait=500",
+      check(N.qPause, `__afl.queue().length === 1 && !__bg.length`),
+    ]).concat(desk(write(withEmbed(QPAGE(), brk)), [...four, "click=#aflReq", `eval=(__afl.sendNow(), "ok")`, "wait=700", check(N.qPause, `__afl.queue().length === 4 && !__bg.length`)]));
+  },
+  // 18: conversations: an old one, a reply that opens a request again, a question, edit
+  (brk) => {
+    const D = QD, n = (id) => `document.getElementById("${id}")`, S = `${n("aflCvSt")}.querySelector(".afl-st").dataset.st`, thr = (u) => `JSON.parse(__mem["${D}/.kit/threads/" + ${u} + ".json"]).messages`, notes = `JSON.parse(__mem["${D}/.kit/notes.json"]).notes`;
+    const seed = `<script>window.__mem = ${JSON.stringify({ [D + "/changes.md"]: "| # | Request | Status | Where |\n|---|---|---|---|\n| old-1 | \"Move the bench\" | DONE | abc1234 |\n", [D + "/.kit/threads/old-1.json"]: JSON.stringify({ note: "old-1", messages: [{ id: "a1", from: "agent", text: "It is by the tank now.", at: "2026-12-01T10:00:00Z" }] }) })};</script>`;
+    const put = (st, c) => `eval=(__mem["${D}/changes.md"] = "| # | R | S | W |\\n|---|---|---|---|\\n| old-1 | Move the bench | ${st} | ${c} |\\n", "ok")`;
+    return desk(write(withEmbed(QPAGE("", seed), brk)), ["wait=300", "click=#aflFab", "click=#aflReq", "wait=300", "click=[data-tab=cleared]", "wait=150", "click=#aflList .afl-open", "wait=400",
+      check(N.qOld, `${n("aflMsgs")}.textContent.includes("Move the bench") && ${n("aflMsgs")}.textContent.includes("It is by the tank now.") && ${S} === "done" && !${n("aflCvPut")}.hidden && !${n("aflCvBox")}.hidden`),
+      "type=#aflCvIn::Move it back", "key=Enter", "wait=3500",
+      check(N.qAgain, `${S} === "working" && ${n("aflCvIn")}.value === "" && ${thr('"old-1"')}.at(-1).text === "Move it back" && ${thr('"old-1"')}.length === 2 && __bg.length === 1 && __bg[0].includes("Move it back") && ${notes}[0].id === "old-1" && ${notes}[0].status === "sent"`),
+      `eval=(window.__s0 = __afl.sent()[0].done, "ok")`, put("WORKING", ""), "wait=2500", put("DONE", "abc1234"), "wait=2500",
+      check(N.qAnew, `__s0 === false && ${S} === "done" && __afl.sent()[0].done`),
+      "type=#aflCvIn::Why there?", "click=#aflCvGo", "wait=600", said('"old-1"', "It is out of the wind.", 2), "wait=6500",
+      check(N.qWords, `${S} === "answered" && !${n("aflCvClr")}.hidden`),
+      "click=#aflCvClr", "wait=800", check(N.qFile, `__afl.sent().length === 0 && __afl.gone().length === 1 && ${notes}.find((x) => x.id === "old-1").status === "done" && ${notes}.find((x) => x.id === "old-1").commit === "abc1234"`),
+      "click=#aflReqX", `eval=(__afl.sendWait = 90000, "ok")`, "click=#aflPoint", "click=#lead", "type=#aflText::First words", "shiftclick=#lnk", "wait=100",
+      check(N.qMore, `${n("aflWhat")}.textContent === "2 parts" && ${n("aflText")}.value === "First words" && document.querySelectorAll("#aflKit .gsel").length === 2`),
+      "click=#aflGo", "wait=300", "click=#aflReq", "wait=150", "click=[data-tab=all]", "click=#aflList .afl-open", "wait=150", `eval=(window.__e1 = __afl.queue()[0].uid, "ok")`, "click=#aflCvEdit", "wait=150", `eval=(window.__e2 = ${n("aflText")}.value, "ok")`, "type=#aflText::Better words", "click=#aflGo", "wait=300",
+      check(N.qEdit, `__e2 === "First words" && __afl.queue().length === 1 && __afl.queue()[0].uid !== __e1 && __afl.queue()[0].text.includes("Better words") && __afl.queue()[0].sels.length === 2`),
+      `eval=(__afl.sendNow(), "ok")`, "wait=900", `eval=(localStorage.setItem("kit.popReplies", "0"), "ok")`, said("__afl.sent()[0].uid", "Shorter, or a new line?"), "wait=6500",
+      check(N.qPops, `${n("aflRep")}.hidden && !${n("aflNeed")}.hidden && ${n("aflNeed")}.textContent === "1"`),
+      "click=#aflReq", "wait=150", "click=[data-tab=needs]", "wait=150",
+      check(N.qAsk, `document.querySelectorAll("#aflList .afl-row").length === 1 && ${st(0)} === "asks" && ${n("aflNeed")}.textContent === "1"`),
+    ]);
+  },
+  // 19: a hostile host page, and the fit in small windows
+  (brk) => {
+    const css = "<style>.row,.btn,.pop,.box,.b,.link,.err{background:red;padding:30px;font-size:40px}input,textarea,select{width:900px;height:90px;border:9px solid red}label,li,p,h2,span,div{margin:20px;padding:20px;text-transform:uppercase;letter-spacing:4px}ul{list-style:square}</style>";
+    const G = `(() => { const o = []; for (const e of document.querySelectorAll("#aflKit .afl-view:not([hidden]) *, #aflSetPop *, #aflBar *")) { const r = e.getBoundingClientRect(), c = getComputedStyle(e); if (r.width && !e.closest("svg") && !/^(aflChip|aflNeed)$/.test(e.id)) o.push([e.id || e.className, Math.round(r.width), Math.round(r.height), c.padding, c.margin, c.textTransform, c.letterSpacing, c.borderTopWidth].join()); } return o.join("|"); })()`;
+    const steps = [...four, "click=#aflReq", "wait=200", `eval=(window.__g = ${G}, "ok")`, "click=#aflList .afl-open", "wait=150", `eval=(window.__g += ${G}, "ok")`, "click=#aflSet", "wait=150", `eval=(window.__g += ${G}, "ok")`, `eval="GEO " + __g`];
+    const geo = (extra, b) => { let x = ""; try { x = execFileSync("node", [join(kit, "templates", "qa", "desk.mjs"), "--size", "833x573", "--hash", "qa", "--url", "file://" + write(withEmbed(QPAGE(extra), b)), ...steps], { encoding: "utf8" }); } catch (e) { x = String(e.stdout || ""); } return (x.split("\n").find((l) => l.startsWith("GEO ")) || "").replace(/\d+ (min|h)\b/g, "now"); };
+    const a = geo("", null), b = geo(css, brk), fit = (id) => `(() => { const r = document.getElementById("${id}").getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`;
+    const why = () => { const x = a.split("|"), y = b.split("|"), i = x.findIndex((v, k) => v !== y[k]); return ` (${x[i]} / ${y[i]})`; };
+    return [a && a === b ? `✔ PASS ${N.qHost}` : `✖ FAIL ${N.qHost}${why()}`,
+      ...["833x573", "390x800"].flatMap((z) => desk(write(withEmbed(QPAGE(), brk)), [...four, "click=#aflReq", "wait=150", check(N.qFit, `${fit("aflReqPop")} && ${fit("aflClr").replace("r.width > 0 &&", "")} && ${fit("aflNow")}`), "click=#aflList .afl-open", "wait=150", check(N.qFit, `${fit("aflReqPop")} && ${fit("aflCvNow")}`), "click=#aflSet", "wait=150", check(N.qFit, `${fit("aflSetPop")} && ${fit("aflReset")}`)], z))];
   },
 ];
 
@@ -343,7 +420,7 @@ const sharedSteps = (check, gear, pk, allowed) => {
 };
 RUNS.push((brk) => [
   ...desk(write(withEmbed(PAGE(FULL).replace("<head>", "<head><script>" + fake + "</script>"), brk)), ["wait=300", "click=#aflFab", "wait=150",
-    ...sharedSteps(check, "aflSet", "aflPk", ["kit.pointKey", "kit.agent", "kit.look"]), ...carrySteps(check, "aflPk")]),
+    ...sharedSteps(check, "aflSet", "aflPk", ["kit.pointKey", "kit.agent", "kit.look", "kit.sendAfter", "kit.popReplies"]), ...carrySteps(check, "aflPk")]),
 ]);
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
@@ -370,15 +447,15 @@ const BREAKS = [
   ["drawBoxes(); openBox(ev.clientX, ev.clientY);\n}, true);", "drawBoxes();\n}, true);", N.box, [1]],
   ['$("aflBoxErr").textContent = "✖ Cannot send here. Copy the note and paste it to Claude."; $("aflCopy").hidden = false; return; }', '$("aflBoxErr").textContent = "Sent"; $("aflText").value = ""; return; }', N.noSend, [1]],
   ['if (ev.key === "Escape" && ROOT.dataset.open === "1") { if (!$("aflBox").hidden) { $("aflBox").hidden = true; clearGroup(); } else if (pointing) setPointing(false); else closePops(); }', "", N.esc, [1]],
-  ['#aflKit .box{position:fixed;z-index:3;', '#aflKit .box{position:fixed;', N.front, [1]],
+  ['#aflKit .afl-box{position:fixed;z-index:4;', '#aflKit .afl-box{position:fixed;', N.front, [1]],
   ['$("aflCancel").onclick = () => { $("aflBox").hidden = true; clearGroup(); };', '$("aflCancel").onclick = () => { $("aflBox").hidden = true; };', N.go, [1]],
   ['return (route = "desktop");', 'return (route = "none");', N.queued, [2]],
   ["if (due && !sending && route === \"desktop\" && Date.now() >= due) sendAll();", "", N.auto, [2]],
   ["const r = await run(CLAUDE, [\"--bg\", \"-n\", WORKER(), brief(q)], DIR)", "const r = await run(CLAUDE, [\"--bg\", \"-n\", WORKER(), brief(q)], \"~/\")", N.auto + " (the folder)", [2]],
   ["const noteLine = (x) => `Note ${x.uid}:", "const noteLine = (x) => `Note ${x.at}:", N.auto + " (the id)", [2]],
-  ["await D.fs.rename(f + \".page.tmp\", f);", "", N.file, [2]],
-  ["ids.includes(x.uid) && !(x.pre || []).includes(x.uid)", "ids.length > 0 && !(x.pre || []).includes(x.uid)", N.notDone, [2]],
-  ["ids.includes(x.uid) && !(x.pre || []).includes(x.uid)", "false", N.done, [2]],
+  ["await D.fs.rename(f + \".page.tmp\", f); nwFailed = false;", "nwFailed = false;", N.file, [2]],
+  ["const r = rows[x.uid]; if (x.via", "const r = Object.values(rows)[0]; if (x.via", N.notDone, [2]],
+  ["x.done = true; x.end = hit = r.st;", "", N.done, [2]],
   ['"✖ Not sent: " + String(e.message || e)', '"Sent"', N.fail, [2]],
   ["let p; try { p = C.openComposer({ element: es[0] });", "let p; try { p = C.openComposer({ element: es[0], text: \"x\" });", N.comp, [3]],
   ["if (!opened) { $(\"aflBoxErr\").hidden = false;", "if (false) { $(\"aflBoxErr\").hidden = false;", N.compNo, [3]],
@@ -387,13 +464,13 @@ const BREAKS = [
   ["if (group.length && !ev.shiftKey) openBox(ev.clientX, ev.clientY);", "", N.dragOut, [4]],
   ["[[0, 0], [.5, 0], [1, 0], [1, .5], [1, 1], [.5, 1], [0, 1], [0, .5]]", "[[0, 0], [1, 0], [1, 1], [0, 1]]", N.dragOut + " (handles)", [4]],
   ['if (!found.length) say(', 'if (false) say(', N.dragEmpty, [4]],
-  ['#aflKit .seg [data-ag="claude"]{--ag:#D97757}', '', N.menu, [5]],
+  ['#aflKit .afl-seg [data-ag="claude"]{--ag:#D97757}', '', N.menu, [5]],
   ['setLookTheme(b.dataset.th); paintLook();', "paintLook();", N.dark, [5]],
   ['agent = b.dataset.ag; setAgentKey(agent); paintLook();', "", N.agent, [5]],
   ['{ due = 0; ready = true; }', '{ due = 0; sendComments(false); }', N.ready, [7]],
   ["sendComments(false, ap); return; // this click", 'say("◐ Note waits."); return; // this click', N.boxSend, [6]],
   ["const ap = route === \"comments\" ? anchorNow(popTarget) : null;", "const ap = null;", N.boxSend + " (anchor)", [6]],
-  ['#aflKit .chip[data-st="good"] b{color:var(--accent)}', '', N.batch, [7]],
+  ['#aflKit .afl-chip[data-st="good"] b{color:var(--accent)}', '', N.batch, [7]],
   ["const bs = batches(q), first = bs[0];\n    for (const b of bs) {", "const bs = q.map((x) => ({ items: [x], text: x.text })), first = bs[0];\n    for (const b of bs) {", N.batch, [7]],
   ["if (threadId && send) r =", "if (false) r =", N.reply, [7]],
   ['const send = how === "available";', "const send = true;", N.writers, [8]],
@@ -409,21 +486,42 @@ const BREAKS = [
   ["if (ENTRY && s && typeof s.json", "if (s && typeof s.json", N.subPage, [14]],
   ["if (route !== \"desktop\" || window.__afl_threads === false || tBusy) return;", "if (route !== \"desktop\" || tBusy) return;", N.thrOff, [15]],
   ["$(\"aflRep\").hidden = !uid; if (!uid) return;", "$(\"aflRep\").hidden = true; if (!uid) return;", N.thrShow, [15]],
-  ["li.append(el(\"b\", null, m.from === \"agent\" ? \"Claude\" : \"You\"), document.createTextNode(m.text));", "li.insertAdjacentHTML(\"beforeend\", m.text);", N.thrXss, [15]],
+  ['e.append(i, el("span", null, text)); return e;', 'e.append(i); e.insertAdjacentHTML("beforeend", text); return e;', N.thrXss, [15]],
   ["...cur, { id, from: \"person\"", "{ id, from: \"person\"", N.thrReply, [15]],
-  ["#aflKit:has(.pop:not([hidden])) .rep{display:none}", "", N.clrTop, [16]],
-  ["/^(DONE|FAIL|DROPPED)/i.exec", "/^(DONE)/i.exec", N.clrEnds, [16]],
-  ['(!x.done || (x.end || "DONE") !== ends[x.uid])', "!x.done", N.clrEnds, [16]],
-  ["sent = sent.filter((x) => !(x.done || x.via)); persist();", "persist();", N.clrGone, [16]],
-  ["const left = sent.length;", "const left = 0;", N.clrNone, [16]],
-  ["for (const m of unread(uid)) read.add(uid + \"/\" + m.id); save(\"read\", [...read]);", "", N.thrGot, [15]],
+  ["#aflKit:has(.afl-pop:not([hidden])) .afl-rep{display:none}", "", N.clrTop, [16]],
+  ['w.startsWith("FAIL") ? "FAILED" :', "", N.clrEnds, [16]],
+  ['(x.done && (x.end || "DONE") === r.st)) continue;', "x.done) continue;", N.clrEnds, [16]],
+  ["sent = sent.filter((x) => !xs.includes(x)); gone.push(...xs);", "gone.push(...xs);", N.clrGone, [16]],
+  ["gone = gone.filter((x) => !xs.includes(x)); sent.push(...xs); });", "});", N.clrNone, [16]],
+  ["sel = new Set(on ? v.map((x) => x.uid) : []);", "sel = new Set(on ? v.slice(1).map((x) => x.uid) : []);", N.qAll, [17]],
+  ["held = false; sel.clear(); sendAll(q); };", "held = false; sel.clear(); sendAll(); };", N.qSend, [17]],
+  ['(!$("aflReqPop").hidden || (sendAfter()', '(false || (sendAfter()', N.qPause, [17]],
+  ['(sendAfter() !== "" && (!waitMs()', '(false && (!waitMs()', N.qPause, [17]],
+  ['(l === "queue" ? queue : l === "sent" ? sent : l === "gone" ? gone : old).push(x);', "", N.qDel, [17]],
+  ["if (run) tellStop(x", "if (false) tellStop(x", N.qStop, [17]],
+  ["for (const { x } of t.items) dead.add(x.uid);", "", N.qStop, [17]],
+  ["if (!ids.includes(x.uid)) return; }", "}", N.qQuiet, [17]],
+  ["if (queue.length) arm(); flushTrash();", "if (queue.length) arm();", N.qTrash, [17]],
+  ["&& on && $(id).hidden) loadOld();", "&& false) loadOld();", N.qOld, [18]],
+  ["x.re = Date.now(); x.base = base;", 'x.re = Date.now(); x.base = "";', N.qAgain, [18]],
+  ["if (r.raw === x.base ||", "if (x.re ||", N.qAnew, [18]],
+  ['m && m.from === "agent") return "answered";', 'false) return "answered";', N.qWords, [18]],
+  ["...[...gone, ...sent].filter", "...sent.filter", N.qFile, [18]],
+  ["popTarget = targetOf(group.map((g) => g.el)); boxHead(popTarget.els);", "", N.qMore, [18]],
+  ["if (t.edit) { queue = queue.filter((q) => q !== t.edit);", "if (t.edit) {", N.qEdit, [18]],
+  ['uid = popsOn() ? [', "uid = true ? [", N.qPops, [18]],
+  ['/\\?\\s*$/.test(m.text)) ? "asks"', 'false) ? "asks"', N.qAsk, [18]],
+  ["textarea,select){all:revert}", "textarea,select){}", N.qHost, [19]],
+  ["height:min(556px,calc(100vh - 80px))", "height:620px;max-height:none", N.qFit, [19]],
+  ['$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid; for (const m of unread(uid)) read.add(uid + "/" + m.id);', '$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid;', N.thrGot, [15]],
 ];
 const failsOf = (lines) => lines.filter((l) => l.startsWith("✖")).map((l) => l.replace(/^✖ (FAIL )?/, ""));
 const SHOTS = process.env.SHOTS;
 let code = 0;
 try {
   if (BREAK) {
-    for (const b of BREAKS.filter((x) => !process.env.BREAK_ONLY || new RegExp(process.env.BREAK_ONLY).test(x[2]))) { // BREAK_ONLY (a regex on the check name) runs a part of the breaks
+    const [pi, pn] = (process.env.BREAK_PART || "1/1").split("/").map(Number); // BREAK_PART=2/4 runs the second quarter, so that four runs can go side by side
+    for (const b of BREAKS.filter((x, i) => i % pn === pi - 1).filter((x) => !process.env.BREAK_ONLY || new RegExp(process.env.BREAK_ONLY).test(x[2]))) { // BREAK_ONLY (a regex on the check name) runs a part of the breaks
       const want = b[2].replace(/ \((the folder|the id|handles|chip|anchor)\)$/, "");
       const lines = b[3].flatMap((i) => RUNS[i](b)); if (process.env.SHOW) console.log(lines.join("\n"));
       const fails = lines.filter((l) => l.startsWith("✖ FAIL ")).map((l) => l.slice(7));
