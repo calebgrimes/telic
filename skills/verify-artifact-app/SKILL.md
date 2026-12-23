@@ -7,7 +7,7 @@ description: Prove a feedback-loop app (a Claude artifact app or a Mac app) work
 
 The checks run in layers: the page text, the page with a fake desktop layer, and the real app. A Mac app can be tested for real by a script; an installed artifact runs inside the Claude desktop app, where a test cannot reach, so only a screenshot checks it.
 
-Templates for every file named here: `${CLAUDE_PLUGIN_ROOT}/templates/` (`verify.py`, `qa/fake.js`, `qa/build_preview.py`, `qa/desk.mjs`, `qa/clicks.mjs`, `qa/mac_app.py`). If the app lacks one, copy it and fill `{{APP_NAME}}`, `{{APP_DIR}}`, and `{{APP_SLUG}}`.
+Templates for every file named here: `${CLAUDE_PLUGIN_ROOT}/templates/` (`verify.py`, `qa/fake.js`, `qa/build_preview.py`, `qa/desk.mjs`, `qa/clicks.mjs`, `qa/*_steps.mjs`, `qa/mac_app.py`). If the app lacks one, copy it and fill `{{APP_NAME}}`, `{{APP_DIR}}`, and `{{APP_SLUG}}`.
 
 ## Layer 1: page and file checks
 ```
@@ -40,7 +40,7 @@ Click tests:
 ```
 node qa/clicks.mjs
 ```
-They drive Point and comment, one Send, the countdown and the send by timer (one new worker by name, with the ledger rules and the large-note rule in its brief), the stop while the list is open, Edit and ✕ Delete, the Haiku size check (fake), a held note after a failed send that is not sent again, drag select (one box per part, a nested part not picked twice), Shift-click group select, right-click Change this app…, reuse of a running worker (one bracketed paste, then Enter), a worker that waits on a question (nothing typed), Requests, text size, theme, Claude asks (card, outline, Claude's arrow, the demo ghost, badge, a choice and a typed answer written back, a broken file skipped, Q and ✕), and the tour (nav bar, ring, card off the part, arrow, → keeps the nav bar still, Show it, Esc, seen count, catch-up list, Mark all as seen, ? Guide). Done means 0 FAIL. Add a step and a `check(...)` for each new control. To prove a test can fail, break the feature in a copy of the folder and run it there.
+They drive Point and comment, one Send, the countdown and the send by timer (one new worker by name, with the ledger rules and the large-note rule in its brief), the stop while Requests is open, Edit and Delete, the Haiku size check (fake), a held note after a failed send that is not sent again, drag select (one box per part, a nested part not picked twice), Shift-click group select, right-click Change this app…, reuse of a running worker (one bracketed paste, then Enter), a worker that waits on a question (nothing typed), Requests as a ticket queue (views, select, Send, Clear, Delete with Undo, conversations, replies, questions, Send after, Pop up replies, Outlines), text size, theme, Claude asks (card, outline, Claude's arrow, the demo ghost, badge, a choice and a typed answer written back, a broken file skipped, Q and ✕), and the tour (nav bar, ring, card off the part, arrow, → keeps the nav bar still, Show it, Esc, seen count, catch-up list, Mark all as seen, ? Guide). Done means 0 FAIL. Add a step and a `check(...)` for each new control. To prove a test can fail, break the feature in a copy of the folder and run it there.
 
 `desk.mjs` steps: `shot=`, `click=CSS`, `clicktext=WORDS`, `rightclick=CSS`, `shiftclick=CSS`, `drag=CSS`, `drag=A::B`, `drag=X1,Y1,X2,Y2`, `type=CSS::TEXT`, `key=`, `wait=`, `text=CSS`, `state`, `eval=JS`, `reload`. Run it with no steps for the list.
 

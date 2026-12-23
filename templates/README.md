@@ -33,12 +33,12 @@
 
 ## Feedback controls
 - **Point and comment** (the starburst icon; Settings > Word labels on buttons adds the words): click it, then click a part, drag a frame over parts, or Shift-click a group. Write a note and click Send.
-- **The notes chip**: your notes go to Claude as one batch 15 seconds after the last one. Click the chip first to edit a note, delete it, or send now.
+- **The notes chip**: your notes go to Claude as one batch 15 seconds after the last one. Click the chip first to open Requests and change a note, delete it, or send now.
 - **Right-click > Change this app…**: write a change and click Send. It joins the same waiting notes.
 <!-- artifact -->
 - **Artifact comments**: in the installed app, "Send to Claude" on a comment goes to the same worker.
 <!-- /artifact -->
-- **Requests**: lists the rows of `changes.md` with their state.
+- **Requests**: every change you asked for, with a shape and a word for its state. Pick some to send, clear, or delete (with Undo). Click one to read its conversation and to reply. Cleared keeps the old ones; a Done one goes there by itself two minutes after you saw it.
 - **◆ Questions (Claude asks)**: the worker asks short questions in a card at the bottom left. The part it asks about gets a dashed orange outline. Answer with a button or a few words. Q opens and closes the card.
 - **⚙ › What's new**: a tour of each change, with a blue ring and Claude's arrow. ← → move, Esc ends. The number on ⚙ counts what you have not seen. ? opens the Guide.
 

@@ -10,6 +10,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lookSteps, LOOK_NAMES, LOOK_NAMES2 } from "../templates/qa/look_steps.mjs";
 import { quickSteps, QUICK_NAMES } from "../templates/qa/quick_steps.mjs";
+import { waitSteps, WAIT_BREAKS, queueRuns, Q_BREAKS } from "../templates/qa/queue_steps.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), kit = join(here, ".."), BREAK = process.argv.includes("--break");
 const t = mkdtempSync(join(tmpdir(), "site-clicks-")), site = join(t, "site"), out = join(t, "review");
@@ -84,12 +85,8 @@ const LK = {
   cbOld: "an older saved look maps: Outline style or outlines become Button outlines On, other styles Off, a bad comment size is the default",
 };
 const RQ = {
-  show: "Requests lists every row of changes.md",
-  clear: "Clear finished hides DONE, FAILED and DROPPED rows, says how many, and leaves changes.md untouched",
-  persist: "cleared rows stay cleared after a reload, and Show cleared brings them back",
-  ask: "Cancel waiting asks once in the popover and cancels nothing yet",
-  no: "No in the Cancel waiting question cancels nothing",
-  sure: "Yes, cancel them drops the waiting notes so they never go out, and says how many",
+  show: "an open row of changes.md is in All, the finished rows are in Cleared, and changes.md is untouched",
+  sure: "Delete on all waiting notes drops them for good, and sends nothing",
 };
 const boxOk = (apart) => `(() => { const p = document.getElementById("pop"), r = p.getBoundingClientRect(), g = document.getElementById("gearPop").getBoundingClientRect(); if (p.hidden || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return false; const pts = [[.5, .5], [.04, .04], [.96, .04], [.04, .96], [.96, .96]].every(([a, b]) => { const t = document.elementFromPoint(r.left + r.width * a, r.top + r.height * b); return !!t && p.contains(t); }); return pts && (${apart ? "r.right <= g.left || r.left >= g.right || r.bottom <= g.top || r.top >= g.bottom" : "true"}); })()`;
 // Each break damages one feature in a copy of the page; its check (the name on the right) must then fail.
@@ -163,9 +160,9 @@ const BREAKS = [
   ['  d.addEventListener("keydown", pkKey, true);', '', KY.frame],
   // 0.18 breaks
   [`$("pop").hidden = true; clearGroup(); setPointing(false); // Send ends point mode`, `$("pop").hidden = true; clearGroup(); // Send ends point mode`, PK.sendEnds],
-  ["sent.forEach((x) => { if (!x.done && st.ids.includes(nid(x)) && !x.pre.includes(nid(x))) x.done = true; });", "sent.forEach((x) => { if (!x.done && st.ids.length > 0) x.done = true; });", PK.byId],
-  ["sent.forEach((x) => { if (!x.done && st.ids.includes(nid(x)) && !x.pre.includes(nid(x))) x.done = true; });", "sent.forEach((x) => { if (!x.done && st.ids.length > 0) x.done = true; });", PK.noId],
-  ["st.ids.includes(nid(x)) && !x.pre.includes(nid(x))) x.done = true;", "st.ids.includes(nid(x))) x.done = true;", PK.stale],
+  ["const r = rows[nid(x)]; if (!r) continue;", "const r = Object.values(rows)[0]; if (!r) continue;", PK.byId],
+  ["const r = rows[nid(x)]; if (!r) continue;", "const r = Object.values(rows)[0]; if (!r) continue;", PK.noId],
+  ["if (r.raw === x.base || (x.done", "if ((x.done", PK.stale],
   ["const noteLine = (x) => `Note ${nid(x)}: ", "const noteLine = (x) => `Note ${x.no}: ", PK.brief],
   ["const nid = (x) => x.uid || String(x.no);", "const nid = (x) => x.uid;", PK.uuid + " (an older note with a number id is marked done by that id)"],
   ["now - ref > PICK_LATE", "now - ref > 1e12", PK.late],
@@ -179,22 +176,22 @@ const BREAKS = [
   ["body.labels .lb{display:inline}", "body.labels .lb{display:none}", "the toggle shows the words"],
   [".lb{display:none}", ".lb{display:inline}", "the bar shows no words by default"],
   ['aria-label="Point and comment" title="Point and comment">', 'title="Point and comment">', "each icon button has an aria-label", [['$("pointBtn").setAttribute("aria-label", on ? "Pointing (Esc ends)" : "Point and comment");', ""]]], // the page sets the label again when it loads, so that line goes too
-  ['if (ready) sendAll(); else', 'if (false) sendAll(); else', "the notes go by themselves after the wait"],
-  ["rm.onclick = () => { queue.splice(i, 1); saveQueue(); };", "rm.onclick = () => {};", "✕ Delete removes the note and its pin"],
+  ['if (ready) RQ.sendAll(); else', 'if (false) RQ.sendAll(); else', "the notes go by themselves after the wait"],
+  ["$(\"rqDelSel\").onclick = () => deleteThem(selected());", "$(\"rqDelSel\").onclick = () => {};", "✕ Delete removes the note and its pin"],
   [".filter((e) => !inside.has(e.parentElement))", "", "a part inside a picked part is not picked again"],
-  ["if (v && v !== x.text) { x.text = v;", "if (v && v !== x.text) {", "Edit saves the new text"],
-  ["const plan = await quickStep(q); if (plan) q.forEach", "const plan = null; if (plan) q.forEach", "notes added before full access are sized before they go"],
+  ["if (target.edit) RQ.replaceNote(target.edit);", "if (target.edit) RQ.replaceNote(x);", "Edit saves the new text"],
+  ["let plan = await quickStep(all); if (plan) all.forEach", "let plan = null; if (plan) all.forEach", "notes added before full access are sized before they go"],
   ["const live = () => ready && !!D?.fs;", "const live = () => false;", "with full access the page reads the site from this Mac"],
   ["for (const [x, y] of [[0, 0], [.5, 0], [1, 0], [1, .5], [1, 1], [.5, 1], [0, 1], [0, .5]]) {", "for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {", "drag select inside the page puts a select box with EIGHT handles"],
   ["? humanName(es[0]) :", "? nameOf(es[0]) :", "the comment box names the part in plain words"],
   ['go.className = "btn sent"; go.textContent = "◐ SENT";', 'go.className = "btn"; go.textContent = "Send";', "Send shows ◐ SENT"],
   ['fill="#FF9F0A" stroke="#fff" stroke-width="2.4"', 'fill="#0072B2" stroke="#fff" stroke-width="2.4"', "Claude's arrow is ORANGE"],
-  ["st.done > x.done0 && st.open === 0", "st.done > 999", "when the change is DONE, a tilted"],
+  ["if (landed.length) await TQ.land(landed);", "", "when the change is DONE, a tilted"],
   ['(ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); $("popGo").click(); }', '(ev.metaKey || ev.ctrlKey) && !ev.isComposing) { }', "Command+Enter in the comment box sends the note"],
   ['ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)', 'ev.key === "Enter"', "plain Enter does not send"],
   ['function openPop(ev) {\n  $("hl").style.display = "none";\n', "function openPop(ev) {\n", "the hover box is hidden once the comment box opens"],
   ['d.documentElement.addEventListener("mouseleave", () => { $("hl").style.display = "none"; });', "", "the hover box hides when the pointer leaves the page copy"],
-  ["clr.onclick = () => { sent.splice(sent.indexOf(x), 1);", "clr.onclick = () => { ", "a stuck sent note can be cleared"],
+  ["$(\"rqClrSel\").onclick = () => clearThem(selected().filter(canClear));", "", "a stuck sent note can be cleared"],
   [".pop.pcbox textarea{box-sizing:border-box;display:block;", ".pop.pcbox textarea{display:block;", "the comment field stays inside the card"],
   [".pop.pcbox .btn.rnd{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:34px;height:34px;padding:0}", ".pop.pcbox .btn.rnd{width:auto;height:auto}", "Cancel and Send are round 34px icon buttons"],
   ['const t = (e.getAttribute?.("aria-label") || textOf(e) ||', 'const t = (e.getAttribute?.("aria-label") || e.textContent ||', "a picked page keeps its style text out of its name"],
@@ -203,34 +200,32 @@ const BREAKS = [
   ["queue = Array.isArray(queue) ? queue.map(cleanNote).filter(Boolean) : [];", 'queue = Array.isArray(queue) ? queue.filter((x) => x && typeof x.text === "string") : [];', "an old or damaged saved note never stops the page"],
   ['grow($("popText")); clampBox(); });', 'clampBox(); });', "the comment field grows with its text"],
   ['!$("pop").hidden && ev.key === "Enter"', 'ev.key === "Enter"', "a fast double Command+Enter sends one note", [['$("popText").value.trim(); $("popText").value = "";', '$("popText").value.trim();']]],
-  [".pop{box-sizing:border-box;position:fixed;", ".pop{position:fixed;", "popovers fit a 390 px screen"],
+  [".pop{box-sizing:border-box;position:fixed;", ".pop{min-width:400px;position:fixed;", "popovers fit a 390 px screen"],
   ['{ $("hl").style.display = "none"; drawPill(); }, true);', '{ $("hl").style.display = "none"; }, true);', "the group pill follows the page copy when it scrolls"],
   ["ro = new d.defaultView.ResizeObserver(follow); ro.observe(d.documentElement);", "", "the marks follow their parts when the page copy changes layout"],
   ['addEventListener("resize", follow);', "", "the open comment box and the marks follow a window resize", [["ro = new d.defaultView.ResizeObserver(follow); ro.observe(d.documentElement);", ""]]],
   ["\nnumberAll();", "", "every note has one number"],
   [".pop.pcbox,#askPanel,.bump{animation:none}}", ".pcbox,#askPanel,.bump{animation:none}}", "the comment box stops its pop with reduced motion"],
   ['d.addEventListener("keydown", (ev) => { if (ev.key === "Escape") escapeAll(); });', "", "Escape from inside the page copy closes the popover and resets its button"],
-  ['function syncAria() { for (const [p, b] of POPS) $(b).setAttribute("aria-expanded", String(!$(p).hidden)); }', "function syncAria() {}", "Escape from inside the page copy closes the popover and resets its button"],
+  ['function syncAria() { for (const [p, b] of POPS) $(b).setAttribute("aria-expanded", String(!$(p).hidden));', "function syncAria() {", "Escape from inside the page copy closes the popover and resets its button"],
   // 0.5.4
-  ['$("qSend").onclick = () => { const on = $("qPop").hidden;', '$("qSend").onclick = () => { if (needClick) return sendAll(); const on = $("qPop").hidden;', "the Click to send chip opens the list"],
+  ['$("qSend").onclick = () => toggle(false);', '$("qSend").onclick = () => sendAll();', "the Click to send chip opens the list"],
   ["l = Math.max(0, r.left), t = Math.max(0, r.top), w = Math.min(v.clientWidth, r.right) - l, h = Math.min(v.clientHeight, r.bottom) - t;", "l = r.left, t = r.top, w = r.width, h = r.height;", "the hover box stays inside the page frame"],
   ['if (e === doc.documentElement) return "html"; if (e === doc.body) return "body";', "", "a picked page or body gets a valid selector"],
   ['if (pointing && d.body) { d.body.style.cursor = "crosshair"; d.body.style.userSelect = "none"; }', "", "Point clicked while a page loads"],
   ['if (on) focusIn($("gearPop"));', "", "opening a popover moves the keyboard focus into it"],
   ["#askPanel{max-height:60vh;overflow:auto;", "#askPanel{", "the Claude asks card with many questions stays on screen"],
-  ['for (const p of ["pop", "qPop", "reqPop", "gearPop", "askPanel"]) $(p).hidden = true;', 'for (const p of ["pop", "qPop", "reqPop", "gearPop"]) $(p).hidden = true;', "opening one popover closes the Claude asks card"],
+  ['for (const p of ["pop", "reqPop", "gearPop", "askPanel", "tPop"]) $(p).hidden = true;', 'for (const p of ["pop", "reqPop", "gearPop", "tPop"]) $(p).hidden = true;', "opening one popover closes the Claude asks card"],
   ['aria-expanded="false" aria-controls="gearPop"><svg', 'aria-expanded="false"><svg', "the Requests and Settings buttons name the popover they open"],
   ['$("pointBtn").setAttribute("aria-label", on ? "Pointing (Esc ends)" : "Point and comment");', "", "while pointing, the Point button's aria-label says so"],
   ['c.ariaLabel = `Notes, ${n} ${sending ? "sending" : held ? "not sent" : needClick ? "waiting, click to send" : "waiting"}`;', "c.ariaLabel = c.title;", "the Notes chip keeps one aria-label"],
   ["--pc-ph:#636E82;", "--pc-ph:#A9B2C2;", "the placeholder in the comment box has contrast"],
   ["--bad:#B84F00;", "--bad:#D55E00;", "white text on the orange badge"],
   ['M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4', 'M3 3', "the Settings button is an icon button with a sliders drawing"],
-  ['held = false; $("qErr").textContent = ""; saveQueue(); arm();', "held = false; saveQueue(); arm();", "a new note clears the old Not sent error"],
-  ['needClick = false; $("qErr").textContent = ""; saveQueue(); };', "needClick = false; saveQueue(); };", "Delete all clears the old Not sent error"],
-  ['$("popText").addEventListener("input", () => { $("popErr").textContent = ""; });', "", "typing in the comment box clears its error message"],
-  ['c.setAttribute("aria-hidden", "true"); c.removeAttribute("role");', "", "the ◐ SENT picture is hidden from screen readers"],
-  ['$("qList").querySelector("li textarea")?.closest("li").querySelector(".qacts .linkbtn").click();', "", "Escape while a note is being edited saves the edit"],
-  [' || !!$("qList").querySelector("textarea");', ";", "an open edit holds the send timer"],
+  ['held = false; RQ.setErr(""); saveQueue(); arm();', "held = false; saveQueue(); arm();", "a new note clears the old Not sent error"],
+  ['if (!queue.length) { held = false; setErr(""); } return it;', "return it;", "Delete of all waiting notes clears the old Not sent error"],
+  ['if (ev.key === "Escape") escapeAll(); });\nrenderTools();', 'if (ev.key === "Escape") { if (target?.edit) $("popGo").click(); escapeAll(); } });\nrenderTools();', "Escape in an edit keeps the old words"],
+  ['|| !$("pop").hidden;', "|| false;", "an open edit holds the send timer"],
   // 0.6
   ['id="toolBtn" type="button" aria-pressed="false" aria-label="Comment on this tool"', 'id="toolBtn" type="button" aria-pressed="false"', "the tool note button exists, with an aria-label"],
   ["border:2px dashed var(--bad);border-radius:6px;background:#B84F000f", "border:2px solid var(--bad);border-radius:6px;background:#B84F000f", "tool mode shows a dashed orange outline"],
@@ -240,10 +235,10 @@ const BREAKS = [
   ["; ${innerWidth}x${innerHeight}; kit ${KIT_VERSION}`;", "`;", "a tool note records its state"],
   ["setTool(false); setPointing(false); for (const [p] of POPS)", "setPointing(false); for (const [p] of POPS)", "Escape leaves tool mode"],
   ["`Kit notes (${tools.length}) — kit ${KIT_VERSION}\\n`", "`Notes (${tools.length})\\n`", "Copy for Claude gives the tool notes as plain text"],
-  ['$("tClear").onclick = () => { tools = []; renderTools(); };', '$("tClear").onclick = () => {};', "✕ Clear empties the tool notes"],
-  ["  if (on) setTool(false);\n  pointing = on;", "  pointing = on;", "turning on page Point turns tool mode off"],
+  ['$("tClear").onclick = () => { tools = []; $("tErr").textContent = ""; $("tIssue").hidden = true; renderTools(); };', '$("tClear").onclick = () => {};', "✕ Clear empties the tool notes"],
+  ["  if (on) setTool(false);\n", "", "turning on page Point turns tool mode off"],
   ["if (on) setPointing(false); else if (target?.tool)", "if (false) setPointing(false); else if (target?.tool)", "turning on tool mode turns page Point off"],
-  ['await D.fs.rename(f + ".page.tmp", f);', "", "with full access, Copy for Claude also saves the notes to kit-notes.md"],
+  ['+ add, "utf8"); await D.fs.rename(f + ".page.tmp", f);', '+ add, "utf8");', "with full access, Copy for Claude also saves the notes to kit-notes.md"],
   // 0.14.1
   ["    await saveToolFile();\n    const fresh", "    const fresh", TN.send],
   // 0.16.0
@@ -277,19 +272,19 @@ const BREAKS = [
   ['function readLook() { look = { ...LOOK_DEF };', 'function readLook() { look = { ...LOOK_DEF, pt: 15 };', LOOK_NAMES.def],
   ['const pr = LOOK_SIZES.find((x) => x[0] === l.size); if (Number.isFinite(Number(l.pt))', 'const pr = LOOK_SIZES.find((x) => x[0] === l.size); if (false', LOOK_NAMES.ptReload],
   // 0.8 (BREAK_FROM = the index of the first of these seven)
-  ['const waitStops = () => pointing || !$("qPop").hidden', 'const waitStops = () => !$("qPop").hidden', QUICK_NAMES.pause],
-  ["const plan = await quickStep(q); if (plan) q.forEach", "const plan = (await Promise.all(q.map((x) => quickStep([x]))))[0]; if (plan) q.forEach", QUICK_NAMES.one],
-  ["startChange(queueText(q, plan))", "startChange(queueText(q))", QUICK_NAMES.group],
+  ['const waitStops = () => pointing || !$("reqPop").hidden', 'const waitStops = () => !$("reqPop").hidden', QUICK_NAMES.pause],
+  ["let plan = await quickStep(all); if (plan) all.forEach", "let plan = (await Promise.all(all.map((x) => quickStep([x]))))[0]; if (plan) all.forEach", QUICK_NAMES.one],
+  ["await tell(TQ.text(q, plan))", "await tell(TQ.text(q))", QUICK_NAMES.group],
   ["l.length === n && new Set(l).size === n && ", "", QUICK_NAMES.bad],
   ["sleep(__review.quickWait).then(() => null)", "new Promise(() => {})", QUICK_NAMES.slow],
   ['function setAgent(a) { SH.set("kit.agent", a); paintMark(); }', "function setAgent(a) { paintMark(); }", QUICK_NAMES.marks],
   ["(a.model && !model)", "false", QUICK_NAMES.agent],
   // 0.10 (BREAK_FROM = the index of the first of these six)
   ["w: Math.max(0, Math.min(vw, r.right) - x),", "w: vw + 1000,", NF.write],
-  ['if (k === "queue" || k === "sent") notesDirty();', 'if ((k === "queue" || k === "sent") && !window.__nw1) { window.__nw1 = 1; notesDirty(); }', NF.rewrite],
+  ['if (k === "queue" || k === "sent") notesDirty();', 'if ((k === "queue" || k === "sent") && !window.__nw1) { window.__nw1 = 1; notesDirty(); }', NF.rewrite, [['saveList("gone", gone); notesDirty();', 'saveList("gone", gone);']]], // two places keep the file fresh
   ["function notesDirty() { if (!nwTimer && ready && D?.fs) nwTimer", "function notesDirty() { if (!nwTimer) nwTimer", NF.none, [["nwTimer = 0; if (!ready || !D?.fs) return;", "nwTimer = 0;"]]],
-  ['(isCollected(x) ? "◐ with the worker · " : "◐ Sent, waiting for DONE · ")', '"◐ Sent, waiting for DONE · "', NF.shown],
-  ["await connect(); await collectTick(); const q = queue.slice();", "await connect(); const q = queue.slice();", NF.push, [["const mv = queue.filter(isCollected);", "const mv = [];"]]],
+  ['return r || isCollected(x) ? "working" : "sent";', 'return r ? "working" : "sent";', NF.shown],
+  ["await collectTick(); const all =", "const all =", NF.push, [["const mv = queue.filter(isCollected);", "const mv = [];"]]],
   ['if (!(await D.fs.exists(abs(SITE.dir) + "/.git"))) return "";', 'return "";', NF.git],
   // 0.11
   ['typeof e.id === "string" && e.id && typeof e.title', 'typeof e.id === "string" && typeof e.title', NF.news],
@@ -307,11 +302,7 @@ const BREAKS = [
   ['const CB_MIN = 12, CB_MAX = 28,', 'const CB_MIN = 12, CB_MAX = 99,', LK.cbset],
   ['<div class="row"><button class="btn rnd" id="popCancel"', '<div class="row"><button class="btn" id="popFontUp">A+</button><button class="btn rnd" id="popCancel"', LK.cbbox],
   ['look.outline = l.outline === true || l.style === "outline";', 'look.outline = l.outline === true;', LK.cbOld],
-  ['f.forEach((r) => reqHide.add(r.n));', '', RQ.clear],
-  ['save("req-hidden", [...reqHide]); renderR', 'renderR', RQ.persist],
-  ['reqAsk(true); $("reqNo").focus(); };', '$("reqSure").onclick(); };', RQ.ask],
-  ['$("reqNo").onclick = () => { reqAsk(false);', '$("reqNo").onclick = () => { queue = []; reqAsk(false);', RQ.no],
-  ['queue = queue.filter(isCollected); if (!queue.length) { held', 'if (!queue.length) { held', RQ.sure],
+  ["Object.entries(rows).filter(([u, r]) => !known", "Object.entries({}).filter(([u, r]) => !known", RQ.show],
   ["height:calc(40px*var(--ks)*var(--kb,1));min-height:0;padding:0;border:var(--kbd,0)", "height:calc(40px*var(--ks));min-height:0;padding:0;border:var(--kbd,0)", LOOK_NAMES.bsize],
   ["border-radius:var(--kr,999px);background:var(--kbg,transparent)", "border-radius:999px;background:var(--kbg,transparent)", LOOK_NAMES.round],
   ["gap:calc(4px*var(--kd,1));padding-block", "gap:4px;padding-block", LOOK_NAMES.space],
@@ -329,6 +320,9 @@ const BREAKS = [
   ['const themeOf = (t) => (t === "dark" || t === "auto" ? t : "light");', 'const themeOf = (t) => t;', LOOK_NAMES.oldTheme],
   ['id="kbSize" min="80" max="140" step="5" aria-label="Button size"', 'id="kbSize" min="80" max="140" step="5"', LOOK_NAMES.names],
   ["overflow-y:auto;overscroll-behavior:contain", "overflow-y:visible;overscroll-behavior:contain", LOOK_NAMES.scroll],
+  ...WAIT_BREAKS,
+  // 0.32 (the ticket queue): each one repeats only its own short run
+  ...Q_BREAKS.map(([a, b, name, run, site]) => [site || a, b, name, [], run]),
 ];
 const base = readFileSync(join(out, "review.html"), "utf8");
 const fake = readFileSync(join(kit, "templates", "qa", "fake.js"), "utf8") + '\nwindow.claude = { use: async (n) => (n === "desktop" ? window.__deskFake : null) };\n';
@@ -342,6 +336,8 @@ const fits = (id) => `(() => { const e = document.getElementById("${id}"), r = e
 // Open a popover, click inside the page copy (so the keys go there), press Escape: the popover must close and its button must say so.
 const escCheck = (btn, pop, label) => [`click=#${btn}`, "wait=500", "click=frame:#title", `eval=(window.__o = !document.getElementById("${pop}").hidden && document.getElementById("${btn}").getAttribute("aria-expanded") === "true", "ok")`, "key=Escape",
   `eval=(() => { try { return (window.__o && document.getElementById("${pop}").hidden && document.getElementById("${btn}").getAttribute("aria-expanded") === "false") ? "✔ PASS Escape from inside the page copy closes the popover and resets its button: ${label}" : "✖ FAIL Escape from inside the page copy closes the popover and resets its button: ${label}"; } catch (e) { return "✖ FAIL Escape from inside the page copy closes the popover and resets its button: ${label} (" + e.message + ")"; } })()`];
+// Delete every waiting note, by the buttons (the panel must have been open once).
+const delAll = `eval=(document.querySelector('[data-tab="waiting"]')?.click(), document.getElementById("rqAll").click(), document.getElementById("rqDelSel").click(), document.querySelector('[data-tab="all"]')?.click(), "ok")`;
 const check = (name, js) => `eval=(() => { try { return (${js}) ? "✔ PASS ${name}" : "✖ FAIL ${name}"; } catch (e) { return "✖ FAIL ${name} (" + e.message + ")"; } })()`;
 const F = 'document.querySelector("iframe").contentDocument';
 const steps = [
@@ -369,8 +365,8 @@ const steps = [
   "wait=2300",
   check("without full access the timer asks for one click, and starts nothing", `document.getElementById("qSend").title === "● Click to send 1 note" && __bg.length === 0`),
   "click=#qSend",
-  check("the Click to send chip opens the list, with a Send now button", `!document.getElementById("qPop").hidden && !!document.getElementById("qNow").offsetParent && __bg.length === 0`),
-  "click=#qNow", "wait=700",
+  check("the Click to send chip opens the list, with a Send now button", `!document.getElementById("reqPop").hidden && !!document.getElementById("rqNow").offsetParent && __bg.length === 0`),
+  "click=#rqNow", "wait=700",
   check("notes added before full access are sized before they go", `__bg.length === 1 && __bg[0].includes("(large)")`),
   check("that click sends the note to ONE new worker, with the ask.py rule in its brief", `__runs.filter((r) => r.startsWith("claude --bg -n Test Site change")).length === 1 && __bg[0].includes("Make the title bigger") && __bg[0].includes("/ask.py ask") && document.getElementById("qSend").hidden`),
   `eval=(document.getElementById("lblChk").click(), "ok")`,
@@ -387,9 +383,9 @@ const steps = [
   check("a note that only waits runs no quick call: the call is made once, when the wait ends", `__sizeAsks.length === 1 && __review.queue().every((x) => x.size === null)`),
   "click=#qSend", "wait=2300",
   check("the wait stops while the list is open", `__ptySpawns === 0 && __runs.filter((r) => r.includes("--bg")).length === 1 && document.getElementById("qSend").title === "⏸ 2 notes wait"`),
-  `click=[aria-label="Delete note 1"]`,
+  `click=[data-tab="waiting"]`, "click=#rqList .tq-row:last-child .tq-ck input", "click=#rqDelSel",
   check("✕ Delete removes the note and its pin", `__review.queue().length === 1 && __review.queue()[0].text === "Edit me" && ${F}.querySelectorAll(".__rv-pin").length === 1`),
-  `click=[aria-label="Edit note 1"]`, `eval=(document.querySelector("#qList textarea") || {}).value = "The title in blue", "ok"`, `click=[aria-label="Edit note 1"]`,
+  "click=#rqList .tq-open", "click=#rqCvEdit", `eval=document.getElementById("popText").value = "The title in blue", "ok"`, "click=#popGo",
   check("Edit saves the new text", `__review.queue()[0].text === "The title in blue"`),
   `eval=window.__agents = [{ id: "f0f0f0f0", pid: 4242, name: "Test Site change", state: "working" }], "ok"`,
   "key=Escape", "wait=4500",
@@ -452,20 +448,20 @@ const steps = [
   "reload", "wait=900",
   check("a stuck sent note keeps its ◐ pin and shows the chip", `${F}.querySelectorAll(".__rv-pin i").length === 1 && !document.getElementById("qSend").hidden && document.getElementById("qSend").title.includes("1 sent note wait for DONE")`),
   "click=#qSend",
-  check("the notes list shows it as ◐ Sent, waiting for DONE, with a ✕ Clear button", `document.getElementById("qList").textContent.includes("◐ Sent, waiting for DONE") && !!document.querySelector('[aria-label="Clear sent note 1"]')`),
-  `click=[aria-label="Clear sent note 1"]`, "wait=400",
-  check("a stuck sent note can be cleared: the ◐ pin, the chip, and the saved note go", `${F}.querySelectorAll(".__rv-pin").length === 0 && document.getElementById("qSend").hidden && document.getElementById("qPop").hidden && localStorage.getItem("site-review-Test Site-sent") === "[]"`),
+  `click=#rqList [data-uid="1"] .tq-ck input`, check("Requests shows it as Sent, with a Clear button", `document.querySelector('#rqList [data-uid="1"] .tq-st').dataset.st === "sent" && document.getElementById("rqClrSel").textContent === "Clear 1"`),
+  "click=#rqClrSel", "wait=400",
+  check("a stuck sent note can be cleared: the ◐ pin, the chip, and the saved note go", `${F}.querySelectorAll(".__rv-pin").length === 0 && document.getElementById("qSend").hidden && localStorage.getItem("site-review-Test Site-sent") === "[]"`),
   // 0.5.3: an old or damaged saved note, note numbers, the comment box, marks that follow the layout, Escape, a narrow screen, reduced motion.
   `eval=(localStorage.setItem("site-review-Test Site-seq", "0"), localStorage.setItem("site-review-Test Site-queue", JSON.stringify([{ text: "old note" }, { text: "b", where: 5, sels: "#title", pins: "nope", page: "" }, { text: 7 }, null])), localStorage.setItem("site-review-Test Site-sent", JSON.stringify([{ text: "s1", no: 1, where: "/ · <h1#title> Example", page: "", sels: ["#title"], b: Date.now() - 700000, done0: 0 }, { text: "s2" }])), localStorage.setItem("site-review-Test Site-page", '""'), "ok")`,
   "reload", "wait=900", `eval=__review.sendWait = 600000, "ok"`,
   check("an old or damaged saved note never stops the page: it loads and the usable notes stay", `!!${F}.getElementById("title") && __review.queue().length === 2 && __review.sent().length === 2 && __review.queue().every((x) => typeof x.where === "string" && Array.isArray(x.sels) && Array.isArray(x.pins)) && __review.sent().every((x) => typeof x.where === "string")`),
   "click=#qSend",
   check("every note has one number: no two are the same", `(() => { const n = [...__review.sent(), ...__review.queue()].map((x) => x.no); return n.length === 4 && new Set(n).size === 4 && n.every(Number.isInteger); })()`),
-  check("every note has one number: the list shows it for waiting and sent notes", `(() => { const t = document.getElementById("qList").textContent; return /3\\. old note/.test(t) && /1\\. s1/.test(t) && /2\\. s2/.test(t); })()`),
+  check("every note has one number: the list shows it for waiting and sent notes", `(() => { const t = (s) => [...document.querySelectorAll("#rqList .tq-row")].find((x) => x.querySelector(".tq-t1").textContent === s).querySelector(".tq-t2").textContent; return t("old note").includes("#3") && t("s1").includes("#1") && t("s2").includes("#2"); })()`),
   "click=#qSend",
-  "clicktext=Point and comment", "click=frame:#title", "type=#popText::Numbered", `eval=(document.getElementById("qErr").textContent = "✖ Not sent: old", "ok")`, "click=#popGo",
+  "clicktext=Point and comment", "click=frame:#title", "type=#popText::Numbered", `eval=(document.getElementById("rqErr").textContent = "✖ Not sent: old", "ok")`, "click=#popGo",
   check("every note has one number: a new note continues after the highest", `__review.queue().at(-1).no === 5`),
-  check("a new note clears the old Not sent error", `document.getElementById("qErr").textContent === ""`),
+  check("a new note clears the old Not sent error", `document.getElementById("rqErr").textContent === ""`),
   "key=Escape", "wait=300",
   `eval=(window.__a1 = document.getElementById("qSend").getAttribute("aria-label"), window.__t1 = document.getElementById("qSend").title, "ok")`, "wait=1300",
   check("the Notes chip keeps one aria-label while the countdown runs", `__t1 !== document.getElementById("qSend").title && /^Notes, \\d+ waiting$/.test(__a1) && __a1 === document.getElementById("qSend").getAttribute("aria-label")`),
@@ -492,7 +488,7 @@ const steps = [
   "click=#popCancel", "size=1000x700", "click=#pointBtn",
   ...escCheck("gearBtn", "gearPop", "Settings"),
   ...escCheck("reqBtn", "reqPop", "Requests"),
-  ...escCheck("qSend", "qPop", "Notes"),
+  ...escCheck("qSend", "reqPop", "Requests, from the notes chip"),
   "click=#gearBtn", "wait=200", `eval=(window.__f1 = document.getElementById("gearPop").contains(document.activeElement), "ok")`, "key=Escape",
   check("opening a popover moves the keyboard focus into it, and closing gives it back to its button", `window.__f1 && document.activeElement.id === "gearBtn"`),
   `eval=__put(__review.askDir() + "/q-2.json", JSON.stringify({ id: "q-2", text: "Second question?", choices: ["Yes", "No"], created: "2026-01-02T00:00:00Z" })), "ok"`, "wait=1800",
@@ -501,7 +497,7 @@ const steps = [
   "size=390x800", "wait=300",
   "click=#gearBtn", check("popovers fit a 390 px screen: Settings", fits("gearPop")),
   "click=#reqBtn", "wait=400", check("popovers fit a 390 px screen: Requests", fits("reqPop")),
-  "click=#qSend", check("popovers fit a 390 px screen: Notes", fits("qPop")),
+  "click=#rqX",
   `eval=__put(__review.askDir() + "/q-3.json", JSON.stringify({ id: "q-3", text: "Third question, a long one about the heading on this page, to see that the card fits?", choices: ["Yes", "No"], created: "2026-01-03T00:00:00Z" })), "ok"`, "wait=1800",
   check("popovers fit a 390 px screen: Claude asks", fits("askPanel")),
   `eval=(Array.from({ length: 12 }, (_, i) => __put(__review.askDir() + "/q-" + (i + 10) + ".json", JSON.stringify({ id: "q-" + (i + 10), text: "Question " + (i + 10) + " about the heading on this page, long enough to wrap?", choices: ["Yes", "No"], created: "2026-01-04T00:" + String(i + 10) + ":00Z" }))), "ok")`, "wait=2500",
@@ -516,13 +512,14 @@ const steps = [
   check("typing in the comment box clears its error message", `__e1.length > 3 && document.getElementById("popErr").textContent === ""`),
   `eval=__review.sendWait = 1200, "ok"`, "click=#popGo",
   check("the ◐ SENT picture is hidden from screen readers and is not a dialog", `(() => { const c = document.querySelector(".pcsent"); return !!c && c.getAttribute("aria-hidden") === "true" && !c.hasAttribute("role"); })()`),
-  "click=#qSend", `click=[aria-label="Edit note 1"]`, `eval=(document.querySelector("#qList textarea").value = "Edited then Escape", "ok")`, "key=Escape",
-  check("Escape while a note is being edited saves the edit", `__review.queue()[0].text === "Edited then Escape" && document.getElementById("qPop").hidden`),
+  "click=#qSend", "click=#rqList .tq-open", "click=#rqCvEdit", `eval=(window.__o = __review.queue().map((x) => x.text).join(), document.getElementById("popText").value = "Edited then Escape", "ok")`, "key=Escape",
+  check("Escape in an edit keeps the old words", `__review.queue().map((x) => x.text).join() === __o && document.getElementById("pop").hidden`),
   "clicktext=Point and comment", "click=frame:p.lead", "type=#popText::Fourth", "click=#popGo",
-  "click=#qSend", `click=[aria-label="Edit note 1"]`, `eval=(document.querySelector("#qList textarea").value = "Pending edit", "ok")`, "click=#qSend", "wait=2500",
-  check("an open edit holds the send timer, so the old text never goes", `document.getElementById("qSend").title.startsWith("⏸") && !!document.querySelector("#qList textarea")`),
-  `eval=(document.getElementById("qErr").textContent = "✖ Not sent: old", "ok")`, "click=#qSend", "click=#qClear",
-  check("Delete all clears the old Not sent error", `document.getElementById("qErr").textContent === ""`),  // 0.6: kit feedback. Tool mode points at the kit's own parts and keeps its notes apart from the site.
+  "click=#qSend", "click=#rqList .tq-open", "click=#rqCvEdit", "wait=2500",
+  check("an open edit holds the send timer, so the old text never goes", `document.getElementById("qSend").title.startsWith("⏸") && !document.getElementById("pop").hidden`),
+  "key=Escape", `eval=(document.getElementById("rqErr").textContent = "✖ Not sent: old", "ok")`, "click=#qSend", delAll,
+  check("Delete of all waiting notes clears the old Not sent error", `document.getElementById("rqErr").textContent === ""`), "click=#qSend",
+  // 0.6: kit feedback. Tool mode points at the kit's own parts and keeps its notes apart from the site.
   "size=1000x700", "click=#gearBtn", "wait=200",
   check("the tool note button exists, with an aria-label, a title, and a wrench drawing", `(() => { const b = document.getElementById("toolBtn"); return b.classList.contains("ibtn") && b.getAttribute("aria-label") === "Comment on this tool" && b.title === "Comment on this tool" && !!b.querySelector("svg.ic path") && !/[A-Za-z]{3,}/.test(b.innerText); })()`),
   "click=#toolBtn", "wait=200",
@@ -675,7 +672,6 @@ const visit5 = [
   check(KS.fail, `${TE} === "✖ Not sent: Workspace not trusted" && __review.tools().filter((x) => !x.sent).length === 1 && __bg.length === 1`),
 ];
 const LEDGER = "# Change ledger\n\n## Rows\n| # | Request | Status | Where |\n|---|---|---|---|\n| 1 | First | DONE abc | x |\n| 2 | Second | FAILED | x |\n| 3 | Third | WORKING | x |\n| 4 | Fourth | DONE def | x |\n| 5 | Fifth | DROPPED | x |\n";
-const rows = `document.querySelectorAll("#reqList li").length`, RES = `document.getElementById("reqRes").textContent`;
 const waitNote = (t) => ["clicktext=Point and comment", "click=frame:#title", `type=#popText::${t}`, "click=#popGo", "key=Escape", "wait=300"];
 // 0.16.0: Requests, Clear finished and Cancel waiting (full access from an earlier visit).
 const shotSteps = () => ["size=833x573", "key=Escape", ...["light", "dark"].flatMap((th) => {
@@ -685,35 +681,26 @@ const shotSteps = () => ["size=833x573", "key=Escape", ...["light", "dark"].flat
 })];
 const visit6 = [
   `eval=(__review.sendWait = 600000, window.__ledger = ${JSON.stringify(LEDGER)}, "ok")`, "wait=400", "click=#reqBtn", "wait=600",
-  check(RQ.show, `${rows} === 5`),
-  "click=#reqClear", "wait=300",
-  check(RQ.clear, `${rows} === 1 && document.querySelector("#reqList .tx").textContent === "Third" && ${RES} === "✔ Cleared 4 finished requests from this list. changes.md is unchanged." && window.__ledger === ${JSON.stringify(LEDGER)} && !Object.keys(__mem).some((k) => k.endsWith("changes.md"))`),
-  "reload", "wait=800", `eval=(window.__ledger = ${JSON.stringify(LEDGER)}, "ok")`, "click=#reqBtn", "wait=600",
-  `eval=(window.__r1 = ${rows} + ":" + !document.getElementById("reqShow").hidden, "ok")`, "click=#reqShow", "wait=300",
-  check(RQ.persist, `__r1 === "1:true" && ${rows} === 5 && ${RES} === "✔ Showing 4 cleared requests again."`),
-  `eval=(__review.sendWait = 600000, "ok")`, "key=Escape",
-  ...waitNote("Waiting one"), ...waitNote("Waiting two"),
-  "click=#reqBtn", "wait=500", "click=#reqCancel", "wait=200",
-  check(RQ.ask, `${RES} === "Cancel 2 waiting notes? They will never be sent." && !document.getElementById("reqSure").hidden && document.getElementById("reqClear").hidden && __review.queue().length === 2`),
-  "click=#reqNo", "wait=200",
-  check(RQ.no, `__review.queue().length === 2 && ${RES} === "◐ Nothing cancelled." && document.getElementById("reqSure").hidden && !document.getElementById("reqCancel").hidden`),
-  "click=#reqCancel", "wait=200", "click=#reqSure", "wait=300",
-  check(RQ.sure, `__review.queue().length === 0 && ${RES} === "✔ Cancelled 2 waiting notes. They will not be sent." && __bg.length === 0 && __sizeAsks.length === 0 && document.getElementById("reqSure").hidden`),  ...(process.env.SHOTS ? shotSteps() : []), // SHOTS=<folder> also saves Settings, Requests and the comment box at 833x573, Light and Dark
+  `eval=(window.__s1 = [...document.querySelectorAll("#rqList .tq-t1")].map((x) => x.textContent).join(), "ok")`, `click=[data-tab="cleared"]`, "wait=100",
+  check(RQ.show, `__s1 === "Third" && [...document.querySelectorAll("#rqList .tq-t1")].map((x) => x.textContent).sort().join() === "Fifth,First,Fourth,Second" && window.__ledger === ${JSON.stringify(LEDGER)} && !Object.keys(__mem).some((k) => k.endsWith("changes.md"))`),
+  "key=Escape", ...waitNote("Waiting one"), ...waitNote("Waiting two"), "click=#reqBtn", "wait=300", `eval=(__review.undoWait = 300, "ok")`, delAll, "wait=1000", "reload", "wait=900",
+  check(RQ.sure, `__review.queue().length === 0 && __bg.length === 0 && __sizeAsks.length === 0 && !Object.entries(localStorage).some(([k, v]) => /-(queue|trash)$/.test(k) && v.includes("Waiting"))`), `eval=(__review.sendWait = 600000, "ok")`,
+  ...(process.env.SHOTS ? shotSteps() : []), // SHOTS=<folder> also saves Settings, Requests and the comment box at 833x573, Light and Dark
 ];
 const visit4 = [
   `eval=__review.sendWait = 600000, "ok"`, "wait=400",
   "clicktext=Point and comment", "click=frame:#title", "type=#popText::Notes file test", "click=#popGo", "key=Escape", "wait=900",
   check(NF.write, `(() => { const f = JSON.parse(__mem[${kf("notes.json")}]), n = f.notes[0], p = n.parts[0], b = p.box, v = b.viewport; return f.notes.length === 1 && f.surface === "test-site" && !isNaN(Date.parse(f.updated)) && n.id === __review.nid(__review.queue()[0]) && n.status === "waiting" && n.text === "Notes file test" && p.kind === "heading" && p.selector === "#title" && p.location === "/" && p.surface === "test-site" && !/[<#]/.test(p.name) && p.text === "Example" && b.unit === "css-px" && b.w > 0 && b.h > 0 && b.x >= 0 && b.y >= 0 && b.x + b.w <= v.w && b.y + b.h <= v.h && !Object.keys(__mem).some((k) => k.endsWith(".page.tmp")); })()`),
   `eval=(window.__w0 = __mt[${kf("notes.json")}], "ok")`,
-  "click=#qSend", `click=[aria-label="Edit note 1"]`, `eval=(document.querySelector("#qList textarea").value = "Notes file edited", "ok")`, `click=[aria-label="Edit note 1"]`, "wait=900",
+  "click=#qSend", "click=#rqList .tq-open", "click=#rqCvEdit", `eval=(document.getElementById("popText").value = "Notes file edited", "ok")`, "click=#popGo", "wait=900",
   `eval=(window.__e = JSON.parse(__mem[${kf("notes.json")}]).notes, "ok")`,
-  `click=[aria-label="Delete note 1"]`, "wait=900",
+  "click=#qSend", delAll, "wait=900",
   check(NF.rewrite, `__e.length === 1 && __e[0].text === "Notes file edited" && JSON.parse(__mem[${kf("notes.json")}]).notes.length === 0 && __mt[${kf("notes.json")}] > __w0`),
   "key=Escape",
   "clicktext=Point and comment", "click=frame:#title", "type=#popText::Collected note", "click=#popGo", "key=Escape", "wait=900",
   `eval=(__put(${kf("collected.json")}, JSON.stringify({ ids: [__review.nid(__review.queue()[0])], updated: "2026-12-06T10:00:00Z" })), "ok")`, "wait=1600",
   "click=#qSend",
-  check(NF.shown, `document.getElementById("qList").textContent.includes("◐ with the worker") && __review.queue().length === 0 && __review.sent().length === 1`),
+  check(NF.shown, `document.getElementById("rqList").textContent.includes("With Claude") && __review.queue().length === 0 && __review.sent().length === 1`),
   `eval=(__review.sendNow(), "ok")`, "wait=800",
   check(NF.push, `__bg.length === 0 && __runs.filter((r) => r.includes("--bg")).length === 0 && JSON.parse(__mem[${kf("notes.json")}]).notes[0].status === "sent"`),
   `eval=(__put(__review.SITE.dir.replace(/^~/, "/Users/example") + "/.git", "x"), "ok")`,
@@ -747,7 +734,7 @@ const visit7 = [
   `eval=(window.__iso = (ms) => new Date(Date.now() + ms).toISOString(), __put(${kf("pickup.json")}, JSON.stringify({ at: __iso(-300000), ok: true })), __review.sent().forEach((n) => { n.b = Date.now() - 400000; }), "ok")`, "wait=1500", "click=#qSend",
   check(PK.late, `(() => { const p = document.getElementById("pickup"), c = document.getElementById("qSend"); return !p.hidden && p.textContent === "◐ Delayed — last pickup 5 min ago" && p.classList.contains("bad") && c.title === p.textContent && !c.hidden; })()`),
   `eval=(__review.sent().forEach((n) => { n.b = Date.now(); }), __put(${kf("collected.json")}, JSON.stringify({ ids: [__n1] })), __put(${kf("pickup.json")}, JSON.stringify({ at: __iso(0), ok: true })), "ok")`, "wait=1500",
-  check(PK.good, `(() => { const p = document.getElementById("pickup"); return !p.hidden && /^✔ Picked up \\d+ s ago$/.test(p.textContent) && p.classList.contains("good") && getComputedStyle(p).color !== getComputedStyle(document.getElementById("qErr")).color; })()`),
+  check(PK.good, `(() => { const p = document.getElementById("pickup"); return !p.hidden && /^✔ Picked up \\d+ s ago$/.test(p.textContent) && p.classList.contains("good") && getComputedStyle(p).color !== getComputedStyle(document.getElementById("rqErr")).color; })()`),
   `eval=(__put(${kf("pickup.json")}, JSON.stringify({ at: __iso(0), ok: false, error: "notes.json is damaged" })), "ok")`, "wait=1500",
   `eval=(window.__f1 = document.getElementById("pickup").textContent + "|" + document.getElementById("pickup").className, __put(${kf("pickup.json")}, JSON.stringify({ at: __iso(-60000), ok: true })), "ok")`, "wait=1500",
   `eval=(window.__f2 = document.getElementById("pickup").textContent, __put(${kf("pickup.json")}, JSON.stringify({ at: __iso(3000), ok: true })), "ok")`, "wait=1500",
@@ -767,7 +754,13 @@ const visit7 = [
   ...sharedSteps(check, "gearBtn", "pkBtn", ["kit.pointKey", "kit.labels", "kit.look", "kit.agent"]),
   ...seedSteps(check, "pkBtn", {}),
   ...carrySteps(check, "pkBtn"),
+  // 0.32.0: "blocked" alone does not mean that the worker waits on a question.
+  `eval=(__review.addNote(${note("Wait one", "wait-1")}), "ok")`,
+  ...waitSteps(check, { name: `"Test Site change"`, send: "__review.sendNow()", left: "__review.queue().length", add: [`eval=(__review.addNote(${note("Wait two", "wait-2")}), "ok")`] }),
 ];
+// The ticket queue: short runs, each on a fresh page with full access.
+const QR = queueRuns(check, { api: "__review", note: (uid, text, sel) => `__review.addNote({ uid: ${JSON.stringify(uid)}, no: __review.nextNo(), text: ${JSON.stringify(text)}, where: "", page: "", pins: [], sels: [${JSON.stringify(sel)}], parts: [], size: null, at: new Date().toISOString() })`, sels: ["#title", "p.lead", "#list"], box: { text: "popText", go: "popGo" },
+  name: `"Test Site change"`, send: "__review.sendNow()", doc: F, pins: ".__rv-pin", lines: ".__rv-out.still", look: ".__rv-out.look", gear: "gearBtn", reset: "lookReset" });
 function runOnce(brk, granted = false, list = steps) { // the result lines of one run: only the step and check lines, never the echoed command
   preview(brk, granted);
   let txt = "";
@@ -781,14 +774,14 @@ try {
     // BREAK_FROM and BREAK_TO pick a slice of the breaks; BREAK_ONLY (a regex on the check name) and BREAK_RUNS (0 = the first page, 1 to 6 = visit2 to visit7) narrow a run to the breaks and visits that matter, to run them in parallel
     const RUNS = [[false, steps], [true, visit2], [true, visit3], [true, visit4], [true, visit5], [true, visit6], [true, visit7]], pick = (process.env.BREAK_RUNS || "0,1,2,3,4,5,6").split(",").map(Number);
     for (const brk of BREAKS.slice(+process.env.BREAK_FROM || 0, +process.env.BREAK_TO || undefined).filter((b) => !process.env.BREAK_ONLY || new RegExp(process.env.BREAK_ONLY).test(b[2]))) {
-      const fails = pick.flatMap((i) => runOnce(brk, RUNS[i][0], RUNS[i][1])).filter((l) => l.startsWith("✖ FAIL ")).map((l) => l.slice(7));
+      const fails = (brk[4] != null ? runOnce(brk, true, QR[brk[4]]) : pick.flatMap((i) => runOnce(brk, RUNS[i][0], RUNS[i][1]))).filter((l) => l.startsWith("✖ FAIL ")).map((l) => l.slice(7));
       const ok = fails.some((f) => f.startsWith(brk[2]));
       console.log(`${ok ? "✔ PASS" : "✖ FAIL"} break "${brk[0].slice(0, 50)}" makes "${brk[2]}" fail`);
       code ||= ok ? 0 : 1;
     }
   } else {
-    // ONLY=6 runs one page only (0 = the first page, 1 to 6 = visit2 to visit7)
-    const lines = [[false, steps], [true, visit2], [true, visit3], [true, visit4], [true, visit5], [true, visit6], [true, visit7]].flatMap(([g, l], i) => !process.env.ONLY || process.env.ONLY.split(",").includes(String(i)) ? runOnce(null, g, l) : []), failed = lines.filter((l) => l.startsWith("✖"));
+    // ONLY=6 runs one page only (0 = the first page, 1 to 6 = visit2 to visit7, 7 to 27 = the ticket queue)
+    const lines = [[false, steps], [true, visit2], [true, visit3], [true, visit4], [true, visit5], [true, visit6], [true, visit7], ...QR.map((l) => [true, l])].flatMap(([g, l], i) => !process.env.ONLY || process.env.ONLY.split(",").includes(String(i)) ? runOnce(null, g, l) : []), failed = lines.filter((l) => l.startsWith("✖"));
     console.log(lines.join("\n"));
     console.log(`${failed.length ? "✖" : "✔"} ${lines.length - failed.length} PASS, ${failed.length} FAIL`);
     code = failed.length ? 1 : 0;

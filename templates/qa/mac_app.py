@@ -105,7 +105,7 @@ def main():
 
             # 2. The waiting notes: Send now starts one worker by name, with the Mac brief
             pg.click("#pointBtn"); pg.click("#starter h2"); pg.fill("#pop-text", "Make the title bigger"); pg.click("#pop-go"); pg.keyboard.press("Escape")
-            pg.click("#qSend"); pg.click("#qNow")
+            pg.click("#qSend"); pg.click("#rqNow")
             cl = wait_for(lambda: "--bg" in (home / "claude.log").read_text() and (home / "claude.log").read_text(), 10) or ""
             check(f"--bg -n {name} change" in cl and "Do not publish anything" in cl and "tools/ask.py ask" in cl, "Send now starts one change worker by name, with the Mac brief (no publish, ask in the app)")
 
