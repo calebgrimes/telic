@@ -4,7 +4,7 @@
 Fixes from a review of the ticket queue in the embed block (v15). The app page and Site Review get them in a later version.
 - **A reply goes to its own request.** Text that you type and do not send stays with its request, also when another request gets a reply, or when you open another conversation. You can type the next reply while the first one goes out. A reply that was not saved comes back in the field.
 - **Send after counts at once.** "Only when I press Send" stops the wait in every window and takes the waiting notes out of the notes file. Defaults starts the wait again.
-- **Two windows of one page keep the same lists.** An old window no longer writes over a new note, and two windows do not send the same note.
+- **A second window keeps the notes of the first.** Before, a save in an old window could delete a new note from storage.
 - **A Done request goes to Cleared only after you saw its result.** A reply that you read before the end does not count. A late reply keeps the request in the list, or brings it back.
 - **A delete from before a reload is finished** when you delete another request. Before, the first one came back.
 - **The keyboard focus stays in place** after Undo ends, after Send, and after Escape.

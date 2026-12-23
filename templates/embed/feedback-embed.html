@@ -497,21 +497,19 @@ const notesIn = (k) => { const v = load(k, []); return Array.isArray(v) ? v.filt
 let queue = notesIn("queue"), sent = notesIn("sent"), gone = notesIn("gone"), old = [], rows = {};
 let dead = new Set(load("dead", [])), trash = null; // dead: deleted ids, so an old row does not come back. trash: a delete that Undo can still take back, saved with its end time
 const savedTrash = () => { const t = load("trash", null); return t && Array.isArray(t.items) ? t : null; };
+const bootTrash = savedTrash()?.until;
 let due = 0, last = 0, sending = false, held = false, ready = false, flash = null, threadId = ""; // ready: the wait is over on the comments route, a click must send
 const API = (window.__afl = { sendWait: window.__afl_wait || 15000, undoWait: 10000, tidyWait: 120000 });
-const persist = () => { save("queue", queue); save("sent", sent); save("gone", (gone = gone.slice(-200))); save("dead", [...dead].slice(-500)); notesDirty(); };
-// Another window of this page, or another app, saved something: take it, so that an old list here never writes over a new note.
+// Another window of this page can have saved a note that this one never had: a save here keeps it. shortcut: that note shows here only after a reload.
+const known = new Set([...queue, ...sent, ...gone].map((x) => x.uid)), saveList = (k, l) => { const o = notesIn(k).filter((x) => !known.has(x.uid)); save(k, o.length ? [...o, ...l] : l); };
+const persist = () => {
+  gone = gone.slice(-200); for (const x of [...queue, ...sent, ...gone, ...(trash?.items || []).map((t) => t.x)]) known.add(x.uid);
+  saveList("queue", queue); saveList("sent", sent); saveList("gone", gone); save("dead", [...new Set([...load("dead", []), ...dead])].slice(-500)); notesDirty();
+};
+const saveRead = () => save("read", [...new Set([...load("read", []), ...read])].slice(-3000));
+// Another window, or another app, changed the shared Settings.
 function newSettings() { agent = SH.get("kit.agent") || agent; if (!MARKS[agent]) agent = "claude"; paintLook(); pkPaint(); setPaint(); drawPins(); drawReplies(false); }
-function adopt() { // the same note keeps its object: a send or an Undo can still hold it
-  const have = new Map([...queue, ...sent, ...gone].map((x) => [x.uid, x])), n = queue.length, take = (k) => notesIn(k).map((x) => (have.has(x.uid) ? Object.assign(have.get(x.uid), x) : x));
-  queue = take("queue"); sent = take("sent"); gone = take("gone"); for (const u of load("dead", [])) dead.add(u); for (const u of load("read", [])) read.add(u);
-  if (queue.length > n && !sending && !held) arm();
-}
-addEventListener("storage", (ev) => {
-  if (!ev.key || SH_KEYS.includes(ev.key)) newSettings();
-  if (!ev.key || ["queue", "sent", "gone", "dead", "read"].some((k) => ev.key === KEY + k)) { adopt(); renderList(); drawPins(); paintChip(); drawReplies(false); }
-});
-const oneWindow = async (fn) => { let ran = false; try { if (navigator.locks) return await navigator.locks.request("telic " + KEY, () => { ran = true; return fn(); }); } catch (e) { if (ran) throw e; } return fn(); }; // two windows never send at the same time
+addEventListener("storage", (ev) => { if (!ev.key || SH_KEYS.includes(ev.key)) newSettings(); });
 // Settings > Send after: "" is the page's own wait, "0" means only a press on Send. Settings > Pop up replies.
 const sendAfter = () => { const v = SH.get("kit.sendAfter"); return ["5", "15", "30", "60", "0"].includes(v) ? v : ""; };
 const waitMs = () => (sendAfter() === "" ? API.sendWait : Number(sendAfter()) * 1000), popsOn = () => SH.get("kit.popReplies") !== "0", outsOn = () => SH.get("kit.outlines") !== "0"; // outlines and numbers of open requests on the page
@@ -622,7 +620,14 @@ function clearThem(xs) { // cleared, not deleted: the conversation stays in Clea
 // It never moves while Requests is open, or with a reply half typed. One that the person brought back (keep) stays until they clear it. Failed, Dropped, Asks you and Answered always stay.
 let tidying = false;
 async function tidy() {
-  if (!$("aflReqPop").hidden) { let ch = false; for (const x of sent) if (!x.seen && kindOf(x) === "done" && !unread(x.uid).length) ch = x.seen = true; if (ch) save("sent", sent); return; }
+  if (!$("aflReqPop").hidden) { 
+    const L = $("aflList").getBoundingClientRect(); let ch = false; if (document.hidden) return;
+    for (const li of $("aflList").querySelectorAll(".afl-row")) { // seen: the row itself is on the screen
+      const q = li.getBoundingClientRect(), x = q.height && q.top < L.bottom - 8 && q.bottom > L.top + 8 ? sent.find((n) => n.uid === li.dataset.uid) : null;
+      if (x && !x.seen && kindOf(x) === "done" && !unread(x.uid).length) ch = x.seen = true;
+    }
+    if (ch) saveList("sent", sent); return;
+  }
   const old2 = (x) => Date.now() - Math.max(x.endAt || 0, Date.parse(lastMsg(x)?.at) || 0) > API.tidyWait, ok = (x) => sent.includes(x) && x.seen && !x.keep && x.done && kindOf(x) === "done" && !unread(x.uid).length && !drafts.get(x.uid)?.trim() && old2(x);
   if (tidying) return; tidying = true;
   try {
@@ -637,7 +642,7 @@ async function tidy() {
 }
 function putBack(xs) { for (const x of xs) x.keep = true; gone = gone.filter((x) => !xs.includes(x)); old = old.filter((x) => !xs.includes(x)); sent.push(...xs); sel.clear(); endUndo(); after(); }
 function deleteThem(xs) { // the worker hears of it when Undo is over
-  if (!xs.length) return; trash ||= savedTrash(); flushTrash(); // also a delete from before a reload
+  if (!xs.length) return; if (!trash && savedTrash()?.until === bootTrash) trash = savedTrash(); flushTrash(); // also the delete from before a reload, but not one that is open in another window
   const L = { queue, sent, gone, old }; trash = { items: xs.map((x) => ({ x, l: Object.keys(L).find((k) => L[k].includes(x)), run: !isAway(x) && !fin(x) })), until: Date.now() + API.undoWait }; save("trash", trash);
   queue = queue.filter((x) => !xs.includes(x)); sent = sent.filter((x) => !xs.includes(x)); gone = gone.filter((x) => !xs.includes(x)); old = old.filter((x) => !xs.includes(x));
   offer(`Deleted ${xs.length}`, () => { if (!trash) return; for (const { x, l } of trash.items) (l === "queue" ? queue : l === "sent" ? sent : l === "gone" ? gone : old).push(x); trash = null; save("trash", null); if (queue.length) arm(); });
@@ -869,15 +874,15 @@ $("aflCopyAll").onclick = async () => { const ok = await copyText(batches(queue)
 async function sendAll(pick) { // pick: only these; the rest keep waiting
   if (route === "comments") return sendComments(false, anchorNow(null, pick), pick);
   if (sending || !queue.length || route !== "desktop") return;
-  const hold = () => { for (const x of queue) x.hold = !!pick && !pick.includes(x); }; hold(); // the ones you did not pick stay out of the notes file, or the worker could collect them
+  for (const x of queue) x.hold = !!pick && !pick.includes(x); // the ones you did not pick stay out of the notes file, or the worker could collect them
   sending = true; due = 0; paintChip(); renderList();
-  try { await oneWindow(async () => {
-    adopt(); hold(); const q = (pick || queue).filter((x) => queue.includes(x)), before = await ledger(); if (!q.length) return; // another window sent them
+  try {
+    const q = (pick || queue).filter((x) => queue.includes(x)), before = await ledger();
     await writeNotes(); const id = await tell(q), b = Date.now();
     const now = q.filter((x) => queue.includes(x)); for (const x of q) if (!now.includes(x)) { const d = trash?.items.find((i) => i.x === x); if (d) { d.l = "sent"; x.b = b; } else tellStop(x); } // deleted while it went out
     for (const x of now) { x.b = b; x.base = before[x.uid]?.raw || ""; } queue = queue.filter((x) => !q.includes(x)); sent.push(...now); held = false; $("aflErr").hidden = true; persist();
     say(`✔ Sent to ${agm()} (worker ${id}). Watch it with: claude attach ${id}`);
-  }); } catch (e) { held = true; $("aflErr").hidden = false; $("aflErr").textContent = "✖ Not sent: " + String(e.message || e); renderList(); popToggle("aflReqPop", true); }
+  } catch (e) { held = true; $("aflErr").hidden = false; $("aflErr").textContent = "✖ Not sent: " + String(e.message || e); renderList(); popToggle("aflReqPop", true); }
   finally { sending = false; if (queue.length && !held) arm(); renderList(); drawPins(); paintChip(); }
 }
 // For a host app with its own timer. It holds while the person looks at the list, and it keeps to Settings > Send after.
@@ -997,8 +1002,8 @@ async function readThread(uid) { // a missing file is no messages; a damaged fil
 const goodMsg = (m) => m && typeof m.id === "string" && (m.from === "agent" || m.from === "person") && typeof m.text === "string";
 const unread = (uid) => (threads[uid] || []).filter((m) => m.from === "agent" && !read.has(uid + "/" + m.id));
 function markRead(uid) { // what the person read after the end counts as seen, for tidy()
-  const n = read.size, x = byId(uid); for (const m of unread(uid)) read.add(uid + "/" + m.id); if (read.size !== n) save("read", [...read].slice(-3000));
-  if (x?.done && !x.seen) { x.seen = true; if (sent.includes(x)) save("sent", sent); }
+  const n = read.size, x = byId(uid); for (const m of unread(uid)) read.add(uid + "/" + m.id); if (read.size !== n) saveRead();
+  if (x?.done && !x.seen) { x.seen = true; if (sent.includes(x)) saveList("sent", sent); }
 }
 const drafts = new Map(); // what the person types and did not send, by note: it never goes to another note
 let putLine = Promise.resolve(); // one write at a time, so two messages on one note both stay
@@ -1053,7 +1058,7 @@ async function pollThreads() {
   } finally { tBusy = false; }
 }
 setInterval(pollThreads, 6000);
-$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid; drafts.delete(uid); markRead(uid); $("aflRepIn").blur(); drawReplies(true); renderList(); };
+$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid; markRead(uid); $("aflRepIn").blur(); $("aflRep").hidden = true; drawReplies(true); renderList(); };
 $("aflRepOpen").onclick = () => { if (ROOT.dataset.open !== "1") setOpen(true, true); openTalk($("aflRep").dataset.uid); drawReplies(true); };
 const replyFrom = (inId, goId, errId, uidOf) => {
   const inp = $(inId), go = async () => {

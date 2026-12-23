@@ -141,7 +141,7 @@ const N = {
   wFile: "after a change to 'Only when I press Send' no waiting note stays in the notes file",
   wDef: "Defaults starts the wait again and puts the waiting notes back in the notes file",
   oAdd: "a note that another window saved stays when this window saves its lists",
-  oSent: "a note that another window sent is not sent again",
+  tRow: "a Done request counts as seen only when its row is on the screen, not when another conversation is open",
   tOld: "a reply that was read before the end does not count: the Done request stays until the person saw the result",
   tLate: "a reply that comes right before the move keeps the request in the list",
   tBack: "a late reply brings back a request that went to Cleared by itself",
@@ -482,7 +482,6 @@ RUNS.push((brk) => [
 // 0.31.3: the faults from the review of the ticket queue. Runs 25 to 30.
 const U = (i) => `(window.__ids ||= __afl.sent().map((x) => x.uid))[${i}]`, msgs = (i) => `JSON.parse(__mem["${QD}/.kit/threads/" + ${U(i)} + ".json"] || '{"messages":[]}').messages`, mineIn = (i) => `${msgs(i)}.filter((m) => m.from === "person").map((m) => m.text).join("|")`;
 const NF = `JSON.parse(__mem["${QD}/.kit/notes.json"]).notes`, KY2 = (k) => `Object.keys(localStorage).find((q) => q.startsWith("aflKit:") && q.endsWith(":${k}"))`, I = (id) => `document.getElementById("${id}")`, openRow = (i) => `eval=(document.querySelector('[data-uid="' + ${U(i)} + '"] .afl-open').click(), "ok")`;
-const other = (k, v) => `eval=((() => { const k = ${k}, v = ${v}; localStorage.setItem(k, v); dispatchEvent(new StorageEvent("storage", { key: k, newValue: v })); })(), "ok")`; // what a second window does
 const inReq = `${I("aflReqPop")}.contains(document.activeElement)`;
 RUNS.push(
   (brk) => desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(__afl.sendNow(), "ok")`, "wait=900", `eval=(${U(0)}, "ok")`, said(U(2), "Delete the title?"), "wait=6500",
@@ -495,9 +494,9 @@ RUNS.push(
   (brk) => desk(write(withEmbed(QPAGE(), brk)), [...four, "wait=700", "click=#aflReq", `eval=(window.__n0 = ${NF}.length, localStorage.setItem("kit.sendAfter", "0"), "ok")`, "wait=1500", check(N.wOther, `__n0 === 4 && __ptySpawns === 0 && !__bg.length && __afl.queue().length === 4`), "click=#aflReqX", `eval=(localStorage.setItem("kit.sendAfter", ""), "ok")`,
     "click=#aflSet", `eval=((() => { const s = ${I("aflWait")}; s.value = "0"; s.dispatchEvent(new Event("change")); })(), "ok")`, "wait=900", check(N.wFile, `${NF}.length === 0 && ${I("aflChip")}.title.startsWith("⏸")`),
     "click=#aflReset", "wait=900", "click=#aflSetX", "wait=400", check(N.wDef, `${NF}.length === 4 && ${I("aflChip")}.title.includes("Sends in")`)]),
-  (brk) => desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(__afl.sendNow(), "ok")`, "wait=900", other(KY2("queue"), `JSON.stringify([{ uid: "other-1", text: "From the other window", at: new Date().toISOString(), sels: [] }])`), "wait=100", ledger(row(0, "DONE abc")), "wait=2600",
-    check(N.oAdd, `__afl.sent()[0].done && JSON.parse(localStorage.getItem(${KY2("queue")})).map((x) => x.uid).join() === "other-1" && __afl.queue().length === 1`),
-    `eval=(window.__b0 = __bg.length + __ptySpawns, localStorage.setItem(${KY2("sent")}, JSON.stringify([...__afl.sent(), ...__afl.queue()])), localStorage.setItem(${KY2("queue")}, "[]"), __afl.sendNow(), "ok")`, "wait=3500", check(N.oSent, `__bg.length + __ptySpawns === __b0 && __afl.queue().length === 0 && __afl.sent().length === 5`)]),
+  (brk) => desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(__afl.sendNow(), "ok")`, "wait=900", `eval=(localStorage.setItem(${KY2("queue")}, JSON.stringify([{ uid: "other-1", text: "From the other window", at: new Date().toISOString(), sels: [] }])), "ok")`, "wait=100", ledger(row(0, "DONE abc")), "wait=2600",
+    check(N.oAdd, `__afl.sent()[0].done && JSON.parse(localStorage.getItem(${KY2("queue")})).map((x) => x.uid).join() === "other-1" && __afl.queue().length === 0`),
+    `eval=(__afl.tidyWait = 1000, "ok")`, "click=#aflReq", "wait=100", openRow(2), ledger(row(0, "DONE abc"), row(1, "DONE abc")), "wait=4500", "key=Escape", "wait=4500", check(N.tRow, `__afl.gone().length === 0 && __afl.sent()[1].done`)]),
   (brk) => desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(__afl.tidyWait = 1000, __afl.sendNow(), "ok")`, "wait=900", said(U(0), "I start now."), "wait=6500", "click=#aflRepOk", ledger(row(0, "DONE abc")), "wait=5500", check(N.tOld, `__afl.gone().length === 0 && __afl.sent()[0].done`),
     `eval=(__afl.tidyWait = 1e9, "ok")`, "click=#aflReq", "wait=2300", "click=#aflReqX",
     `eval=(window.__rf = __deskFake.fs.readFile, setInterval(() => { window.__went ||= __afl.gone().length > 0; }, 20), __deskFake.fs.readFile = async (p, ...a) => { const v = await __rf(p, ...a); if (p.includes(${U(0)}) && !window.__lateMsg) { window.__lateMsg = 1; setTimeout(() => { const o = JSON.parse(v); o.messages.push({ id: "b9", from: "agent", text: "One more thing.", at: new Date(Date.now() - 9e5).toISOString() }); __mem[p] = JSON.stringify(o); __afl.tidyWait = 100; }, 300); } return v; }, "ok")`, "wait=9500",
@@ -609,7 +608,7 @@ const BREAKS = [
   ['return s === "waiting" || (', "return (false && s) || (false && ", N.qAsks, [21]],
   ["    tidy();\n", "", N.qTidy, [22]],
   ['x.seen && !x.keep && x.done && kindOf(x) === "done" && !unread(x.uid).length', '!x.keep && x.done', N.qTidy, [22]],
-  ['if (!$("aflReqPop").hidden) { let ch', 'if (false) { let ch', N.qTidyOpen, [22]],
+  ['if (!$("aflReqPop").hidden) {\n    const L', 'if (false) {\n    const L', N.qTidyOpen, [22]],
   ["for (const x of xs) x.keep = true; gone = gone", "gone = gone", N.qKeep, [22]],
   ["uid = !popsOn() ? \"\" : stay ? shown : ", 'uid = !popsOn() ? "" : ', N.dCard, [25]],
   ["const text = inp.value, uid = uidOf(); if (!text.trim() || !uid) return;", "const text = inp.value, uid = uidOf(); if (!text.trim() || !uid || window.__one) return; window.__one = 1; setTimeout(() => { window.__one = 0; }, 3000);", N.dTalk, [25]],
@@ -617,18 +616,18 @@ const BREAKS = [
   ["if (due && !waitMs()) due = 0;", "", N.wOther, [26]],
   ["if (queue.length && !held) arm(); notesDirty(); } waitWas", "if (queue.length && !held) arm(); } waitWas", N.wFile, [26]],
   ["if (queue.length && !held) arm(); notesDirty(); } waitWas", "notesDirty(); } waitWas", N.wDef, [26]],
-  ["{ adopt(); renderList(); drawPins();", "{ renderList(); drawPins();", N.oAdd, [27]],
-  ["adopt(); hold(); const q", "hold(); const q", N.oSent, [27]],
+  ["save(k, o.length ? [...o, ...l] : l); };", "save(k, l); };", N.oAdd, [27]],
+  ["x = q.height && q.top < L.bottom - 8 && q.bottom > L.top + 8 ?", "x = true ?", N.tRow, [27]],
   ["sent.includes(x) && x.seen && !x.keep", 'sent.includes(x) && (x.seen || (threads[x.uid] || []).some((m) => m.from === "agent")) && !x.keep', N.tOld, [28]],
   ["if (m.length) threads[x.uid] = m; }\n      xs", "}\n      xs", N.tLate, [28]],
   ["if (back.length) {", "if (false) {", N.tBack, [28]],
-  ["trash ||= savedTrash(); flushTrash();", "flushTrash();", N.dTwo, [29]],
+  ["if (!trash && savedTrash()?.until === bootTrash) trash = savedTrash(); flushTrash();", "flushTrash();", N.dTwo, [29]],
   ["if (!was || $(\"aflReqPop\").hidden) return;", "return;", N.fUndo, [30]],
   ["(f.disabled || !f.getClientRects().length)", "false", N.fSend, [30]],
   ["if (b) $(b[1]).focus(); }", "}", N.fEsc, [30]],
   ["textarea,select){all:revert}", "textarea,select){}", N.qHost, [20]],
   ["height:min(556px,calc(100vh - 80px))", "height:620px;max-height:none", N.qFit, [20]],
-  ['$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid; drafts.delete(uid); markRead(uid);', '$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid;', N.thrGot, [15]],
+  ['$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid; markRead(uid);', '$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid;', N.thrGot, [15]],
 ];
 const failsOf = (lines) => lines.filter((l) => l.startsWith("✖")).map((l) => l.replace(/^✖ (FAIL )?/, ""));
 const SHOTS = process.env.SHOTS;
