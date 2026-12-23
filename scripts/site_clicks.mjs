@@ -10,6 +10,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lookSteps, LOOK_NAMES, LOOK_NAMES2 } from "../templates/qa/look_steps.mjs";
 import { quickSteps, QUICK_NAMES } from "../templates/qa/quick_steps.mjs";
+import { waitSteps, WAIT_BREAKS } from "../templates/qa/queue_steps.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), kit = join(here, ".."), BREAK = process.argv.includes("--break");
 const t = mkdtempSync(join(tmpdir(), "site-clicks-")), site = join(t, "site"), out = join(t, "review");
@@ -329,6 +330,7 @@ const BREAKS = [
   ['const themeOf = (t) => (t === "dark" || t === "auto" ? t : "light");', 'const themeOf = (t) => t;', LOOK_NAMES.oldTheme],
   ['id="kbSize" min="80" max="140" step="5" aria-label="Button size"', 'id="kbSize" min="80" max="140" step="5"', LOOK_NAMES.names],
   ["overflow-y:auto;overscroll-behavior:contain", "overflow-y:visible;overscroll-behavior:contain", LOOK_NAMES.scroll],
+  ...WAIT_BREAKS,
 ];
 const base = readFileSync(join(out, "review.html"), "utf8");
 const fake = readFileSync(join(kit, "templates", "qa", "fake.js"), "utf8") + '\nwindow.claude = { use: async (n) => (n === "desktop" ? window.__deskFake : null) };\n';
@@ -767,6 +769,9 @@ const visit7 = [
   ...sharedSteps(check, "gearBtn", "pkBtn", ["kit.pointKey", "kit.labels", "kit.look", "kit.agent"]),
   ...seedSteps(check, "pkBtn", {}),
   ...carrySteps(check, "pkBtn"),
+  // 0.32.0: "blocked" alone does not mean that the worker waits on a question.
+  `eval=(__review.addNote(${note("Wait one", "wait-1")}), "ok")`,
+  ...waitSteps(check, { name: `"Test Site change"`, send: "__review.sendNow()", left: "__review.queue().length", add: [`eval=(__review.addNote(${note("Wait two", "wait-2")}), "ok")`] }),
 ];
 function runOnce(brk, granted = false, list = steps) { // the result lines of one run: only the step and check lines, never the echoed command
   preview(brk, granted);

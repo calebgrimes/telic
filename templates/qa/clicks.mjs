@@ -7,6 +7,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lookSteps, LOOK_NAMES, LOOK_NAMES2 } from "./look_steps.mjs";
 import { quickSteps, QUICK_NAMES } from "./quick_steps.mjs";
+import { waitSteps, WAIT_BREAKS } from "./queue_steps.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // 0.11: the names of the notes-file checks, shared by the checks and their breaks.
@@ -414,6 +415,9 @@ const steps = [
   ...sharedSteps(check, "gearBtn", "pkBtn", ["kit.pointKey", "kit.labels", "kit.scale", "kit.theme", "kit.look", "kit.agent"]),
   ...seedSteps(check, "pkBtn", { "kit.scale": "1.2" }),
   ...carrySteps(check, "pkBtn"),
+  // 0.32.0: "blocked" alone does not mean that the worker waits on a question.
+  `eval=(__app.sendWait = 600000, __app.addNote("Wait one", "", [], [], []), "ok")`,
+  ...waitSteps(check, { name: `document.title + " change"`, send: "__app.notes.sendNow()", left: "__app.notes.list().length", add: [`eval=(__app.addNote("Wait two", "", [], [], []), "ok")`] }),
 ];
 // --break: each run damages one new look feature in a copy of the page; the check named on the right must then fail.
 const BREAKS = [
@@ -531,6 +535,7 @@ const BREAKS = [
   ['reqAsk(true); $("reqNo").focus(); };', '$("reqSure").onclick(); };', RQ.ask],
   ['$("reqNo").onclick = () => { reqAsk(false);', '$("reqNo").onclick = () => { queue = []; reqAsk(false);', RQ.no],
   ['queue = queue.filter(isCollected); if (!queue.length) held = false;', 'if (!queue.length) held = false;', RQ.sure],
+  ...WAIT_BREAKS,
 ];
 const desk = (extra) => { try { return execFileSync("node", [join(here, "desk.mjs"), ...extra, "--hash", "qa", ...steps], { encoding: "utf8" }); } catch (e) { return String(e.stdout || "") + String(e.message || e); } };
 if (process.argv.includes("--break")) {

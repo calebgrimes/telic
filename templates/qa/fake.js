@@ -17,6 +17,7 @@
   window.__agents = window.__agents || [];
   window.__sizeAsks = []; // each prompt of the quick step; set window.__haiku to its answer, for example '{"notes":[{"n":1,"size":"large"}],"groups":[[1]]}'
   window.__waiting = window.__waiting || false; // true: the change worker waits on a question
+  window.__sess = undefined; // the status in the worker's session file, in place of what __waiting gives; null: there is no file
   window.__mem = window.__mem || {}; window.__mt = {}; window.__tick = 0;
   try { Object.assign(window.__mem, JSON.parse(localStorage.getItem("fake.mem") || "{}")); } catch {} // a test can seed files that are there before the page starts
   // A test writes a question as tools/ask.py would, with a new mtime so the page sees it.
@@ -45,7 +46,7 @@
       readFile: async (p) => {
         if (p in window.__mem) return window.__mem[p];
         if (String(p).endsWith("/changes.md")) return window.__ledger || "# Change ledger\n\n## Rows\n| # | Request | Status | Where |\n|---|---|---|---|\n";
-        if (String(p).includes("/.claude/sessions/")) return JSON.stringify({ status: window.__waiting ? "waiting" : "busy" });
+        if (String(p).includes("/.claude/sessions/")) { if (window.__sess === null) throw new Error("ENOENT: " + p); return JSON.stringify({ status: window.__sess || (window.__waiting ? "waiting" : "busy") }); }
         const name = String(p).split("/").pop(); // invented sample data from qa/sample/, by file name
         if (window.__files && name in window.__files) return window.__files[name];
         throw new Error("ENOENT: " + p);

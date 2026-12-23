@@ -1009,11 +1009,12 @@ async function findWorker(name = CHANGE_NAME) {
   if (r.code !== 0 || i < 0) return null;
   try { return JSON.parse(r.out.slice(i)).find((x) => x && x.name === name && /^[0-9a-f]{8}$/.test(x.id) && x.state !== "stopped" && x.state !== "failed") || null; } catch { return null; }
 }
-// shortcut: reads Claude Code's own session registry, whose format may change; upgrade when agents --json reports "waiting".
+// A worker on a question gets nothing typed in. The live status decides: agents --json says "blocked" also for a worker that ended its turn (status "idle").
+// shortcut: with no status in agents --json, it reads Claude Code's own session file, whose format may change; drop that read when every version gives the status.
 async function workerWaits(w) {
-  if (w.state === "blocked") return true;
-  if (!Number.isInteger(w.pid)) return false;
-  try { return JSON.parse(await D.fs.readFile(`${HOME}/.claude/sessions/${w.pid}.json`, "utf8")).status === "waiting"; } catch { return false; }
+  let s = w.status;
+  if (!s && Number.isInteger(w.pid)) try { s = JSON.parse(await D.fs.readFile(`${HOME}/.claude/sessions/${w.pid}.json`, "utf8")).status; } catch {}
+  return s === "waiting" || (s !== "idle" && s !== "busy" && w.state === "blocked"); // no status that can be read: "blocked" can be a question
 }
 async function attachSend(id, text) {
   let at = 0, alive = true;
