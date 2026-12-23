@@ -1230,9 +1230,15 @@ function drawReplies(force) {
   $("aflRep").hidden = !uid; if (!uid) return;
   if (uid !== shown || document.activeElement !== inp) inp.value = drafts.get(uid) || "";
   const x = byId(uid); $("aflRep").dataset.uid = uid; $("aflRepErr").hidden = true; $("aflRepWho").textContent = `◆ ${agm(byOf(x))} replied`; $("aflRepNote").textContent = x ? x.text.slice(0, 120) : "";
-  $("aflRepMsgs").replaceChildren(...(threads[uid] || []).slice(-3).map((m) => bubble(m.from === "agent" ? "ai" : "you", m.text, "", byOf(byId(uid)))));
-  const box = $("aflRepMsgs"), end = box.lastElementChild; box.scrollTop = end ? end.offsetTop - box.offsetTop - 10 : 0; // a long reply starts at its first line
+  const last = (threads[uid] || []).slice(-3), k = uid + last.map((m) => m.id); if (k === repKey) return; repKey = k; repNew = true; // the same messages stay as they are: the text does not move while the person reads
+  $("aflRepMsgs").replaceChildren(...last.map((m) => bubble(m.from === "agent" ? "ai" : "you", m.text, "", byOf(byId(uid))))); repTop();
 }
+let repKey = "", repNew = false;
+function repTop() { // a new message shows from its first line, also when an open panel hid the card
+  const box = $("aflRepMsgs"), end = box.lastElementChild; if (!repNew || !end || !box.clientHeight) return;
+  repNew = false; box.scrollTop = end.offsetTop - box.offsetTop - 10;
+}
+new ResizeObserver(repTop).observe($("aflRepMsgs"));
 async function pollThreads() {
   if (route !== "desktop" || window.__afl_threads === false || tBusy) return;
   tBusy = true;
