@@ -615,9 +615,9 @@ RUNS.push(
     ledger(row(0, "WORKING"), row(1, "DONE abc")), "wait=2600", `eval=(__afl.undoWait = 2500, "ok")`, "click=#aflReq", "wait=100", openRow(0), "wait=50", "click=#aflCvDel", "wait=200", ledger(row(0, "DONE abc"), row(1, "DONE abc")), "wait=4000",
     check(N.xEnd, `__afl.sent().length === 2 && !__mem["${QD}/.kit/threads/" + ${U(0)} + ".json"]`),
     openRow(1), "wait=50", "type=#aflCvIn::Why there?", "key=Enter", "wait=900", said(U(1), "It is out of the wind.", 1), "wait=6500", `eval=(window.__a1 = ${I("aflCvSt")}.querySelector(".afl-st").dataset.st, "ok")`, "click=#aflCvClr", "wait=100", `eval=(window.__a2 = __afl.gone().length, "ok")`, "click=#aflReqX", "wait=3000",
-    said(U(1), "I also moved the lamp.", 2), "wait=6500", "click=#aflReq", "wait=200", openRow(1), "wait=100",
-    check(N.xBack, `__a1 === "answered" && __a2 === 1 && __afl.gone().length === 0 && ${I("aflCvSt")}.querySelector(".afl-st").dataset.st === "answered"`),
-    "click=#aflCvDel", "wait=4000", check(N.xStop, `${msgs(1)}.at(-1).text.startsWith("The person deleted")`)]),
+    said(U(1), "I also moved the lamp.", 2), "wait=6500", "click=#aflReq", "wait=200", `eval=(document.querySelector('[data-uid="' + ${U(1)} + '"] .afl-open')?.click(), "ok")`, "wait=100",
+    check(N.xBack, `__a1 === "answered" && __a2 === 1 && __afl.gone().length === 0 && ${I("aflCvSt")}.querySelector(".afl-st")?.dataset.st === "answered"`),
+    `eval=(${I("aflCvDel")}.click(), "ok")`, "wait=4000", check(N.xStop, `${msgs(1)}.at(-1).text.startsWith("The person deleted")`)]),
   // 36: Clear and the unread mark; a full storage
   (brk) => desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(__afl.sendNow(), "ok")`, "wait=900", ledger(row(0, "DONE abc")), said(U(0), "Blue now."), "wait=6500", "click=#aflReq", "wait=100", `eval=(window.__u1 = ${I("aflNeed")}.textContent, "ok")`, "click=#aflClr", "wait=100", `eval=(window.__u2 = __afl.gone().length + "" + ${I("aflNeed")}.hidden, "ok")`, "click=#aflUndo", "wait=200",
     check(N.xUnread, `[__u1, __u2, ${I("aflNeed")}.textContent].join("|") === "1|1true|1" && !(localStorage.getItem(${KY2("queue")}.replace(/queue$/, "read")) || "").includes(${U(0)})`), "click=#aflReqX", "click=#aflRepOk",
@@ -626,7 +626,7 @@ RUNS.push(
 );
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
-  ["  if (sending) return; dropDead(); if (pick", "  if (sending) return; if (pick", N.xDrop, [35]],
+  ["  dropDead(); if (pick", "  if (pick", N.xDrop, [35]],
   ["if (r && ENDS.includes(r.st) && r.raw !== x.base) return; // it ended", "// it ended", N.xEnd, [35]],
   ["x.end = rows[x.uid].st; x.auto = Date.now(); }", "x.end = rows[x.uid].st; }", N.xBack, [35]],
   ["if (x.words) { x.done = false; x.end = null; }", "", N.xBack, [35]],

@@ -1050,9 +1050,9 @@ $("aflPost").onclick = () => { held = false; sendComments(true, anchorNow()); };
 $("aflCopyAll").onclick = async () => { const ok = await copyText(batches(queue).map((b) => b.text).join("\n\n")); $("aflErr").hidden = false; $("aflErr").textContent = ok ? "✔ Copied. Paste it to Claude." : "✖ Could not copy."; };
 let again; // a pick that waits for the other AI to finish
 async function sendAll(pick = again) { // pick: only these; the rest keep waiting
-  if (sending) return; dropDead(); if (pick && !(pick = pick.filter((x) => queue.includes(x))).length) { again = undefined; if (!held) arm(); return; }
+  dropDead(); if (pick && !(pick = pick.filter((x) => queue.includes(x))).length) { again = undefined; if (!held) arm(); return; }
   if (route === "comments") return sendComments(false, anchorNow(null, pick), pick);
-  if (!queue.length || route !== "desktop") return;
+  if (sending || !queue.length || route !== "desktop") return;
   for (const x of queue) x.hold = !!pick && !pick.includes(x); // the ones you did not pick stay out of the notes file, or the worker could collect them
   sending = true; due = 0; again = undefined; let later = false; paintChip(); renderList();
   try {
