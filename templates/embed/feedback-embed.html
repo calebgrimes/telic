@@ -1,4 +1,4 @@
-<!-- telic:embed v12 -->
+<!-- telic:embed v13 -->
 <style id="aflKitStyle">
 /* telic embed: every rule starts with #aflKit, so the page's own styles are never touched. */
 #aflKit{--ink:#1d1d1f;--muted:#56565d;--surf:rgba(250,250,252,.96);--on:#fff;--accent:#0072B2;--accentt:#0072B21f;--bad:#8f5400;--wait:#8f5400;--waitt:#9A5B0026;--hair:rgba(0,0,0,.13);--line:rgba(0,0,0,.08);--ghost:rgba(0,0,0,.06);--well:rgba(0,0,0,.045);--raise:#fff;--off:#77777e;--field:#fff;--shp:0 14px 38px rgba(10,20,35,.3);--ag:#D97757;--ks:1;--ui:-apple-system,"SF Pro Text",Inter,system-ui,"Segoe UI",sans-serif;
@@ -184,6 +184,7 @@
       <div class="afl-kr" title="Press this key to point at a part"><span>Point key</span><button id="aflPk" class="afl-kb" type="button" aria-pressed="false" aria-label="Point key. Click, then press the new key." title="Click, then press the new key. Esc cancels."></button></div>
       <div class="afl-kr" title="Telic waits this long after your last request, then sends them all"><span>Send after</span><select id="aflWait" class="afl-kb" aria-label="Send after"><option value="">Normal</option><option value="5">5 s</option><option value="15">15 s</option><option value="30">30 s</option><option value="60">60 s</option><option value="0">Only when I press Send</option></select></div>
       <div class="afl-kr" title="A small card opens when a reply comes. Off: only the number on the bar changes."><span>Pop up replies</span><button id="aflPops" class="afl-sw" type="button" role="switch" aria-checked="true" aria-label="Pop up replies"><i></i></button></div>
+      <div class="afl-kr" title="Outlines and numbers on the parts that have an open request"><span>Outlines</span><button id="aflOuts" class="afl-sw" type="button" role="switch" aria-checked="true" aria-label="Outlines"><i></i></button></div>
       <div class="afl-kr" title="The text in Telic, not in your page"><span>Text size</span><span class="afl-seg" role="group" aria-label="Text size"><button id="aflSm" type="button" title="Smaller text" aria-label="Smaller text">A−</button><button id="aflLg" type="button" title="Larger text" aria-label="Larger text">A+</button></span></div>
       <div class="afl-kr" title="The AI you work with"><span>AI worker</span><span class="afl-seg" id="aflAgents" role="group" aria-label="AI worker"></span></div>
     </div>
@@ -255,7 +256,7 @@ const load = (k, d) => { if (SHK[k]) { const v = SH.get(SHK[k]); if (v != null) 
 const save = (k, v) => { if (SHK[k]) return SH.set(SHK[k], JSON.stringify(v)); mem[k] = v; try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} };
 // Settings shared with every Telic page: the Point key (kit.pointKey), the AI (kit.agent), and Look (the theme in kit.look, as in the apps).
 const SHK = { pointKey: "kit.pointKey" }; // load and save send these through SH
-const SH_KEYS = ["kit.pointKey", "kit.agent", "kit.look", "kit.sendAfter", "kit.popReplies"];
+const SH_KEYS = ["kit.pointKey", "kit.agent", "kit.look", "kit.sendAfter", "kit.popReplies", "kit.outlines"];
 const lookTheme = () => { try { const t = JSON.parse(SH.get("kit.look") || "{}").theme; return ["light", "dark", "auto"].includes(t) ? t : null; } catch { return null; } };
 const setLook = (k, v) => { let l = {}; try { l = JSON.parse(SH.get("kit.look") || "{}") || {}; } catch {} l[k] = v; SH.set("kit.look", JSON.stringify(l)); }, setLookTheme = (t) => setLook("theme", t);
 const lookPt = () => { let n = 13; try { n = Number(JSON.parse(SH.get("kit.look") || "{}").pt) || 13; } catch {} return Math.min(24, Math.max(10, Math.round(n))); }; // the text size of the apps: 13 is the start
@@ -309,11 +310,15 @@ function paintLook() {
 for (const [k, n] of AGENTS) { const b = el("button"); b.type = "button"; b.dataset.ag = k; b.title = b.ariaLabel = n; const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "afl-mk"); s.setAttribute("viewBox", "0 0 24 24"); s.innerHTML = MARKS[k]; b.append(s); $("aflAgents").append(b); }
 $("aflAgents").onclick = (ev) => { const b = ev.target.closest("[data-ag]"); if (b) { agent = b.dataset.ag; setAgentKey(agent); paintLook(); } };
 ROOT.querySelector("#aflSetPop").addEventListener("click", (ev) => { const b = ev.target.closest("[data-th]"); if (b) { setLookTheme(b.dataset.th); paintLook(); } });
-function setPaint() { const on = popsOn(); $("aflWait").value = sendAfter(); $("aflPops").setAttribute("aria-checked", String(on)); $("aflPops").title = on ? "On: replies pop up" : "Off: replies wait in Requests"; $("aflPops").firstElementChild.replaceChildren(svg(on ? "done" : "cancel")); $("aflSm").disabled = lookPt() <= 10; $("aflLg").disabled = lookPt() >= 24; }
+function setPaint() {
+  $("aflWait").value = sendAfter();
+  for (const [id, on, yes, no] of [["aflPops", popsOn(), "On: replies pop up", "Off: replies wait in Requests"], ["aflOuts", outsOn(), "On: open requests show on the page", "Off: the page stays clean. Requests still lists them."]]) { $(id).setAttribute("aria-checked", String(on)); $(id).title = on ? yes : no; $(id).firstElementChild.replaceChildren(svg(on ? "done" : "cancel")); }
+  $("aflSm").disabled = lookPt() <= 10; $("aflLg").disabled = lookPt() >= 24; }
 $("aflWait").onchange = () => { SH.set("kit.sendAfter", $("aflWait").value); if (queue.length) arm(); setPaint(); };
+$("aflOuts").onclick = () => { SH.set("kit.outlines", outsOn() ? "0" : "1"); setPaint(); drawPins(); };
 $("aflPops").onclick = () => { SH.set("kit.popReplies", popsOn() ? "0" : "1"); setPaint(); drawReplies(true); };
 for (const [id, d] of [["aflSm", -1], ["aflLg", 1]]) $(id).onclick = () => { setLook("pt", Math.min(24, Math.max(10, lookPt() + d))); paintLook(); setPaint(); };
-$("aflReset").onclick = () => { agent = "claude"; setAgentKey(agent); setLookTheme("light"); setLook("pt", 13); SH.set("kit.sendAfter", ""); SH.set("kit.popReplies", "1"); save("pointKey", ""); pkRec = false; paintLook(); pkPaint(); setPaint(); };
+$("aflReset").onclick = () => { agent = "claude"; setAgentKey(agent); setLookTheme("light"); setLook("pt", 13); SH.set("kit.sendAfter", ""); SH.set("kit.popReplies", "1"); SH.set("kit.outlines", "1"); save("pointKey", ""); pkRec = false; paintLook(); pkPaint(); setPaint(); drawPins(); };
 
 // ---- collapsed or expanded: one click, remembered per page ----
 let pointing = false;
@@ -495,7 +500,7 @@ const API = (window.__afl = { sendWait: window.__afl_wait || 15000, undoWait: 10
 const persist = () => { save("queue", queue); save("sent", sent); save("gone", (gone = gone.slice(-200))); save("dead", [...dead].slice(-500)); notesDirty(); };
 // Settings > Send after: "" is the page's own wait, "0" means only a press on Send. Settings > Pop up replies.
 const sendAfter = () => { const v = SH.get("kit.sendAfter"); return ["5", "15", "30", "60", "0"].includes(v) ? v : ""; };
-const waitMs = () => (sendAfter() === "" ? API.sendWait : Number(sendAfter()) * 1000), popsOn = () => SH.get("kit.popReplies") !== "0";
+const waitMs = () => (sendAfter() === "" ? API.sendWait : Number(sendAfter()) * 1000), popsOn = () => SH.get("kit.popReplies") !== "0", outsOn = () => SH.get("kit.outlines") !== "0"; // outlines and numbers of open requests on the page
 const arm = () => { due = queue.length && waitMs() ? Date.now() + waitMs() : 0; ready = false; };
 function addNote(text, t) {
   if (new TextEncoder().encode(text).length > 3500) throw new Error("the text is over 3,500 bytes. Shorten it.");
@@ -642,7 +647,7 @@ function paintChip() {
 }
 function drawPins() {
   for (const n of ROOT.querySelectorAll(".np")) n.remove();
-  if (ROOT.dataset.open !== "1") return;
+  if (ROOT.dataset.open !== "1" || !outsOn()) return;
   [...sent.filter((x) => !fin(x)), ...queue].forEach((x, i) => (x.sels || []).forEach((s) => {
     let e = null; try { e = document.querySelector(s); } catch {}
     if (!e || !e.isConnected) return; const r = e.getBoundingClientRect(); if (!r.width) return;
@@ -673,7 +678,7 @@ async function detect() {
     // A page made before the rename keeps its notes in ~/ai-feedback-loops/<page>: use that folder if it is there.
     let old = false; if (!meta) { try { old = await D.fs.exists(HOME + "/ai-feedback-loops/" + SURFACE); } catch { old = false; } }
     DIR = (meta || (old ? "~/ai-feedback-loops/" : "~/telic/") + SURFACE).replace(/^~(?=\/|$)/, HOME);
-    SH.start(D, HOME, SH_KEYS, () => { agent = SH.get("kit.agent") || agent; if (!MARKS[agent]) agent = "claude"; paintLook(); pkPaint(); setPaint(); }); // another app changed the shared Settings
+    SH.start(D, HOME, SH_KEYS, () => { agent = SH.get("kit.agent") || agent; if (!MARKS[agent]) agent = "claude"; paintLook(); pkPaint(); setPaint(); drawPins(); }); // another app changed the shared Settings
     return (route = "desktop"); }
   try { C = window.claude?.use ? await window.claude.use("comments") : null; } catch { C = null; }
   route = C && typeof C.openComposer === "function" ? "composer" : C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : "none";
@@ -703,9 +708,12 @@ async function findWorker() {
   if (r.code !== 0 || i < 0) return null;
   try { return JSON.parse(r.out.slice(i)).find((x) => x && x.name === WORKER() && /^[0-9a-f]{8}$/.test(x.id) && x.state !== "stopped" && x.state !== "failed") || null; } catch { return null; }
 }
-async function workerWaits(w) { // shortcut: reads Claude Code's session registry, whose format may change; upgrade when agents --json gives a waiting field.
-  if (w.state === "blocked") return true; if (!Number.isInteger(w.pid)) return false;
-  try { return JSON.parse(await D.fs.readFile(`${HOME}/.claude/sessions/${w.pid}.json`, "utf8")).status === "waiting"; } catch { return false; }
+// A worker on a question gets nothing typed in. The live status decides: agents --json says "blocked" also for a worker that ended its turn (status "idle").
+// shortcut: with no status in agents --json, it reads Claude Code's own session file, whose format may change; drop that read when every version gives the status.
+async function workerWaits(w) {
+  let s = w.status;
+  if (!s && Number.isInteger(w.pid)) try { s = JSON.parse(await D.fs.readFile(`${HOME}/.claude/sessions/${w.pid}.json`, "utf8")).status; } catch {}
+  return s === "waiting" || (s !== "idle" && s !== "busy" && w.state === "blocked"); // no status that can be read: "blocked" can be a question
 }
 async function attachSend(id, text) {
   let at = 0, alive = true;
@@ -1013,4 +1021,4 @@ setPaint(); paintLook(); if (load("open", false)) setOpen(true, true); else { $(
 detect().then(() => { if (queue.length) arm(); lateTrash(); notesDirty(); pollThreads(); paintGo(); });
 })();
 </script>
-<!-- telic:embed v12 -->
+<!-- telic:embed v13 -->

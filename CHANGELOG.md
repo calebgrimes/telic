@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.1 (2026-12-22)
+The owner's words: "i want to be able to toggle the pending outline things on and off, so I don't have to see them if I don't want to."
+- **Settings > Outlines.** Off hides the outlines and numbers on the parts that have an open request. Requests still lists them, and Point still frames the part under the pointer. The choice is shared with the other Telic apps on the computer.
+- **Notes no longer wait behind a worker that is finished.** Claude Code calls a worker "blocked" also when it ended its turn with a question in words, so the page kept every new note back. Now the live status decides: only a worker that really waits gets nothing.
+- The embed block is v13. The app page and Site Review get both in a later version.
+
 ## 0.31.0 (2026-12-22)
 The owner's words: "It should be a ticket queue ... You can see what you can send, open each thread, delete it, have a select all, select each pending request. It's like a conversational thread system." He picked layout A.
 - **Requests is a ticket queue (embed block v12).** One corner panel lists every request with a shape, a word, the part, and the time. Views: All, For you, Waiting, Working, Finished, Cleared. Pick one, some, or all, then Send, Clear, or Delete. Clear and Delete have Undo.

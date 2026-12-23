@@ -128,6 +128,9 @@ const N = {
   qLate: "a second window, or a reload, does not end an Undo that is still open",
   qOnce: "on the comments route a second Send during a send posts nothing twice, and a note deleted while it goes out does not come back",
   qSwap: "Edit during a send: the worker hears that the old words are gone",
+  qOut: "Settings > Outlines off hides the outlines and numbers of open requests at once and after a reload; Point still frames a part; Defaults shows them again",
+  qIdle: "a worker that ended its turn (state blocked, status idle) gets new notes",
+  qAsks: "a worker that waits on a question, or whose status cannot be read, gets nothing typed in",
   qHost: "a host page with its own rules for .row, .btn, input, label, li and p does not change the kit",
   qFit: "Requests, a conversation and Settings fit in the window",
   qPops: "with Pop up replies off no card opens, and the number on the bar still shows it",
@@ -403,6 +406,16 @@ const RUNS = [
     return [a && a === b ? `✔ PASS ${N.qHost}` : `✖ FAIL ${N.qHost}${why()}`,
       ...["833x573", "390x800"].flatMap((z) => desk(write(withEmbed(QPAGE(), brk)), [...four, "click=#aflReq", "wait=150", check(N.qFit, `${fit("aflReqPop")} && ${fit("aflClr").replace("r.width > 0 &&", "")} && ${fit("aflNow")}`), "click=#aflList .afl-open", "wait=150", check(N.qFit, `${fit("aflReqPop")} && ${fit("aflCvNow")}`), "click=#aflSet", "wait=150", check(N.qFit, `${fit("aflSetPop")} && ${fit("aflReset")}`)], z))];
   },
+  // 21: outlines on and off, and which worker gets notes
+  (brk) => {
+    const pins = `document.querySelectorAll("#aflKit .np").length`, W = (o) => `eval=(window.__agents = [${JSON.stringify({ id: "f0f0f0f0", name: "Quarterly report page change", state: "blocked", pid: 1, ...o })}], "ok")`, send = `eval=(document.getElementById("aflReqPop").hidden || document.getElementById("aflReqX").click(), __afl.sendNow(), "ok")`;
+    return [...desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(window.__p0 = ${pins}, "ok")`, "click=#aflSet", "click=#aflOuts", "wait=100", `eval=(sessionStorage.p1 = __p0 + "|" + ${pins} + "|" + document.getElementById("aflOuts").getAttribute("aria-checked"), "ok")`, "reload", "wait=500",
+        `eval=(sessionStorage.p2 = ${pins}, "ok")`, "click=#aflPoint", "click=#lead", "wait=100", `eval=(window.__g = document.querySelectorAll("#aflKit .gsel").length, "ok")`, "key=Escape", "key=Escape", "click=#aflSet", "click=#aflReset", "wait=100",
+        check(N.qOut, `sessionStorage.p1 === "8|0|false" && sessionStorage.p2 === "0" && __g === 1 && ${pins} === 8`)]),
+      ...desk(write(withEmbed(QPAGE(), brk)), [...four, W({ status: "waiting" }), send, "wait=700", `eval=(window.__w1 = __ptySpawns + "|" + __afl.queue().length, window.__sess = null, "ok")`, W({}), send, "wait=700",
+        check(N.qAsks, `__w1 === "0|4" && __ptySpawns === 0 && __afl.queue().length === 4 && document.getElementById("aflErr").textContent.includes("waits on a question")`),
+        W({ status: "idle" }), send, "wait=4000", check(N.qIdle, `__ptySpawns === 1 && __afl.sent().length === 4 && !__bg.length`)])];
+  },
 ];
 
 RUNS.push((brk) => [
@@ -433,7 +446,7 @@ const sharedSteps = (check, gear, pk, allowed) => {
 };
 RUNS.push((brk) => [
   ...desk(write(withEmbed(PAGE(FULL).replace("<head>", "<head><script>" + fake + "</script>"), brk)), ["wait=300", "click=#aflFab", "wait=150",
-    ...sharedSteps(check, "aflSet", "aflPk", ["kit.pointKey", "kit.agent", "kit.look", "kit.sendAfter", "kit.popReplies"]), ...carrySteps(check, "aflPk")]),
+    ...sharedSteps(check, "aflSet", "aflPk", ["kit.pointKey", "kit.agent", "kit.look", "kit.sendAfter", "kit.popReplies", "kit.outlines"]), ...carrySteps(check, "aflPk")]),
 ]);
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
@@ -530,6 +543,10 @@ const BREAKS = [
   ["if (sending || !q.length) return;", "if (!q.length) return;", N.qOnce, [18]],
   ["if (queue.includes(x)) sent.push(x); else if (d)", "sent.push(x); if (d)", N.qOnce, [18]],
   ["tellStop(t.edit, w);", "tellStop(t.edit, true);", N.qSwap, [18]],
+  ['|| !outsOn()) return;', ") return;", N.qOut, [21]],
+  ['SH.set("kit.outlines", "1"); save(', "save(", N.qOut, [21]],
+  ['s !== "idle" && s !== "busy" && w.state', "w.state", N.qIdle, [21]],
+  ['return s === "waiting" || (', "return (false && s) || (false && ", N.qAsks, [21]],
   ["textarea,select){all:revert}", "textarea,select){}", N.qHost, [20]],
   ["height:min(556px,calc(100vh - 80px))", "height:620px;max-height:none", N.qFit, [20]],
   ['$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid; for (const m of unread(uid)) read.add(uid + "/" + m.id);', '$("aflRepOk").onclick = () => { const uid = $("aflRep").dataset.uid;', N.thrGot, [15]],
