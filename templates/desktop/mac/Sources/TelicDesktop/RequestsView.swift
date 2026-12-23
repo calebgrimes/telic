@@ -14,6 +14,7 @@ protocol RequestActions: AnyObject {
     func deleteRequests(_ ids: [String])
     func undoLast()
     func reply(_ id: String, _ text: String) -> String?
+    func choose(_ id: String, _ q: Store.Question, _ choice: String) -> String?
     func box(_ id: String) -> TextBox
     func dictate()
     var canDictate: Bool { get }
