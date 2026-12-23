@@ -297,6 +297,9 @@ final class Desk {
     #expect(by["n3"]!.state == .working && !by["n3"]!.cleared)          // not finished: it stays in the list
     #expect(by["n20"]!.state == .done && by["n21"]!.state == .done && by["n39"]!.state == .working && by["waits"]!.state == .waiting)
     #expect(try Data(contentsOf: s.notesURL("desktop")) == notesBefore)
+    // The first look is on disk: later notes do not move the line between shown and not shown.
+    try s.saveSent("desktop", notes + (0..<10).map { Note(text: "new\($0)", parts: [samplePart()], status: "sent") })
+    #expect(RequestBook(store: s, now: now).requests.filter(\.cleared).count == b.requests.filter(\.cleared).count)
     b.tidy(now: now, drafts: [])
     #expect(b.request(by["n20"]!.id)!.cleared && !b.request(by["n21"]!.id)!.cleared)   // only the one whose card was closed
 }
@@ -308,8 +311,8 @@ final class Desk {
     #expect(b.takeTrouble()?.contains("queue.json was damaged") == true && b.takeTrouble() == nil)
     try b.add(Note(text: "new", parts: [samplePart()]), surface: "desktop")
     let kept = try FileManager.default.contentsOfDirectory(atPath: s.dir("desktop").path).filter { $0.hasPrefix("queue.damaged-") }
-    #expect(kept.count == 1)
-    #expect(try String(contentsOf: s.dir("desktop").appendingPathComponent(kept[0]), encoding: .utf8) == "{broken")
+    let file = try #require(kept.first)
+    #expect(try kept.count == 1 && String(contentsOf: s.dir("desktop").appendingPathComponent(file), encoding: .utf8) == "{broken")
 }
 
 @Test func marksLiveOutsideTheNotesFile() throws {
@@ -318,4 +321,12 @@ final class Desk {
     let o = try JSONSerialization.jsonObject(with: Data(contentsOf: d.store.notesURL(d.sf))) as! [String: Any]
     #expect(Set((o["notes"] as! [[String: Any]])[0].keys).isSubset(of: ["id", "text", "parts", "created", "size", "status"]))
     #expect(RequestBook(store: d.store, now: d.now).request(d.key(n))?.cleared == true)      // and they survive a restart
+}
+
+@Test func onTheFirstRunOldAnswersAreNotNews() throws {
+    let s = tempStore(); defer { try? FileManager.default.removeItem(at: s.root) }
+    var n = Note(text: "old", parts: [samplePart()]); n.status = "sent"; try s.saveSent("desktop", [n])
+    try writeAtomic(Data(#"{"messages":[{"id":"a1","from":"agent","text":"Made.","at":"2026-12-01T10:00:00Z"}]}"#.utf8), to: s.threadURL("desktop", note: n.id))
+    let b = RequestBook(store: s, now: Date())
+    #expect(b.requests[0].unread == 0 && s.appState().seen.contains("m:desktop/\(n.id)/a1"))
 }

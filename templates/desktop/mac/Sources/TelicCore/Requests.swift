@@ -199,7 +199,11 @@ public final class RequestBook {
             s.file = aside(url, s.file) { try JSONDecoder().decode(File.self, from: Data(contentsOf: url)) }
         } else {
             old(name, &s, now: now)
+            // Written at once: at the next start, "the newest 30" would be other notes.
+            if !s.sent.isEmpty { save { try write(s.file, name) } }
         }
+        // No memory file at all: old answers are history, not news. Questions stay, since they still wait for an answer.
+        if firstRun { for n in s.sent { note(seen: name, n.id, last: store.thread(name, note: n.id)) } }
         // A stop in the middle of a delete or a send can leave a note in two places.
         let gone = Set(s.file.trash?.items.map(\.id) ?? []), sent = Set(s.sent.map(\.id))
         s.queue.removeAll { gone.contains($0.id) || sent.contains($0.id) }
@@ -213,10 +217,10 @@ public final class RequestBook {
         let ledger = store.ledger(name)
         for (i, n) in s.sent.enumerated() {
             let hidden = i < s.sent.count - 30
-            if hidden || firstRun { note(seen: name, n.id, last: store.thread(name, note: n.id)) }
+            if hidden { note(seen: name, n.id, last: store.thread(name, note: n.id)) }
             guard let end = ledger[n.id]?.end else { continue }
             var m = Mark(); m.end = end
-            m.seen = seen.contains("d:\(name)/\(n.id)") ? true : nil
+            m.seen = firstRun || seen.contains("d:\(name)/\(n.id)") ? true : nil
             if hidden { m.cleared = Clock.iso(now) }
             s.file.requests[n.id] = m
         }
@@ -283,14 +287,17 @@ public final class RequestBook {
         let was = shelves[name] ?? Shelf(file: File(surface: name))
         var s = was
         try f(&s)
-        func book(_ x: File) throws { var x = x; x.updated = Clock.iso(Date()); try writeAtomic(try Limits.encoder().encode(x), to: store.requestsURL(name)) }
-        if !last, s.file != was.file { try book(s.file) }
+        if !last, s.file != was.file { try write(s.file, name) }
         do {
             if s.queue != was.queue { try store.saveQueue(name, s.queue) }
             if s.sent != was.sent { try store.saveSent(name, s.sent) }
-        } catch { if !last, s.file != was.file { try? book(was.file) }; throw error }
-        if last, s.file != was.file { try book(s.file) }
+        } catch { if !last, s.file != was.file { try? write(was.file, name) }; throw error }
+        if last, s.file != was.file { try write(s.file, name) }
         shelves[name] = s
+    }
+    private func write(_ f: File, _ name: String) throws {
+        var f = f; f.updated = Clock.iso(Date())
+        try writeAtomic(try Limits.encoder().encode(f), to: store.requestsURL(name))
     }
     private func save(_ f: () throws -> Void) { do { try f() } catch { trouble = "Not saved: \(error.localizedDescription)" } }
     private func saveSeen() throws { var a = Store.AppState(); a.seen = seenList; try store.saveAppState(a) }
