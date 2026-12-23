@@ -441,15 +441,15 @@ final class Controller: NSObject, OverlayDelegate {
     func pointKey() {
         if pointMode { exitPoint(); return }
         guard !seeking else { return }   // the first press still looks
-        guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid() else { enterPoint(); return }
+        guard AXHit.trusted(), let front = PagePicker.front() else { enterPoint(); return }
         seeking = true
-        seekPage(front.processIdentifier, until: Date().addingTimeInterval(1), opened: false) { [weak self] took in
+        seekPage(front.processIdentifier, until: Date().addingTimeInterval(0.6), opened: false) { [weak self] took in
             self?.seeking = false
-            if !took { self?.enterPoint() }
+            if !took { self?.enterPoint() } else if !front.isActive { front.activate() }   // its Esc and its keys must work
         }
     }
 
-    /// Looks again for up to a second only while a page builds its tree or its closed block opens. Other apps get one look.
+    /// Looks again for up to 0.6 s only while a page builds its tree or its closed block opens. Other apps get one look.
     func seekPage(_ pid: pid_t, until end: Date, opened: Bool, done: @escaping (Bool) -> Void) {
         var opened = opened, again = opened
         switch PagePicker.look(in: pid) {

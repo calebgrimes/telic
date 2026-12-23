@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if let i = args.firstIndex(of: "--page-key"), i + 1 < args.count, let pid = pid_t(args[i + 1]) {
             guard AXHit.trusted() else { print("NO ACCESS: Accessibility is off for this copy"); exit(2) }
             let t = Date()
-            ctl.seekPage(pid, until: t.addingTimeInterval(1), opened: false) { took in
+            ctl.seekPage(pid, until: t.addingTimeInterval(0.6), opened: false) { took in
                 print(took ? "PAGE" : "SCREEN", "\(Int(Date().timeIntervalSince(t) * 1000)) ms"); exit(0)
             }
         } else if args.contains("--paste-check") {
