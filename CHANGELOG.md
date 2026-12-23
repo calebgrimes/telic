@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.31.3 (2026-12-22)
+The owner's words: "Just have it show if it's linked, verify the link works ... give us the option to be able to switch between the other AI agents, Gemini, Codex, etc. But we don't need to have the login baked in." He picked design A, in Settings.
+- **Settings > who does the work.** The top of Settings shows the AI that does the work, and if it is linked. A click opens the list: Claude, Codex, Gemini, and any other AI that you linked. Pick one with one click.
+- **An agent sets up its own link.** Copy instructions gives you one text for every AI. Paste it to the agent. It adds its start command to `~/.telic/agents.json`, and it shows in the list by itself. The same text is in `docs/link-an-agent.md`.
+- **Check link proves it.** Telic starts the AI with a small test. The AI must write a word that only this test knows. A link that fails shows the reason.
+- **No sign-in in Telic.** You sign in to each AI in its own app. Telic reads no password, key or account.
+- **The choice is real now.** Before, it changed only the icon and the name, and Claude did all the work. Now the AI that you pick changes a copy of the page. Claude then compares the copy with the page before the change, and publishes it, because only Claude can publish a Claude artifact.
+- **One AI at a time.** After a change of AI, the first one finishes its requests, and the new ones wait. If a run ends and leaves a request open, that request shows Failed.
+- **Limits.** Gemini made one real change on a small test page. Codex is not tested, and the screen says so. A page with its own worker, such as a game with its own app, uses only Claude. The app page, Site Review and the desktop app get this in a later version.
+- The marks are plain shapes with two letters, in place of the makers' logos. The embed block is v15.
+
 ## 0.31.2 (2026-12-22)
 The owner's words: "lets also adjust teh queue to auto archive completed items in telic."
 - **Done requests go to Cleared by themselves.** This happens two minutes after the result, and only after you saw it: you read the reply, or the request was in the open list. Nothing moves while Requests is open. A reply in Cleared opens the request again, as before.

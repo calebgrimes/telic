@@ -1,13 +1,10 @@
-<!-- telic:embed v14 -->
+<!-- telic:embed v15 -->
 <style id="aflKitStyle">
 /* telic embed: every rule starts with #aflKit, so the page's own styles are never touched. */
-#aflKit{--ink:#1d1d1f;--muted:#56565d;--surf:rgba(250,250,252,.96);--on:#fff;--accent:#0072B2;--accentt:#0072B21f;--bad:#8f5400;--wait:#8f5400;--waitt:#9A5B0026;--hair:rgba(0,0,0,.13);--line:rgba(0,0,0,.08);--ghost:rgba(0,0,0,.06);--well:rgba(0,0,0,.045);--raise:#fff;--off:#77777e;--field:#fff;--shp:0 14px 38px rgba(10,20,35,.3);--ag:#D97757;--ks:1;--ui:-apple-system,"SF Pro Text",Inter,system-ui,"Segoe UI",sans-serif;
+#aflKit{--ink:#1d1d1f;--muted:#56565d;--surf:rgba(250,250,252,.96);--on:#fff;--accent:#0072B2;--accentt:#0072B21f;--bad:#8f5400;--wait:#8f5400;--waitt:#9A5B0026;--hair:rgba(0,0,0,.13);--line:rgba(0,0,0,.08);--ghost:rgba(0,0,0,.06);--well:rgba(0,0,0,.045);--raise:#fff;--off:#77777e;--field:#fff;--shp:0 14px 38px rgba(10,20,35,.3);--inv:#fff;--ks:1;--ui:-apple-system,"SF Pro Text",Inter,system-ui,"Segoe UI",sans-serif;
   position:fixed;inset:0;z-index:2147483600;pointer-events:none;color:var(--ink);font:400 calc(13.5px*var(--ks))/1.4 var(--ui);letter-spacing:normal;text-align:left;text-transform:none;color-scheme:light}
-#aflKit[data-theme="dark"]{--ink:#f2f2f2;--muted:#b0b0b7;--surf:rgba(34,34,38,.97);--on:#08202d;--accent:#56B4E9;--accentt:#56B4E92b;--bad:#E69F00;--wait:#E69F00;--waitt:#E69F002b;--hair:rgba(255,255,255,.16);--line:rgba(255,255,255,.1);--ghost:rgba(255,255,255,.1);--well:rgba(255,255,255,.07);--raise:#4a4a50;--off:#75757c;--field:rgba(255,255,255,.08);color-scheme:dark}
-@media (prefers-color-scheme:dark){#aflKit[data-theme="auto"]{--ink:#f2f2f2;--muted:#b0b0b7;--surf:rgba(34,34,38,.97);--on:#08202d;--accent:#56B4E9;--accentt:#56B4E92b;--bad:#E69F00;--wait:#E69F00;--waitt:#E69F002b;--hair:rgba(255,255,255,.16);--line:rgba(255,255,255,.1);--ghost:rgba(255,255,255,.1);--well:rgba(255,255,255,.07);--raise:#4a4a50;--off:#75757c;--field:rgba(255,255,255,.08);color-scheme:dark}}
-#aflKit[data-agent="codex"]{--ag:#111}#aflKit[data-agent="gemini"]{--ag:#4285F4}#aflKit[data-agent="other"]{--ag:#3D4852}
-#aflKit[data-theme="dark"][data-agent="codex"],#aflKit[data-theme="dark"][data-agent="other"]{--ag:#E8ECF0}
-@media (prefers-color-scheme:dark){#aflKit[data-theme="auto"][data-agent="codex"],#aflKit[data-theme="auto"][data-agent="other"]{--ag:#E8ECF0}}
+#aflKit[data-theme="dark"]{--ink:#f2f2f2;--muted:#b0b0b7;--surf:rgba(34,34,38,.97);--on:#08202d;--accent:#56B4E9;--accentt:#56B4E92b;--bad:#E69F00;--wait:#E69F00;--waitt:#E69F002b;--hair:rgba(255,255,255,.16);--line:rgba(255,255,255,.1);--ghost:rgba(255,255,255,.1);--well:rgba(255,255,255,.07);--raise:#4a4a50;--off:#75757c;--field:rgba(255,255,255,.08);--inv:#1d1d1f;color-scheme:dark}
+@media (prefers-color-scheme:dark){#aflKit[data-theme="auto"]{--ink:#f2f2f2;--muted:#b0b0b7;--surf:rgba(34,34,38,.97);--on:#08202d;--accent:#56B4E9;--accentt:#56B4E92b;--bad:#E69F00;--wait:#E69F00;--waitt:#E69F002b;--hair:rgba(255,255,255,.16);--line:rgba(255,255,255,.1);--ghost:rgba(255,255,255,.1);--well:rgba(255,255,255,.07);--raise:#4a4a50;--off:#75757c;--field:rgba(255,255,255,.08);--inv:#1d1d1f;color-scheme:dark}}
 /* a host rule for a plain tag (p, label, input) must not reach the kit: first back to the browser's own style, then the kit's classes */
 #aflKit :is(div,span,p,h2,ul,li,label,b,small,i,input,textarea,select){all:revert}
 #aflKit *{box-sizing:border-box}
@@ -19,11 +16,12 @@
 #aflKit svg{display:block;flex:none;min-width:0;min-height:0;max-width:none;max-height:none;pointer-events:none}
 #aflKit .afl-ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #aflKit .afl-b .afl-ic{width:18px;height:18px}
-#aflKit .afl-mk{width:20px;height:20px}#aflKit .afl-mk path.f{stroke:none}
+#aflKit .afl-mk{width:20px;height:20px}#aflKit .afl-mk path{fill:var(--ink)}#aflKit .afl-mk text{fill:var(--inv);font:700 9px var(--ui)}
+#aflKit #aflFab .afl-ic path+path{stroke:var(--wait)}
 /* collapsed: one small, quiet circle */
 #aflKit #aflFab{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--surf);border:1px solid var(--hair);box-shadow:0 1px 4px #10182826;opacity:.55;transition:opacity .15s}
 #aflKit #aflFab:hover,#aflKit #aflFab:focus-visible{opacity:1}
-#aflKit #aflFab .afl-mk{width:16px;height:16px}
+#aflKit #aflFab .afl-ic{width:18px;height:18px}
 #aflKit .afl-n{position:absolute;top:-6px;right:-6px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--wait);color:var(--on);font:700 11px/17px var(--ui);text-align:center;pointer-events:none}
 #aflKit .afl-b .afl-n{top:-3px;right:-3px}
 #aflKit[data-open="1"] #aflFab,#aflKit[data-open="0"] #aflBar,#aflKit[data-open="0"] .afl-pop,#aflKit[data-open="0"] #aflSay{display:none}
@@ -102,14 +100,22 @@
 #aflKit .afl-seg button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:36px;height:28px;padding:0 9px;border-radius:7px;color:var(--muted);font:600 12.5px/1 var(--ui)}
 #aflKit .afl-seg button[aria-pressed="true"]{background:var(--raise);color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
 #aflKit .afl-seg .afl-mk{width:16px;height:16px}
-#aflKit .afl-seg [data-ag="claude"]{--ag:#D97757}#aflKit .afl-seg [data-ag="codex"]{--ag:#111}#aflKit .afl-seg [data-ag="gemini"]{--ag:#4285F4}#aflKit .afl-seg [data-ag="other"]{--ag:#3D4852}
-#aflKit[data-theme="dark"] .afl-seg [data-ag="codex"],#aflKit[data-theme="dark"] .afl-seg [data-ag="other"]{--ag:#E8ECF0}
-@media (prefers-color-scheme:dark){#aflKit[data-theme="auto"] .afl-seg [data-ag="codex"],#aflKit[data-theme="auto"] .afl-seg [data-ag="other"]{--ag:#E8ECF0}}
 #aflKit .afl-kb{display:inline-flex;align-items:center;height:30px;padding:0 11px;border:0;border-radius:8px;background:var(--ghost);color:var(--ink);font:600 12.5px/1 var(--ui)}
 #aflKit select.afl-kb{pointer-events:auto;cursor:pointer}#aflKit select.afl-kb option{background:Canvas;color:CanvasText}
 #aflKit .afl-sw{display:inline-flex;width:42px;height:24px;padding:2px;border-radius:999px;background:var(--off)}
 #aflKit .afl-sw[aria-checked="true"]{justify-content:flex-end;background:var(--accent)}
 #aflKit .afl-sw>i{display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#fff;color:#1d1d1f}#aflKit .afl-sw svg{width:11px;height:11px;stroke-width:3}
+/* who does the work */
+#aflKit .afl-who{display:flex;align-items:center;gap:11px;width:calc(100% - 20px);margin:0 10px 10px;padding:11px 12px;border-radius:10px;background:var(--well)}
+#aflKit .afl-who:hover{filter:brightness(.96)}#aflKit .afl-who>.afl-mk{width:32px;height:32px}#aflKit .afl-who>svg:last-child{color:var(--muted)}
+#aflKit .afl-ar{display:flex;align-items:center;gap:4px;padding:0 12px 0 4px;border-top:1px solid var(--line)}#aflKit .afl-ar.on{background:var(--accentt)}
+#aflKit .afl-ar>.afl-open{flex:1;min-width:0;display:flex;align-items:center;gap:11px;padding:12px 0}#aflKit .afl-ar .afl-mk{width:34px;height:34px}
+#aflKit .afl-rd{flex:none;display:flex;align-items:center;justify-content:center;width:36px;height:44px;color:var(--wait)}#aflKit .afl-rd svg{width:21px;height:21px}
+#aflKit .afl-rd>i{width:20px;height:20px;border-radius:50%;border:1.5px dashed var(--off)}#aflKit .afl-rd[data-r="ready"]>i{border:2px solid var(--off)}#aflKit .afl-rd[data-r="on"]>i{border:6px solid var(--accent);background:#fff}
+#aflKit .afl-an{font-weight:600;font-size:calc(14px*var(--ks));line-height:1.3}#aflKit .afl-ap{display:flex;flex-wrap:wrap;gap:6px}
+#aflKit .afl-st[data-c="line"]{background:transparent;box-shadow:inset 0 0 0 1px var(--hair)}
+#aflKit .afl-one{display:flex;flex-direction:column;align-items:center;gap:9px;padding:8px 20px 18px;text-align:center}#aflKit .afl-one>.afl-mk{width:58px;height:58px}#aflKit .afl-one .afl-sub{max-width:290px;font-size:calc(13px*var(--ks))}#aflKit .afl-one b{font-weight:600;font-size:calc(15px*var(--ks));overflow-wrap:anywhere}
+#aflKit .afl-tell{display:flex;gap:9px;margin:0 10px 10px;padding:10px 12px;border-radius:10px;background:var(--waitt);font-weight:500}#aflKit .afl-tell>svg{color:var(--wait);width:17px;height:17px;margin-top:1px}#aflKit .afl-tell .afl-end{display:flex;justify-content:flex-end;gap:8px;padding:10px 0 0}#aflKit .afl-tell>div{flex:1;min-width:0}
 /* point and comment */
 #aflKit #aflHl,#aflKit #aflMq,#aflKit .afl-sel,#aflKit .afl-pin,#aflKit .afl-pill{position:fixed;pointer-events:none}
 #aflKit #aflHl{border:2px dashed var(--accent);border-radius:4px;background:#0072B214}
@@ -132,8 +138,8 @@
 @media print{#aflKit{display:none!important}}
 @media (prefers-reduced-motion:reduce){#aflKit *{transition:none!important;animation:none!important}}
 </style>
-<div id="aflKit" data-open="0" data-theme="light" data-agent="claude" data-point-key="Alt+C">
-  <button id="aflFab" type="button" aria-label="Feedback kit: open" aria-expanded="false" title="Feedback kit: open"><svg class="afl-mk" viewBox="0 0 24 24" aria-hidden="true"></svg><span class="afl-n" hidden></span></button>
+<div id="aflKit" data-open="0" data-theme="light" data-point-key="Alt+C">
+  <button id="aflFab" type="button" aria-label="Feedback kit: open" aria-expanded="false" title="Feedback kit: open" data-ic="telic"><span class="afl-n" hidden></span></button>
   <div id="aflSay" role="status" aria-live="polite" hidden></div>
   <div id="aflBar" role="toolbar" aria-label="Feedback kit">
     <button id="aflPoint" class="afl-b" type="button" aria-pressed="false" aria-label="Point and comment" title="Point and comment" data-ic="pick"></button>
@@ -179,6 +185,7 @@
   </div>
   <div id="aflSetPop" class="afl-pop" role="dialog" aria-label="Settings" hidden>
     <div class="afl-hd"><h2>Settings</h2><button id="aflSetX" class="afl-rb" type="button" title="Close (Esc). Changes are saved." aria-label="Close" data-ic="cancel"></button></div>
+    <button id="aflWho" class="afl-who" type="button" title="Change the AI, or link another one"></button>
     <div class="afl-set">
       <div class="afl-kr" title="Light, dark, or the same as your computer"><span>Look</span><span class="afl-seg" role="group" aria-label="Look"><button type="button" data-th="light" aria-pressed="false" title="Look: Light" data-ic="sun">Light</button><button type="button" data-th="dark" aria-pressed="false" title="Look: Dark" data-ic="moon">Dark</button><button type="button" data-th="auto" aria-pressed="false" title="Look: the same as your computer" data-ic="auto">Auto</button></span></div>
       <div class="afl-kr" title="Press this key to point at a part"><span>Point key</span><button id="aflPk" class="afl-kb" type="button" aria-pressed="false" aria-label="Point key. Click, then press the new key." title="Click, then press the new key. Esc cancels."></button></div>
@@ -186,9 +193,12 @@
       <div class="afl-kr" title="A small card opens when a reply comes. Off: only the number on the bar changes."><span>Pop up replies</span><button id="aflPops" class="afl-sw" type="button" role="switch" aria-checked="true" aria-label="Pop up replies"><i></i></button></div>
       <div class="afl-kr" title="Outlines and numbers on the parts that have an open request"><span>Outlines</span><button id="aflOuts" class="afl-sw" type="button" role="switch" aria-checked="true" aria-label="Outlines"><i></i></button></div>
       <div class="afl-kr" title="The text in Telic, not in your page"><span>Text size</span><span class="afl-seg" role="group" aria-label="Text size"><button id="aflSm" type="button" title="Smaller text" aria-label="Smaller text">A−</button><button id="aflLg" type="button" title="Larger text" aria-label="Larger text">A+</button></span></div>
-      <div class="afl-kr" title="The AI you work with"><span>AI worker</span><span class="afl-seg" id="aflAgents" role="group" aria-label="AI worker"></span></div>
     </div>
-    <div class="afl-ft"><button id="aflReset" class="afl-btn" type="button" title="Put every setting back to its first value" data-ic="undo">Defaults</button></div>
+    <div class="afl-ft"><button id="aflReset" class="afl-btn" type="button" title="Put these settings back to their first values. The AI stays." data-ic="undo">Defaults</button></div>
+  </div>
+  <div id="aflWhoPop" class="afl-pop" role="dialog" aria-label="Who does the work" hidden>
+    <div class="afl-hd"><button id="aflWhoBk" class="afl-rb" type="button" title="Back" aria-label="Back" data-ic="back"></button><h2 id="aflWhoT">Who does the work</h2><button id="aflWhoX" class="afl-rb" type="button" title="Close (Esc). Changes are saved." aria-label="Close" data-ic="cancel"></button></div>
+    <div id="aflWhoB"></div>
   </div>
   <div id="aflBox" class="afl-box" role="dialog" aria-label="Comment" hidden>
     <div class="afl-hd"><div class="afl-wh"><span id="aflWhat"></span><span id="aflCount" class="afl-sub"></span></div><button id="aflCancel" class="afl-rb" type="button" title="Cancel (Esc). Nothing is sent." aria-label="Cancel" data-ic="cancel"></button></div>
@@ -196,10 +206,10 @@
     <p id="aflBoxErr" class="afl-err" role="status" hidden></p>
     <div class="afl-end"><button id="aflCopy" class="afl-btn" type="button" hidden>Copy</button><button id="aflGo" class="afl-btn go" type="button">Send</button></div>
   </div>
-  <div id="aflRep" class="afl-rep" role="dialog" aria-label="Reply from Claude" hidden>
-    <div class="afl-hd"><button id="aflRepOpen" class="afl-wh" type="button" title="Open the whole conversation"><span id="aflRepWho">◆ Claude replied</span><span id="aflRepNote" class="afl-sub"></span></button><button id="aflRepOk" class="afl-rb" type="button" title="Got it: close this card. The conversation stays in Requests." aria-label="Got it" data-ic="done"></button></div>
+  <div id="aflRep" class="afl-rep" role="dialog" aria-label="A reply" hidden>
+    <div class="afl-hd"><button id="aflRepOpen" class="afl-wh" type="button" title="Open the whole conversation"><span id="aflRepWho"></span><span id="aflRepNote" class="afl-sub"></span></button><button id="aflRepOk" class="afl-rb" type="button" title="Got it: close this card. The conversation stays in Requests." aria-label="Got it" data-ic="done"></button></div>
     <div id="aflRepMsgs" class="afl-msgs"></div>
-    <div class="afl-in"><input id="aflRepIn" type="text" maxlength="1000" autocomplete="off" aria-label="Reply to Claude" placeholder="Reply" title="Return sends your reply"><button id="aflRepGo" class="afl-rb go" type="button" title="Send your reply (Return)" aria-label="Send your reply" data-ic="send"></button></div>
+    <div class="afl-in"><input id="aflRepIn" type="text" maxlength="1000" autocomplete="off" aria-label="Reply" placeholder="Reply" title="Return sends your reply"><button id="aflRepGo" class="afl-rb go" type="button" title="Send your reply (Return)" aria-label="Send your reply" data-ic="send"></button></div>
     <p id="aflRepErr" class="afl-err" role="status" hidden></p><div class="afl-end" aria-hidden="true"></div>
   </div>
   <div id="aflHl" hidden></div><div id="aflMq" hidden></div>
@@ -216,7 +226,8 @@ const mine = (t) => !!(t && t.closest && t.closest("#aflKit"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ICONS = { pick: ["M3.5 2.5L16 11.4l-5.4.8-3.2 5.6z", "M13.6 14.4H22l-4.2 7.2z"], waiting: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3.5 2.5", working: "M20.4 13.2A8.5 8.5 0 1 1 14.6 3.9M14 1.6l3.6 3-3 3.6", asks: "M5 3.5h14q2 0 2 2V15q0 2-2 2h-7l-4 3.8V17H5q-2 0-2-2V5.5q0-2 2-2zM9.5 8.2q.2-2.2 2.5-2.2 2.6 0 2.6 2.2 0 1.6-2 2.4-.6.3-.6 1.2M12 14.4v.2", done: "M4.5 12.5l5.3 5L19.5 6.5", failed: "M12 3l9.5 17h-19zM12 9.5v5M12 17.2v.2",
   archive: "M3.5 4h17v4.5h-17zM5 8.5V18q0 2 2 2h10q2 0 2-2V8.5M9.5 12.5h5", all: "M10 6h11M10 12h11M10 18h7M3.5 4.5L6.5 6l-3 1.5zM3.5 10.5l3 1.5-3 1.5zM3.5 16.5l3 1.5-3 1.5z", send: "M3 11L21 3l-7 18-3-8zM11 13L21 3", cancel: "M6 6l12 12M18 6L6 18", delete: "M3.5 6h17M9 6V4q0-1 1-1h4q1 0 1 1v2M5.5 6l1 13q.1 2 2 2h7q1.9 0 2-2l1-13M10 10.5v6M14 10.5v6", edit: "M4 20l.8-4.2 11-11q1.2-1.2 2.4 0l1 1q1.2 1.2 0 2.4l-11 11zM13.8 6.8l3.4 3.4", reply: "M10 6l-6 6 6 6M4 12h10q6 0 6 6v1",
-  settings: "M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", down: "M5 9l7 7 7-7", undo: "M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3", find: "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14M12 2v5M12 17v5M2 12h5M17 12h5", sun: "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19", moon: "M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z", auto: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 3v18M12 7l6-2M12 12h9M12 17l6 2" };
+  settings: "M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6", back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", down: "M5 9l7 7 7-7", undo: "M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3", find: "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14M12 2v5M12 17v5M2 12h5M17 12h5", sun: "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19", moon: "M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z", link: "M10 14a4 4 0 0 0 6 .4l3.500-3.500a4 4 0 0 0-5.700-5.700L12.500 6.500M14 10a4 4 0 0 0-6-.4l-3.500 3.500a4 4 0 0 0 5.700 5.700l1.300-1.300", copy: "M9 8.500h9.500q1.500 0 1.500 1.500v9.500q0 1.500-1.500 1.500H9q-1.500 0-1.500-1.500V10q0-1.500 1.500-1.500zM4.500 15.500H4V4.500Q4 3 5.500 3H15v1.500", use: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 10.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3", flask: "M9 3h6M10 3v6l-5 9q-1 3 2 3h10q3 0 2-3l-5-9V3M7.5 15h9", off: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M5.7 5.7l12.6 12.6", telic: ["M12 3l8 13.5H4z", "M12 21L4 7.500h16z"],
+  auto: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 3v18M12 7l6-2M12 12h9M12 17l6 2" };
 const svg = (k) => { const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"); s.setAttribute("class", "afl-ic"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); for (const d of [ICONS[k]].flat()) { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); s.append(p); } return s; };
 for (const b of ROOT.querySelectorAll("[data-ic]")) b.prepend(svg(b.dataset.ic));
 // ---- shared Settings: one set for every Telic page and app on this computer ----
@@ -254,18 +265,16 @@ const SH = (() => {
 const KEY = "aflKit:" + location.pathname + ":" + (document.title || "").slice(0, 60) + ":", mem = {};
 const load = (k, d) => { if (SHK[k]) { const v = SH.get(SHK[k]); if (v != null) try { return JSON.parse(v); } catch {} } try { const v = localStorage.getItem(KEY + k); return v == null ? (k in mem ? mem[k] : d) : JSON.parse(v); } catch { return k in mem ? mem[k] : d; } };
 const save = (k, v) => { if (SHK[k]) return SH.set(SHK[k], JSON.stringify(v)); mem[k] = v; try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} };
-// Settings shared with every Telic page: the Point key (kit.pointKey), the AI (kit.agent), and Look (the theme in kit.look, as in the apps).
+// Settings shared with every Telic page: the Point key (kit.pointKey) and Look (the theme in kit.look, as in the apps).
 const SHK = { pointKey: "kit.pointKey" }; // load and save send these through SH
-const SH_KEYS = ["kit.pointKey", "kit.agent", "kit.look", "kit.sendAfter", "kit.popReplies", "kit.outlines"];
+const SH_KEYS = ["kit.pointKey", "kit.look", "kit.sendAfter", "kit.popReplies", "kit.outlines"];
 const lookTheme = () => { try { const t = JSON.parse(SH.get("kit.look") || "{}").theme; return ["light", "dark", "auto"].includes(t) ? t : null; } catch { return null; } };
 const setLook = (k, v) => { let l = {}; try { l = JSON.parse(SH.get("kit.look") || "{}") || {}; } catch {} l[k] = v; SH.set("kit.look", JSON.stringify(l)); }, setLookTheme = (t) => setLook("theme", t);
 const lookPt = () => { let n = 13; try { n = Number(JSON.parse(SH.get("kit.look") || "{}").pt) || 13; } catch {} return Math.min(24, Math.max(10, Math.round(n))); }; // the text size of the apps: 13 is the start
-const setAgentKey = (a) => SH.set("kit.agent", a);
 // Values saved for this page before 0.30 join the shared Settings; the file still wins.
 try { const old = (k) => { const v = localStorage.getItem(KEY + k); return v == null ? null : JSON.parse(v); };
   if (SH.get("kit.pointKey") == null && typeof old("pointKey") === "string") SH.set("kit.pointKey", JSON.stringify(old("pointKey")));
-  if (lookTheme() == null && ["light", "dark", "auto"].includes(old("theme"))) setLookTheme(old("theme"));
-  if (SH.get("kit.agent") == null && typeof old("agent") === "string") setAgentKey(old("agent")); } catch {}
+  if (lookTheme() == null && ["light", "dark", "auto"].includes(old("theme"))) setLookTheme(old("theme")); } catch {}
 // ---- the Point key: one key turns Point mode on and off. Default Alt+C (Option+C on a Mac). ----
 // The plugin setting point_key puts the page's own default in at build time; Settings > Point key changes it for this page.
 const PK = (() => {
@@ -289,26 +298,20 @@ const PK = (() => {
 })();
 const pointKey = () => PK.norm(load("pointKey", "")) || PK.norm(ROOT.dataset.pointKey) || "Alt+C"; // data-point-key: embed_feedback.py --point-key
 
-// ---- the agent mark (the only place the agent color shows) ----
-const f20 = (p, k) => `<g transform="translate(${12 - 12 * k} ${12 - 12 * k}) scale(${k})"><path class="f" fill="var(--ag)" d="${p}"/></g>`;
-const MARKS = {
-  claude: f20("m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z", .8333),
-  codex: f20("M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z", .8333),
-  gemini: f20("M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81", 1),
-  other: `<path d="M12 3C12 8.5 14 10 21 12C14 14 12 15.5 12 21C12 15.5 10 14 3 12C10 10 12 8.5 12 3Z" fill="none" stroke="var(--ag)" stroke-width="2" stroke-linejoin="round"/>`,
+// ---- the AI that does the work: a plain shape and two letters for each. No maker's logo: those need the maker's written yes. ----
+const AI = { // the three that everybody sees; any other AI shows when it is linked. tested: Telic made a real change with it
+  claude: { name: "Claude", by: "Claude Code by Anthropic", ab: "Cl", d: "M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22", tested: true },
+  codex: { name: "Codex", by: "Codex by OpenAI", ab: "Cx", d: "M5 1.5h14q3.5 0 3.5 3.500v14q0 3.500-3.500 3.500H5q-3.500 0-3.500-3.500V5q0-3.500 3.500-3.500z" },
+  gemini: { name: "Gemini", by: "Antigravity by Google", ab: "Ge", d: "M12 .2L23.8 12 12 23.8.2 12z", tested: true },
 };
-const AGENTS = [["claude", "Claude"], ["codex", "Codex"], ["gemini", "Gemini"], ["other", "Other"]];
-let agent = SH.get("kit.agent") || load("agent", "claude"); if (!MARKS[agent]) agent = "claude";
-const agm = () => (agent === "other" ? "the AI" : AGENTS.find((a) => a[0] === agent)[1]);
+const OTHER = { by: "Linked by you", ab: "AI", d: "M7 1.500h10L22.500 12 17 22.500H7L1.500 12z" }, aiOf = (k) => AI[k] || { ...OTHER, name: k }, isOther = (k) => !!k && k !== "claude";
+let agent = String(load("worker", "") || "claude"); // the choice for this page. An old kit.agent choice changed only the icon, so it never starts another AI.
+const agm = (k) => aiOf(k || agent).name, byOf = (x) => x?.by || "claude";
+function mark(k) { const NS = "http://www.w3.org/2000/svg", m = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"), t = document.createElementNS(NS, "text"); m.setAttribute("class", "afl-mk"); m.setAttribute("viewBox", "0 0 24 24"); m.setAttribute("aria-hidden", "true"); p.setAttribute("d", aiOf(k).d); t.setAttribute("x", "12"); t.setAttribute("y", "15.3"); t.setAttribute("text-anchor", "middle"); t.textContent = aiOf(k).ab; m.append(p, t); return m; }
 function paintLook() {
-  ROOT.dataset.agent = agent;
-  for (const s of ROOT.querySelectorAll(".afl-mk")) if (s.parentElement.id) s.innerHTML = MARKS[agent]; // a fixed string, never page text
   const th = lookTheme() || load("theme", "light"); ROOT.dataset.theme = th; ROOT.style.setProperty("--ks", String(lookPt() / 13));
   for (const b of ROOT.querySelectorAll("[data-th]")) b.setAttribute("aria-pressed", String(b.dataset.th === th));
-  for (const b of ROOT.querySelectorAll("[data-ag]")) b.setAttribute("aria-pressed", String(b.dataset.ag === agent));
 }
-for (const [k, n] of AGENTS) { const b = el("button"); b.type = "button"; b.dataset.ag = k; b.title = b.ariaLabel = n; const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "afl-mk"); s.setAttribute("viewBox", "0 0 24 24"); s.innerHTML = MARKS[k]; b.append(s); $("aflAgents").append(b); }
-$("aflAgents").onclick = (ev) => { const b = ev.target.closest("[data-ag]"); if (b) { agent = b.dataset.ag; setAgentKey(agent); paintLook(); } };
 ROOT.querySelector("#aflSetPop").addEventListener("click", (ev) => { const b = ev.target.closest("[data-th]"); if (b) { setLookTheme(b.dataset.th); paintLook(); } });
 function setPaint() {
   $("aflWait").value = sendAfter();
@@ -318,7 +321,7 @@ $("aflWait").onchange = () => { SH.set("kit.sendAfter", $("aflWait").value); if 
 $("aflOuts").onclick = () => { SH.set("kit.outlines", outsOn() ? "0" : "1"); setPaint(); drawPins(); };
 $("aflPops").onclick = () => { SH.set("kit.popReplies", popsOn() ? "0" : "1"); setPaint(); drawReplies(true); };
 for (const [id, d] of [["aflSm", -1], ["aflLg", 1]]) $(id).onclick = () => { setLook("pt", Math.min(24, Math.max(10, lookPt() + d))); paintLook(); setPaint(); };
-$("aflReset").onclick = () => { agent = "claude"; setAgentKey(agent); setLookTheme("light"); setLook("pt", 13); SH.set("kit.sendAfter", ""); SH.set("kit.popReplies", "1"); SH.set("kit.outlines", "1"); save("pointKey", ""); pkRec = false; paintLook(); pkPaint(); setPaint(); drawPins(); };
+$("aflReset").onclick = () => { setLookTheme("light"); setLook("pt", 13); SH.set("kit.sendAfter", ""); SH.set("kit.popReplies", "1"); SH.set("kit.outlines", "1"); save("pointKey", ""); pkRec = false; paintLook(); pkPaint(); setPaint(); drawPins(); };
 
 // ---- collapsed or expanded: one click, remembered per page ----
 let pointing = false;
@@ -332,12 +335,12 @@ function setOpen(on, quiet) {
 }
 $("aflFab").onclick = () => setOpen(true);
 $("aflMin").onclick = () => setOpen(false);
-const POPS = [["aflReqPop", "aflReq"], ["aflSetPop", "aflSet"]];
-function popToggle(id, on) { if (id === "aflReqPop" && on && $(id).hidden) loadOld(); for (const [p, b] of POPS) { const open = p === id && on; $(p).hidden = !open; $(b).setAttribute("aria-expanded", String(open)); } }
+const POPS = [["aflReqPop", "aflReq"], ["aflSetPop", "aflSet"], ["aflWhoPop", "aflSet"]];
+function popToggle(id, on) { if (id === "aflReqPop" && on && $(id).hidden) loadOld(); for (const [p, b] of POPS) { $(p).hidden = !(p === id && on); $(b).setAttribute("aria-expanded", String(!!on && POPS.some((x) => x[0] === id && x[1] === b))); } }
 const closePops = () => { popToggle("", false); cur = ""; sel.clear(); seenKey = ""; };
 $("aflReq").onclick = () => { if (!$("aflReqPop").hidden) closePops(); else { popToggle("aflReqPop", true); renderList(); } };
 $("aflChip").onclick = () => { if (route === "comments" && queue.length && !sending && (ready || held)) { held = false; sendAll(); } else $("aflReq").onclick(); };
-$("aflSet").onclick = () => { const on = $("aflSetPop").hidden; closePops(); setPaint(); popToggle("aflSetPop", on); };
+$("aflSet").onclick = () => { const on = $("aflSetPop").hidden && $("aflWhoPop").hidden; closePops(); setPaint(); popToggle("aflSetPop", on); if (on) lookWho(); };
 
 // ---- naming a part ----
 const textOf = (e) => { if (/^(STYLE|SCRIPT)$/.test(e.tagName)) return ""; const c = e.cloneNode(true); c.querySelectorAll("style, script, template, #aflKit").forEach((n) => n.remove()); return c.textContent; };
@@ -496,7 +499,7 @@ let queue = notesIn("queue"), sent = notesIn("sent"), gone = notesIn("gone"), ol
 let dead = new Set(load("dead", [])), trash = null; // dead: deleted ids, so an old row does not come back. trash: a delete that Undo can still take back, saved with its end time
 const savedTrash = () => { const t = load("trash", null); return t && Array.isArray(t.items) ? t : null; };
 let due = 0, last = 0, sending = false, held = false, ready = false, flash = null, threadId = ""; // ready: the wait is over on the comments route, a click must send
-const API = (window.__afl = { sendWait: window.__afl_wait || 15000, undoWait: 10000, tidyWait: 120000 });
+const API = (window.__afl = { sendWait: window.__afl_wait || 15000, undoWait: 10000, tidyWait: 120000, busyWait: 8000, lostAfter: 5000, pubAfter: 90000, linkWait: 180000 });
 const persist = () => { save("queue", queue); save("sent", sent); save("gone", (gone = gone.slice(-200))); save("dead", [...dead].slice(-500)); notesDirty(); };
 // Settings > Send after: "" is the page's own wait, "0" means only a press on Send. Settings > Pop up replies.
 const sendAfter = () => { const v = SH.get("kit.sendAfter"); return ["5", "15", "30", "60", "0"].includes(v) ? v : ""; };
@@ -512,7 +515,7 @@ const ST = { // icon, word, color (bl good, or needs a look), tooltip
   waiting: ["waiting", "Waiting", "or", "Not sent yet. It goes when the wait ends, or press Send."], held: ["failed", "Not sent", "or", "The send did not work. Press Send to try again."],
   working: ["working", "", "bl", "The AI has it"], asks: ["asks", "Asks you", "or", "The AI needs your answer"], answered: ["reply", "Answered", "bl", "The AI answered your last reply and did not change its result"],
   done: ["done", "Done", "bl", "The change is made"], failed: ["failed", "Failed", "or", "It did not work. Reply to try again."], dropped: ["cancel", "Dropped", "", "This change was stopped"], posted: ["reply", "In comments", "bl", "It went to the comments of this page. The conversation goes on there."] };
-const wordOf = (k) => (k === "working" ? "With " + agm() : ST[k][1]);
+const wordOf = (k, x) => (k === "working" ? "With " + agm(byOf(x)) : ST[k][1]);
 const lastMsg = (x) => (threads[x.uid] || []).at(-1);
 function kindOf(x) {
   if (queue.includes(x)) return held ? "held" : "waiting";
@@ -536,7 +539,7 @@ const everything = () => [...live().map((x) => [x, false]), ...away().map((x) =>
 const inTab = (k) => { const f = TABS.find((t) => t[0] === k)[4]; return everything().filter(([x, g]) => f(x, g)).map((e) => e[0]); };
 const byId = (uid) => everything().map((e) => e[0]).find((x) => x.uid === uid), isAway = (x) => gone.includes(x) || old.includes(x);
 const partOfNote = (x) => (x.where ? humanFromWhere(x.where) : "");
-const pill = (k) => { const e = el("span", "afl-st", wordOf(k)); e.dataset.st = k; e.dataset.c = ST[k][2]; e.title = ST[k][3]; e.prepend(svg(ST[k][0])); return e; };
+const pill = (k, x) => { const e = el("span", "afl-st", wordOf(k, x)); e.dataset.st = k; e.dataset.c = ST[k][2]; e.title = ST[k][3]; e.prepend(svg(ST[k][0])); return e; };
 const label = (id, text) => { $(id).hidden = !text; const s = $(id).querySelector("span") || $(id); if (text) s.textContent = text; };
 const ended = () => sent.filter((x) => fin(x) && kindOf(x) !== "answered"); // an answer in words can come before more work, so only a pick clears it
 const paintNeed = () => { const n = inTab("needs").length; $("aflNeed").hidden = !n; $("aflNeed").textContent = String(n); };
@@ -545,15 +548,15 @@ function renderList() {
   if (cur && !byId(cur)) cur = "";
   $("aflLv").hidden = !!cur; $("aflCv").hidden = !cur; if (cur) return renderTalk();
   const view = inTab(tab); for (const u of sel) if (!byId(u)) sel.delete(u);
-  const data = view.map((x) => [x.uid, x.text, kindOf(x), [partOfNote(x), ago(x.at)].filter(Boolean).join(" · "), unread(x.uid).length, sel.has(x.uid)]), counts = TABS.map((t) => inTab(t[0]).length), key = JSON.stringify([tab, data, counts, agent]);
+  const data = view.map((x) => [x.uid, x.text, kindOf(x), [partOfNote(x), ago(x.at)].filter(Boolean).join(" · "), unread(x.uid).length, sel.has(x.uid), byOf(x)]), counts = TABS.map((t) => inTab(t[0]).length), key = JSON.stringify([tab, data, counts]);
   if (key !== seenKey) { // a redraw only when something changed, and the focus stays where it was
     seenKey = key; const f = document.activeElement, fk = mine(f) && f.dataset ? f.dataset.k : "", top = $("aflList").scrollTop;
     $("aflTabs").replaceChildren(...TABS.map(([k, name, ic, tip], i) => { const b = el("button", "afl-tab"); b.type = "button"; b.dataset.k = "tab-" + k; b.dataset.tab = k; b.title = name + ": " + tip; b.setAttribute("aria-label", `${name}: ${counts[i]}`); b.setAttribute("aria-pressed", String(k === tab)); b.append(svg(ic), ...(k === tab ? [el("span", null, name)] : []), el("span", null, String(counts[i]))); return b; }));
     $("aflList").replaceChildren(...(data.length ? data.map(([uid, text, k, sub, n, on]) => {
       const li = el("li", "afl-row" + (on ? " on" : "") + (n || k === "asks" ? " new" : "")), ck = el("label", "afl-ck"), c = el("input"), b = el("button", "afl-open"), tx = el("span", "afl-tx"), t2 = el("span", "afl-t2");
       li.dataset.uid = uid; ck.title = "Select this request"; c.type = "checkbox"; c.checked = on; c.dataset.k = "ck-" + uid; c.setAttribute("aria-label", "Select: " + text.slice(0, 80)); ck.append(c);
-      b.type = "button"; b.dataset.k = "op-" + uid; b.title = text.length > 48 ? text.slice(0, 300) : "Open this conversation"; t2.append(pill(k), el("span", null, sub)); tx.append(el("span", "afl-t1", text), t2); b.append(tx);
-      if (n) { const u = el("span", "afl-un", String(n)); u.title = `New repl${n === 1 ? "y" : "ies"} from ${agm()}`; b.append(u); }
+      b.type = "button"; b.dataset.k = "op-" + uid; b.title = text.length > 48 ? text.slice(0, 300) : "Open this conversation"; t2.append(pill(k, byId(uid)), el("span", null, sub)); tx.append(el("span", "afl-t1", text), t2); b.append(tx);
+      if (n) { const u = el("span", "afl-un", String(n)); u.title = `New repl${n === 1 ? "y" : "ies"} from ${agm(byOf(byId(uid)))}`; b.append(u); }
       b.append(svg("next")); li.append(ck, b); return li;
     }) : [(() => { const li = el("li", "afl-none"); li.append(svg(tab === "all" ? "pick" : "done"), el("span", null, tab === "all" ? "No requests yet. Point at a part and say what to change." : "Nothing here")); return li; })()]));
     $("aflList").scrollTop = top; if (fk) ROOT.querySelector(`[data-k="${CSS.escape(fk)}"]`)?.focus();
@@ -574,19 +577,19 @@ function renderTalk() { // one conversation: your words, the replies, and what h
   const items = [["you", x.text, 0], ...(x.b ? [["ev", "Sent " + clock(x.b), x.b, "send"]] : []), ...ms.map((m) => [m.from === "agent" ? "ai" : "you", m.text, T(m.at)])].sort((a, b) => a[2] - b[2]); // an even sort keeps the file's order
   if (!w && fin(x) && k !== "answered") items.push(["ev", wordOf(k) + (x.endAt ? " " + clock(x.endAt) : ""), 0, ST[k][0]]);
   $("aflCvNow").disabled = sending;
-  const key = JSON.stringify([cur, k, off, items, agent, canTalk]); if (key === seenKey) return; const fresh = !seenKey.startsWith(`["${cur}"`); seenKey = key;
-  $("aflCvPart").textContent = partOfNote(x) || "Request"; $("aflCvPart").title = partOfNote(x); $("aflCvSt").replaceChildren(pill(k));
-  $("aflMsgs").replaceChildren(...items.map(([who, text, , ic]) => bubble(who, text, ic))); $("aflMsgs").scrollTop = $("aflMsgs").scrollHeight;
+  const key = JSON.stringify([cur, k, off, items, byOf(x), canTalk]); if (key === seenKey) return; const fresh = !seenKey.startsWith(`["${cur}"`); seenKey = key;
+  $("aflCvPart").textContent = partOfNote(x) || "Request"; $("aflCvPart").title = partOfNote(x); $("aflCvSt").replaceChildren(pill(k, x));
+  $("aflMsgs").replaceChildren(...items.map(([who, text, , ic]) => bubble(who, text, ic, byOf(x)))); $("aflMsgs").scrollTop = $("aflMsgs").scrollHeight;
   $("aflFind").hidden = !(x.sels || []).length; $("aflCvClr").hidden = off || w || !fin(x); $("aflCvPut").hidden = !off;
   $("aflCvNow").hidden = $("aflCvEdit").hidden = !w; $("aflCvBox").hidden = !canTalk; $("aflCvIn").placeholder = k === "done" || k === "answered" ? "Not right? Reply" : k === "asks" ? "Type your answer" : k === "failed" || k === "dropped" ? "Reply to try again" : "Reply";
   $("aflCvNote").textContent = x.via ? "The conversation goes on in the comments of this page." : ""; $("aflCvNote").hidden = !x.via;
   if (fresh) { $("aflCvErr").hidden = true; $("aflCvIn").value = ""; }
 }
 const clock = (t) => { const d = new Date(t); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) + (Date.now() - d > 72e6 ? ", " + d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""); };
-function bubble(who, text, ic) { // text only: a thread is never read as HTML
+function bubble(who, text, ic, by = "claude") { // text only: a thread is never read as HTML
   if (who === "you") return el("div", "afl-you", text);
   if (who === "ev") { const e = el("div", "afl-ev"); e.append(svg(ic), el("span", null, text)); return e; }
-  const e = el("div", "afl-ai"), i = el("i"), s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); i.title = agm(); s.setAttribute("class", "afl-mk"); s.setAttribute("viewBox", "0 0 24 24"); s.innerHTML = MARKS[agent]; i.append(s); e.append(i, el("span", null, text)); return e;
+  const e = el("div", "afl-ai"), i = el("i"); i.title = agm(by); i.append(mark(by)); e.append(i, el("span", null, text)); return e;
 }
 async function openTalk(uid) {
   endUndo(); cur = uid; seenKey = ""; popToggle("aflReqPop", true); renderList(); $("aflBack").focus();
@@ -685,7 +688,7 @@ async function detect() {
     // A page made before the rename keeps its notes in ~/ai-feedback-loops/<page>: use that folder if it is there.
     let old = false; if (!meta) { try { old = await D.fs.exists(HOME + "/ai-feedback-loops/" + SURFACE); } catch { old = false; } }
     DIR = (meta || (old ? "~/ai-feedback-loops/" : "~/telic/") + SURFACE).replace(/^~(?=\/|$)/, HOME);
-    SH.start(D, HOME, SH_KEYS, () => { agent = SH.get("kit.agent") || agent; if (!MARKS[agent]) agent = "claude"; paintLook(); pkPaint(); setPaint(); drawPins(); }); // another app changed the shared Settings
+    SH.start(D, HOME, SH_KEYS, () => { paintLook(); pkPaint(); setPaint(); drawPins(); }); // another app changed the shared Settings
     return (route = "desktop"); }
   try { C = window.claude?.use ? await window.claude.use("comments") : null; } catch { C = null; }
   route = C && typeof C.openComposer === "function" ? "composer" : C && typeof C.sendToClaude === "function" && typeof C.canSendToClaude === "function" ? "comments" : "none";
@@ -732,34 +735,200 @@ async function attachSend(id, text) {
   await sleep(800); p.kill().catch(() => {}); return ok;
 }
 const noteLine = (x) => `Note ${x.uid}: ${x.where ? `Pointed at: ${x.where}\n` : ""}${x.text}`;
-function brief(q) {
-  return [`Change request for the page "${TITLE}" (a page published as a Claude artifact; it was open at ${location.href}).`, "", `Batch of ${q.length} note${q.length === 1 ? "" : "s"}:`, "", q.map(noteLine).join("\n\n"), "",
+function brief(q, local) { // local: the page is a file in its folder, with no publish step
+  return [`Change request for the page "${TITLE}" (${local ? `a copy of its file is ${DIR}/page.html` : "a page published as a Claude artifact"}; it was open at ${location.href}).`, "", `Batch of ${q.length} note${q.length === 1 ? "" : "s"}:`, "", q.map(noteLine).join("\n\n"), "",
     `The notes are also in ${DIR}/.kit/notes.json; collect_notes from the Telic MCP tools returns them if you have it.`,
     "Do only the notes in this message.", "Steps:",
-    `1. Read intent.md and changes.md in ${DIR} if they exist. Add one row to ${DIR}/changes.md for each note, and put the note's id (the text after "Note") in the # column exactly as given and WORKING as its status. Mark the row DONE when the change is published, or FAILED if you cannot do it.`,
-    "2. Find the source file of this page. If you cannot find it, say so in your result line and stop.",
-    "3. Make the change. Keep the Telic embed block (between its two marker comments) in the page. Republish the same artifact once, to the same link.",
+    `1. Read intent.md and changes.md in ${DIR} if they exist. ${local ? `Each note has a row in ${DIR}/changes.md: its id (the text after "Note") is in the # column. Change only the word in the Status column of that row, and keep the columns.` : `Add one row to ${DIR}/changes.md for each note, and put the note's id (the text after "Note") in the # column exactly as given and WORKING as its status.`} Mark the row ${local ? "READY when the change is in the file (Telic publishes it after that and sets DONE)" : "DONE when the change is published"}, or FAILED if you cannot do it.`,
+    local ? `2. The file to change is ${DIR}/page.html. Change no other file of the page.` : "2. Find the source file of this page. If you cannot find it, say so in your result line and stop.",
+    "3. Make the change. Keep the Telic embed block (between its two marker comments) in the page." + (local ? "" : " Republish the same artifact once, to the same link."),
     `4. Answer each note in its thread. If you have the Telic MCP tool reply, use it. If not, write ${DIR}/.kit/threads/<note id>.json as {"note": "<note id>", "messages": [{"id": "a" + 8 hex digits, "from": "agent", "text": "...", "at": "<ISO time>"}]}: keep the old messages and add your own at the end. A message with from "person" in a thread is the person's reply to you: answer it there.`,
     "5. End with one result line that says what changed.",
     "If you must ask the person, ask in the note's thread: one short question that ends with a question mark, and set its row to NEEDS YOU. Then go on with the next note.",
-    "Stay in this one session for every later note."].join("\n");
+    ...(local ? [] : ["Stay in this one session for every later note."])].join("\n");
 }
-let line = Promise.resolve(); // one text at a time goes to the worker
-const tell = (...a) => (line = line.catch(() => {}).then(() => startChange(...a)));
-async function startChange(q, words, only) { // only: say it to a worker that runs; never start one
+let line = Promise.resolve(), telling = 0; // one text at a time goes to the worker; telling: how many are on the way
+const tell = (...a) => { telling++; return (line = line.catch(() => {}).then(() => startChange(...a)).finally(() => { telling--; })); };
+async function startChange(q, words, only, who = agent, first = "") { // only: say it to a worker that runs; never start one
+  if (who !== "claude") return startOther(who, q, only);
+  if (!only && (await otherRuns())) throw busy(ranBy(), who); // one AI at a time on a page
   CLAUDE ||= await findClaude();
   if (!CLAUDE) throw new Error("Claude Code (the claude command) was not found on this computer. Install it, then reload the page.");
   const w = await findWorker();
   if (w) {
     if (await workerWaits(w)) throw new Error(`The worker waits on a question. Answer it first: claude attach ${w.id}`);
-    if (!(await attachSend(w.id, words || `Another batch of notes for the page "${TITLE}":\n\n${q.map(noteLine).join("\n\n")}\n\nUse the same steps as before.`))) throw new Error(`Could not reach the worker ${w.id}.`);
+    if (!(await attachSend(w.id, ran && !first && !only ? brief(q) : words || `Another batch of notes for the page "${TITLE}":\n\n${q.map(noteLine).join("\n\n")}\n\nUse the same steps as before.`))) throw new Error(`Could not reach the worker ${w.id}.`);
     return w.id;
   }
   if (only) return null;
-  const r = await run(CLAUDE, ["--bg", "-n", WORKER(), brief(q)], DIR), id = (r.out.match(/claude attach ([0-9a-f]{8})/) || [])[1];
+  const r = await run(CLAUDE, ["--bg", "-n", WORKER(), first || brief(q)], DIR), id = (r.out.match(/claude attach ([0-9a-f]{8})/) || [])[1];
   if (r.code !== 0 || !id) throw new Error((r.err || r.out).trim().slice(0, 600) || "No session id came back from Claude Code.");
   return id;
 }
+// ---- another AI than Claude: each batch is one run of its own command (~/.telic/agents.json), in the page's folder. It goes on when the page closes.
+// It changes a copy of the page. A published page can be published only by Claude, so Claude checks the copy and publishes it. ----
+const busy = (now, next) => Object.assign(new Error(now === next ? `${agm(now)} finishes its last batch first. These go next.` : `${agm(now)} finishes its requests first. Then ${agm(next)} gets these.`), { busy: true });
+let ran = load("ran", null); const ranBy = () => ran?.k || agent;
+const PID = () => DIR + "/.kit/agent.pid"; // the same file that the doorbell uses for its own AI
+async function otherRuns() { let n = 0; try { n = parseInt(await D.fs.readFile(PID(), "utf8"), 10); } catch {} const c = n > 1 ? (await run("/bin/ps", ["-p", String(n), "-o", "lstart=", "-o", "command="])).out.trim() : ""; if (c && ran?.pid === n && ran.at) return c.startsWith(ran.at); return !!c && [ran?.bin, ...Object.values(REG).map((a) => a.start[0])].some((b) => b && c.includes(b)); } // the start time too: after a restart another program can have the number. The name is not enough: a command can start another program in its place
+const claudeRuns = async () => { CLAUDE ||= await findClaude(); const w = CLAUDE && (await findWorker()); return !!w && (w.status ? w.status !== "idle" : w.state !== "blocked"); };
+const ALONE_IN = (dir) => `No person can approve a step while you run. Use only your file tools, only on files in ${dir}. Do not run shell commands and do not open files outside that folder: that can end your turn.\n\n`;
+async function startOther(who, q, only) {
+  if (only) return null; // a run cannot be typed into: its note already says that the person deleted it
+  if (await otherRuns()) throw busy(ranBy(), who);
+  if (await claudeRuns()) throw busy("claude", who);
+  await readLinks(); if (WHO[who]?.st !== "in") throw new Error(`${agm(who)} is not linked, or its link is not checked. Open Settings and click the AI at the top.`);
+  const f = DIR + "/page.html", now = await ledger();
+  if (!sent.some((x) => !x.done && now[x.uid]?.st === "READY")) { // a change that waits for its publish stays in the copy
+    const src = await (window.__srcFake || ENTRY ? pageSource() : fetch(location.pathname, { cache: "no-store" }).then((r) => r.text())); if (!src.includes(":embed v")) throw new Error("The file of this page could not be read, so only Claude can change it.");
+    await D.fs.mkdir(DIR + "/.kit", { recursive: true }); await D.fs.writeFile(f, src, "utf8"); await D.fs.writeFile(DIR + "/.kit/page-before.html", src, "utf8");
+  }
+  for (const x of q) await setRow(x, "WORKING"); // the page writes the rows, so the columns are always right (Gemini once made its own)
+  const start = REG[who].start, args = start.map((v) => v.replaceAll("{brief}", () => ALONE_IN(DIR) + brief(q, true)));
+  const r = await run("/bin/sh", ["-c", 'cd "$0" && mkdir -p .kit && { nohup "$@" </dev/null >.kit/agent.log 2>&1 & echo $! | tee .kit/agent.pid; }', DIR, ...args], DIR);
+  if (r.code !== 0 || !/^\d+/.test(r.out.trim())) throw new Error((r.err || r.out).trim().slice(0, 600) || agm(who) + " did not start.");
+  const pid = parseInt(r.out.trim(), 10); ran = { k: who, bin: start[0], pid }; ran.at = (await run("/bin/ps", ["-p", String(pid), "-o", "lstart="])).out.trim(); save("ran", ran); return who;
+}
+function publishText(xs) { // Claude's part: it also looks at what the other AI made before it goes live
+  const file = ENTRY ? "index.html" : location.pathname.split("/").slice(3).join("/") || "index.html";
+  return [`Publish a finished change of the page "${TITLE}" (a page published as a Claude artifact; it was open at ${location.href}). ${agm(byOf(xs[0]))} made the change. You only check it and publish it. Do only the requests in this message.`, "",
+    `The changed page: ${DIR}/page.html. The page before the change: ${DIR}/.kit/page-before.html. Its file name in the artifact: ${file}.`, "", "The requests:", "", xs.map(noteLine).join("\n\n"), "", "Steps:",
+    "1. Compare the two files. Publish only what the requests ask for. If there is another change, for example one for a request that the person deleted, leave it out. If you cannot separate it, or if there is a script from another site, do not publish. The Telic embed block must stay.",
+    "2. Read the live page. If it is the same as the page before the change, and you left nothing out, publish the changed page as it is, one time, to the same link. If not, put only the requested changes into the live page and publish that.",
+    `3. In ${DIR}/changes.md, set the row of each request to DONE when it is live. If you did not publish, set it to FAILED and say why in ${DIR}/.kit/threads/<note id>.json: keep the old messages and add {"id": "a" + 8 hex digits, "from": "agent", "text": "...", "at": "<ISO time>"} at the end of "messages".`].join("\n");
+}
+let pubErr = "";
+// A run that ended and left a note open did not do it: say so, or the note waits for ever.
+async function setRow(x, word) {
+  const f = DIR + "/changes.md", md = await D.fs.readFile(f, "utf8").catch(() => "| # | Request | Status | Where |\n|---|---|---|---|\n"), L = md.replace(/\n*$/, "\n").split("\n"), i = L.findIndex((l) => l.split("|")[1]?.trim() === x.uid);
+  if (i >= 0) { const c = L[i].split("|"); c[3] = ` ${word} `; L[i] = c.join("|"); } else L.splice(-1, 0, `| ${x.uid} | ${x.text.replace(/[|\n]/g, " ").slice(0, 300)} | ${word} | |`);
+  await D.fs.writeFile(f + ".page.tmp", L.join("\n"), "utf8"); await D.fs.rename(f + ".page.tmp", f);
+}
+let owed = load("owed", []); // replies that wait until the run ends
+const owe = (uid, text) => { owed.push([uid, text]); save("owed", owed); };
+setInterval(async () => {
+  if (route !== "desktop" || sending || telling || !(owed.length || sent.some((x) => isOther(x.by) && !x.done))) return;
+  try {
+    if ((await otherRuns()) || sending || telling) return;
+    const now = await ledger(), moved = (x) => { const r = now[x.uid]; return r && r.raw !== x.base && r.st !== "WORKING"; }; // read again: the run can write its last row just before it ends
+    if (sending || telling) return;
+    const ready = sent.filter((x) => isOther(x.by) && !fin(x) && moved(x) && now[x.uid].st === "READY"), go = ready.filter((x) => !x.pub);
+    if (go.length) {
+      const text = publishText(go); try { await tell(go, text, false, "claude", text); for (const x of go) x.pub = Date.now(); pubErr = ""; persist(); say("◐ The change is made. Claude publishes it."); }
+      catch (e) { if (!e.busy && pubErr !== e.message) say("✖ The change is made, but it is not live. Claude must publish it: " + (pubErr = e.message), true); }
+      return;
+    }
+    const stuck = ready.filter((x) => Date.now() - x.pub > API.pubAfter);
+    if (stuck.length && !(await claudeRuns())) for (const x of stuck) { await setRow(x, "FAILED"); say("✖ Claude stopped before it published a change. Open Requests to see it.", true); }
+    const first = owed.map((v) => byId(v[0])).find(Boolean), mine = (v) => first && byId(v[0]) && byOf(byId(v[0])) === byOf(first); // one AI's replies at a time: a note never goes to an AI that does not have it
+    const o = owed.filter(mine); owed = owed.filter((v) => byId(v[0]) && !mine(v)); save("owed", owed);
+    for (const x of sent) if (isOther(x.by) && !fin(x) && !moved(x) && Date.now() - (x.told || x.b || 0) > API.lostAfter && ![...o, ...owed].some((v) => v[0] === x.uid)) { await setRow(x, "FAILED"); say(`✖ ${agm(x.by)} stopped before it finished a request. Open Requests to see it.`, true); }
+    const xs = o.map(([u, t]) => [byId(u), t]); if (!xs.length) return;
+    try { await tell(xs.map(([x, t]) => withReply(x, t)), "", false, byOf(xs[0][0])); for (const [x] of xs) { x.told = Date.now(); x.pub = 0; } } catch { owed = [...o, ...owed]; save("owed", owed); }
+  } catch {}
+}, 3000);
+const withReply = (x, text) => ({ ...x, text: `${x.text}\n\nThe person's new reply on this note: ${text}` });
+
+// ---- who does the work. Telic signs nobody in and asks for no account. An AI links itself with one entry in ~/.telic/agents.json, and Check link proves it. ----
+const LINKS = () => HOME + "/.telic/agents.json", CHECKS = () => HOME + "/.telic/agent-checks.json";
+// The same text is in docs/link-an-agent.md; embed_clicks.mjs compares them.
+const LINK_TEXT = `Link an AI agent to Telic on this computer. Link yourself, or the AI that the person names.
+
+A person points at a part of a page with Telic and leaves a note. Telic then starts an AI agent with a command, and the agent makes the change. Set up the link, so that Telic can start this AI.
+
+1. Find the command line tool of this AI, and its full path. If it is not installed, or if it is signed out, tell the person what to do and stop. Do not write a password, a key or a token in any file.
+2. Find the command that does one task and then ends, with no person there to answer. Read the help text of the tool. Do not guess. The command must be able to change files in the folder where it starts. Do not use an option that skips all permission checks.
+   This works for Gemini: ["<full path of agy>", "-p", "{brief}", "--mode", "accept-edits"]
+   Not tested, for Codex: ["<full path of codex>", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "{brief}"]
+3. Open the file ~/.telic/agents.json, or make it. Keep the entries that are there. Add the entry of this AI:
+   {"<id>": {"name": "<name of the AI>", "start": ["<full path of the tool>", "<option>", "{brief}"]}}
+   The id has only small letters, digits and hyphens: codex for Codex, gemini for Gemini. Telic puts the task in the place of {brief}. Each option is its own item in the list.
+4. Test it. Make an empty folder, and run the command there with this task: Write the file test.txt with the word telic. Look at the file, then remove the folder.
+5. Tell the person: "The link is ready. In Telic, open Settings, click the AI at the top, click the name of the new AI, and click Check link."`;
+const WHO = { claude: { st: "look" } }, WS = { // icon, word, color, tooltip
+  look: ["working", "Looking", "", "Telic reads the list of linked AIs"], in: ["done", "Linked", "bl", "Telic started this AI and it answered"], new: ["link", "Not checked", "", "Click Check link to prove that the link works"], bad: ["failed", "Link failed", "or", "The last check did not work"],
+  wait: ["working", "Checking", "or", "Telic starts the AI with a small test"], none: ["link", "Not linked", "", "Give the link instructions to this AI"], no: ["off", "Not for this page", "", "This page has its own worker, and only Claude can do that work"], app: ["off", "Not from here", "", "Open this page in the desktop app to link an AI"] };
+let REG = {}, whoOne = "", whoBusy = "", whoKey = "", whoCopy = "", checking = null;
+const jsonOf = async (f) => { try { const j = JSON.parse(await D.fs.readFile(f, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : {}; } catch { return {}; } };
+const goodLink = ([k, a]) => /^[a-z0-9][a-z0-9-]{0,30}$/.test(k) && k !== "claude" && Array.isArray(a?.start) && a.start.length > 1 && a.start.every((v) => typeof v === "string" && v) && a.start[0][0] === "/" && a.start.some((v) => v.includes("{brief}"));
+async function readLinks() {
+  await detect(); if (route === "desktop") REG = Object.fromEntries(Object.entries(await jsonOf(LINKS())).filter(goodLink));
+  for (const [k, a] of Object.entries(REG)) if (!AI[k]) AI[k] = { ...OTHER, name: String(a.name || k).slice(0, 30), ab: String(a.name || k).slice(0, 2) };
+  const c = route === "desktop" ? await jsonOf(CHECKS()) : {};
+  for (const k of new Set([...Object.keys(AI), agent])) {
+    const w = (WHO[k] ||= { st: "look" }), o = c[k], same = o && o.cmd === cmdOf(k); if (w.st === "wait") continue;
+    const was = w.st; w.at = same ? o.at : 0; w.why = same ? String(o.why || "") : "";
+    w.st = route !== "desktop" ? "app" : isOther(k) && RINGS ? "no" : isOther(k) && !REG[k] ? "none" : !same ? "new" : o.why ? "bad" : "in";
+    if (was === "none" && w.st !== was && whoCopy === k) whoCopy = "";
+  }
+}
+const cmdOf = (k) => (isOther(k) ? JSON.stringify(REG[k]?.start || "") : "claude"); // a changed command needs a new check
+async function lookWho() { // called when a panel opens, and every 3 s while this screen is open, so a new link shows by itself
+  await readLinks();
+  if (route === "desktop") { const o = await otherRuns().catch(() => false), c = !o && agent !== "claude" && (await claudeRuns().catch(() => false)); whoBusy = o ? ranBy() : c ? "claude" : ""; if (whoBusy === agent) whoBusy = ""; }
+  drawWho();
+}
+function useAi(k) { agent = k; save("worker", k); lookWho(); renderList(); }
+async function checkLink(k) { // the proof: the same command that does the work gets a word that only this check knows
+  if (checking) return; const w = WHO[k], me = (checking = { k }), word = "telic-" + Math.random().toString(36).slice(2, 10), f = DIR + "/.kit/link-check.txt", cmd = cmdOf(k); let why = "", out = "";
+  w.st = "wait"; whoCopy = ""; drawWho();
+  try {
+    let args;
+    if (isOther(k)) { await D.fs.mkdir(DIR + "/.kit", { recursive: true }); await D.fs.writeFile(f, "", "utf8"); args = REG[k].start.map((v) => v.replaceAll("{brief}", () => ALONE_IN(DIR) + `This is a link test from Telic. Write the file ${f} with only this text: ${word}\nThe file is there and it is empty. Change no other file. Then stop.`)); }
+    else { CLAUDE ||= await findClaude(); if (!CLAUDE) throw new Error("Claude Code is not on this computer. Get it from Anthropic, then check again."); args = [CLAUDE, "-p", "--model", "haiku", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "", `Reply with only this text: ${word}`]; }
+    const p = (me.p = D.childProcess.spawn("/bin/zsh", ["-lc", 'exec "$0" "$@" </dev/null', ...args], { cwd: DIR })); p.stdout.on("data", (c) => { out += c; }); p.stderr.on("data", (c) => { out += c; });
+    const end = await Promise.race([new Promise((r) => { p.on("close", () => r("")); p.on("error", (e) => r(String(e?.message || e || "It did not start."))); }), sleep(API.linkWait).then(() => "It did not answer in time.")]);
+    const got = isOther(k) ? await D.fs.readFile(f, "utf8").catch(() => "") : out; if (!got.includes(word)) why = end || out.trim().slice(-200) || "It gave no answer."; if (end) Promise.resolve(p.kill()).catch(() => {});
+  } catch (e) { why = String(e.message || e); }
+  finally { if (me.stop) return; checking = null; w.st = "look"; try { const c = await jsonOf(CHECKS()); c[k] = { at: Date.now(), cmd, ...(why ? { why: why.slice(0, 200) } : {}) }; await D.fs.mkdir(HOME + "/.telic", { recursive: true }); await D.fs.writeFile(CHECKS(), JSON.stringify(c, null, 1), "utf8"); } catch (e) { say("✖ The check was not saved: " + String(e.message || e), true); } lookWho(); }
+}
+function stopCheck() { const c = checking; if (!c) return; c.stop = true; checking = null; WHO[c.k].st = "look"; Promise.resolve(c.p?.kill()).catch(() => {}); lookWho(); }
+const btnOf = (text, ic, tip, go, cls = "") => { const b = el("button", "afl-btn " + cls); b.type = "button"; b.title = tip; b.dataset.k = ic; b.append(svg(ic), el("span", null, text)); b.onclick = go; return b; };
+const stPill = (k) => { const s = WHO[k]?.st || "look", v = WS[s], e = el("span", "afl-st", v[1]); e.dataset.st = s; e.dataset.c = v[2]; e.title = v[3]; e.prepend(svg(v[0])); return e; };
+const lineOf = (k) => (WHO[k]?.st === "in" ? "Checked " + new Date(WHO[k].at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : aiOf(k).by);
+const pills = (k) => { const e = el("span", "afl-ap"); e.append(stPill(k)); if (!aiOf(k).tested) { const t = el("span", "afl-st", "Not tested"); t.dataset.c = "line"; t.title = "The makers of Telic did not test this AI. Check link shows if it can start on your computer."; t.prepend(svg("flask")); e.append(t); } return e; };
+const tellBox = (ic, ...c) => { const e = el("div", "afl-tell"), d = el("div"); e.setAttribute("role", "status"); d.append(...c); e.append(svg(ic), d); return e; };
+const copyBtn = (k, cls) => btnOf("Copy instructions", "copy", `Copies the link instructions. Paste them to ${agm(k)}.`, async () => { whoCopy = (await copyText(LINK_TEXT)) ? k : ""; if (!whoCopy) say("✖ Could not copy. The same text is in docs/link-an-agent.md of Telic.", true); drawWho(); }, cls);
+function actOf(k) { // the one next step
+  const st = WHO[k].st;
+  if (st === "none") return copyBtn(k, "go");
+  if (st === "new" || st === "bad") return btnOf("Check link", "link", `Starts ${agm(k)} with a small test. It uses a little of your plan.`, () => checkLink(k), "go");
+  if (st === "wait") return btnOf("Cancel", "cancel", "Stop this check", stopCheck);
+  if (st === "in" && k !== agent) return btnOf("Use", "use", `Give new requests on this page to ${agm(k)}`, () => useAi(k), "go");
+  if (k === agent && whoBusy) return btnOf("Undo", "undo", `Keep ${agm(whoBusy)}`, () => useAi(whoBusy));
+  return null;
+}
+function drawWho() {
+  const key = JSON.stringify([WHO, agent, whoOne, whoCopy, whoBusy, $("aflWhoPop").hidden]); if (key === whoKey) return; whoKey = key;
+  const w = $("aflWho"), tx = el("span", "afl-tx"), foc = ROOT.contains(document.activeElement) ? document.activeElement.dataset?.k : ""; tx.append(el("span", "afl-an", agm() + " does the work"), el("span", "afl-sub", lineOf(agent))); w.replaceChildren(mark(agent), tx, stPill(agent), svg("next"));
+  $("aflWhoT").textContent = whoOne ? agm(whoOne) : "Who does the work"; $("aflWhoBk").title = $("aflWhoBk").ariaLabel = whoOne ? "Back to the list" : "Back to Settings"; const B = $("aflWhoB"), out = [];
+  const next = whoBusy ? tellBox("waiting", `${agm(whoBusy)} finishes its requests. Then ${agm()} starts.`) : null;
+  if (!whoOne) {
+    if (next) out.push(next);
+    for (const k of Object.keys(WHO)) {
+      const row = el("div", "afl-ar"), rd = el("button", "afl-rd"), op = el("button", "afl-open"), t = el("span", "afl-tx"), st = WHO[k].st, on = k === (whoBusy || agent), wait = whoBusy && k === agent, bad = on && (st === "bad" || st === "none");
+      row.dataset.ai = k; row.classList.toggle("on", on); rd.type = op.type = "button"; rd.dataset.k = "rd-" + k; op.dataset.k = "ai-" + k; rd.setAttribute("aria-pressed", String(k === agent)); rd.dataset.r = bad ? "bad" : wait ? "next" : on ? "on" : st === "in" || k === "claude" ? "ready" : "not";
+      rd.title = rd.ariaLabel = bad ? `${agm(k)}: ${WS[st][1]}` : wait ? `${agm(k)} starts next` : on ? `${agm(k)} does the work now` : st === "in" || k === "claude" ? `Use ${agm(k)}` : `${agm(k)}: ${WS[st][1]}`; rd.append(bad ? svg("failed") : wait ? svg("waiting") : el("i"));
+      rd.onclick = () => (st === "in" || k === "claude" ? useAi(k) : op.onclick()); op.title = `Open ${agm(k)}: its link, and a check`; op.onclick = () => { whoOne = k; whoCopy = ""; drawWho(); $("aflWhoBk").focus(); };
+      t.append(el("span", "afl-an", agm(k)), pills(k), el("span", "afl-sub", lineOf(k))); op.append(mark(k), t, svg("next")); row.append(rd, op); out.push(row);
+    }
+    const f = el("div", "afl-ft"), c = el("span", "afl-sub", "For this page"), b = copyBtn("", ""); c.title = "The choice is for this page. A link is for the whole computer."; b.title = "Copies the link instructions. Paste them to any AI agent on this computer."; b.lastChild.textContent = whoCopy === "" ? "Link another AI" : "Copied"; b.onclick = async () => { whoCopy = (await copyText(LINK_TEXT)) ? "*" : ""; drawWho(); }; f.append(c, b); if (WHO.claude.st !== "app" && !RINGS) out.push(f); else { b.remove(); out.push(f); }
+    if (whoCopy === "*") out.push(tellBox("copy", "Copied. Paste it to your AI agent. It shows here when it is linked."));
+  } else {
+    const k = whoOne, st = WHO[k].st, one = el("div", "afl-one"), act = actOf(k); one.append(mark(k), pills(k));
+    one.append(el("span", "afl-sub", { none: `Give the instructions to ${agm(k)}. It sets up the link by itself.`, new: "Telic starts it with a small test, to prove that the link works.", wait: "This can take up to 3 minutes.", bad: `It said: ${WHO[k].why}`, in: isOther(k) ? `${lineOf(k)}. ${agm(k)} makes the change. Claude looks at it and publishes it.` : `${lineOf(k)}.`, no: "This page has its own worker, and only Claude can do that work here.", app: "Open this page in the desktop app to link an AI.", look: "One moment." }[st]));
+    if (k === (whoBusy || agent) && st === "in") { const u = el("span", "afl-st", "Does the work now"); u.dataset.c = "bl"; u.prepend(svg("use")); one.append(u); }
+    if (act) one.append(act); out.push(one); if (next) out.push(next);
+    if (whoCopy === k) out.push(tellBox("copy", `Copied. Paste it to ${agm(k)}. This changes when the link is there.`));
+    if (st === "in" || (isOther(k) && (st === "new" || st === "bad"))) { const f = el("div", "afl-ft"); if (st === "in") f.append(btnOf("Check again", "working", `Starts ${agm(k)} with a small test. It uses a little of your plan.`, () => checkLink(k))); if (isOther(k)) f.append(copyBtn(k, "")); out.push(f); }
+  }
+  B.replaceChildren(...out); if (foc) [...B.querySelectorAll("[data-k]")].find((e) => e.dataset.k === foc)?.focus();
+}
+$("aflWho").onclick = () => { whoOne = whoCopy = ""; popToggle("aflWhoPop", true); drawWho(); lookWho(); $("aflWhoBk").focus(); };
+$("aflWhoBk").onclick = () => { whoCopy = ""; if (whoOne) { const k = whoOne; whoOne = ""; drawWho(); $("aflWhoB").querySelector(`[data-k="ai-${k}"]`)?.focus(); } else { popToggle("aflSetPop", true); setPaint(); $("aflWho").focus(); } };
+$("aflWhoX").onclick = () => closePops();
+drawWho();
+setInterval(() => { if (!$("aflWhoPop").hidden) lookWho(); }, 3000);
 // The notes file: the page writes DIR/.kit/notes.json whenever the lists change, so collect_notes can pull them.
 let nwTimer = 0, nwFailed = false;
 function notesDirty() { if (!nwTimer && route === "desktop") nwTimer = setTimeout(writeNotes, 500); }
@@ -774,11 +943,11 @@ async function writeNotes() {
     await D.fs.rename(f + ".page.tmp", f); nwFailed = false;
   } catch (e) { if (!nwFailed) say("✖ The notes file " + DIR + "/.kit/notes.json was not saved: " + String(e.message || e), true); nwFailed = true; }
 }
-async function ledger() { // the rows of DIR/changes.md by note id: st is DONE, FAILED, DROPPED, ASKS or WORKING
+async function ledger() { // the rows of DIR/changes.md by note id: st is DONE, FAILED, DROPPED, ASKS, READY (made, not live) or WORKING
   const md = await D.fs.readFile(DIR + "/changes.md", "utf8").catch(() => ""), out = {};
   for (const l of md.split("\n")) {
     const c = l.split("|").map((s) => s.trim()); if (c.length < 5 || !c[1] || !c[3] || /^(#|note|id)$/i.test(c[1]) || /^[-: ]+$/.test(c[1])) continue;
-    const w = c[3].toUpperCase(); out[c[1]] = { st: w.startsWith("DONE") ? "DONE" : w.startsWith("FAIL") ? "FAILED" : w.startsWith("DROPPED") ? "DROPPED" : /^(NEEDS|BLOCKED)/.test(w) ? "ASKS" : "WORKING", raw: c.slice(3).join("|"), ask: c[2], commit: (/[0-9a-f]{7,40}/.exec(c[3] + " " + (c[4] || "")) || [""])[0] };
+    const w = c[3].toUpperCase(); out[c[1]] = { st: w.startsWith("DONE") ? "DONE" : w.startsWith("FAIL") ? "FAILED" : w.startsWith("DROPPED") ? "DROPPED" : /^(NEEDS|BLOCKED)/.test(w) ? "ASKS" : w.startsWith("READY") ? "READY" : "WORKING", raw: c.slice(3).join("|"), ask: c[2], commit: (/[0-9a-f]{7,40}/.exec(c[3] + " " + (c[4] || "")) || [""])[0] };
   }
   return out;
 }
@@ -837,19 +1006,22 @@ async function sendComments(plain, anchorP, pick) { // the click is the gesture;
 }
 $("aflPost").onclick = () => { held = false; sendComments(true, anchorNow()); };
 $("aflCopyAll").onclick = async () => { const ok = await copyText(batches(queue).map((b) => b.text).join("\n\n")); $("aflErr").hidden = false; $("aflErr").textContent = ok ? "✔ Copied. Paste it to Claude." : "✖ Could not copy."; };
-async function sendAll(pick) { // pick: only these; the rest keep waiting
+let again; // a pick that waits for the other AI to finish
+async function sendAll(pick = again) { // pick: only these; the rest keep waiting
   if (route === "comments") return sendComments(false, anchorNow(null, pick), pick);
   if (sending || !queue.length || route !== "desktop") return;
   if (pick) for (const x of queue) x.hold = !pick.includes(x); // the ones you did not pick stay out of the notes file, or the worker could collect them
-  sending = true; due = 0; paintChip(); renderList();
+  sending = true; due = 0; again = undefined; let later = false; paintChip(); renderList();
   try {
     const q = (pick || queue).filter((x) => queue.includes(x)), before = await ledger();
-    await writeNotes(); const id = await tell(q), b = Date.now();
+    const agent0 = agent; await writeNotes(); const id = await tell(q, "", false, agent0), b = Date.now();
     const now = q.filter((x) => queue.includes(x)); for (const x of q) if (!now.includes(x)) { const d = trash?.items.find((i) => i.x === x); if (d) { d.l = "sent"; x.b = b; } else tellStop(x); } // deleted while it went out
-    for (const x of now) { x.b = b; x.base = before[x.uid]?.raw || ""; } queue = queue.filter((x) => !q.includes(x)); sent.push(...now); held = false; $("aflErr").hidden = true; persist();
-    say(`✔ Sent to ${agm()} (worker ${id}). Watch it with: claude attach ${id}`);
-  } catch (e) { held = true; $("aflErr").hidden = false; $("aflErr").textContent = "✖ Not sent: " + String(e.message || e); renderList(); popToggle("aflReqPop", true); }
-  finally { sending = false; if (queue.length && !held) arm(); renderList(); drawPins(); paintChip(); }
+    for (const x of now) { x.b = b; x.by = agent0; x.base = before[x.uid]?.raw || ""; } queue = queue.filter((x) => !q.includes(x)); sent.push(...now); held = false; $("aflErr").hidden = true; persist();
+    say(agent0 === "claude" ? `✔ Sent to Claude (worker ${id}). Watch it with: claude attach ${id}` : `✔ Sent to ${agm(agent0)}.`);
+  } catch (e) {
+    if (e.busy) { later = true; again = pick; held = false; say("◐ " + e.message, false, true); }
+    else { held = true; $("aflErr").hidden = false; $("aflErr").textContent = "✖ Not sent: " + String(e.message || e); renderList(); popToggle("aflReqPop", true); }
+  } finally { sending = false; if (queue.length && !held) arm(); if (later) due = Date.now() + API.busyWait; renderList(); drawPins(); paintChip(); }
 }
 // For a host app with its own timer. It holds while the person looks at the list, and it keeps to Settings > Send after.
 API.sendNow = () => (!$("aflReqPop").hidden || (sendAfter() !== "" && (!waitMs() || Date.now() < last + waitMs())) ? Promise.resolve() : sendAll());
@@ -982,15 +1154,16 @@ async function sendReply(uid, text) {
   if (again) { x.done = false; x.end = null; x.endAt = 0; x.re = Date.now(); x.base = base; x.keep = x.seen = false; x.at ||= new Date().toISOString(); tab = "all"; }
   for (const m of unread(uid)) read.add(uid + "/" + m.id); save("read", [...read]); persist(); await writeNotes(); await pollThreads(); drawReplies(true);
   if (RINGS || queue.includes(x)) return "";
-  try { await tell([{ ...x, text: `${x.text}\n\nThe person's new reply on this note: ${text}` }], `The person replied on note ${uid} of the page "${TITLE}" (the note: ${x.text.slice(0, 200)}):\n\n${text}\n\nSet its row in ${DIR}/changes.md to WORKING first. Then do what the reply asks, answer in the note's thread, and set the row again when you end.`); return ""; }
-  catch (e) { return "◐ Saved, but the AI did not hear it yet: " + String(e.message || e); }
+  const who = again ? agent : byOf(x); x.by = who; x.told = Date.now(); persist(); // an open note stays with the AI that has it
+  try { await tell([withReply(x, text)], `The person replied on note ${uid} of the page "${TITLE}" (the note: ${x.text.slice(0, 200)}):\n\n${text}\n\nSet its row in ${DIR}/changes.md to WORKING first. Then do what the reply asks, answer in the note's thread, and set the row again when you end.`, false, who); x.pub = 0; persist(); return ""; }
+  catch (e) { if (e.busy) { owe(uid, text); return "◐ Saved. " + e.message; } return "◐ Saved, but the AI did not hear it yet: " + String(e.message || e); }
 }
 async function tellStop(x, waiting) { // a deleted request: the worker stops that one and goes on with the rest. The page starts no worker for it.
   if (route !== "desktop" || !UID.test(x.uid)) return;
   try {
     if (waiting) { let ids = []; try { ids = JSON.parse(await D.fs.readFile(DIR + "/.kit/collected.json", "utf8")).ids; } catch {} if (!ids.includes(x.uid)) return; } // no worker has it
     const line = "The person deleted this request. Stop this change, take back what is not finished, and set its row in changes.md to DROPPED. Go on with the other notes.";
-    await putMsg(x.uid, line); if (!RINGS) await tell([x], `Note ${x.uid} of the page "${TITLE}": ${line}`, true);
+    await putMsg(x.uid, line); if (!RINGS) await tell([x], `Note ${x.uid} of the page "${TITLE}": ${line}`, true, byOf(x));
   } catch (e) { say("✖ Deleted here, but the AI did not hear it: " + String(e.message || e), true, true); }
 }
 function drawReplies(force) {
@@ -999,8 +1172,8 @@ function drawReplies(force) {
   const key = Object.entries(threads).map(([u, m]) => u + ":" + m.map((x) => x.id).join(",")).join(";") + "|" + read.size + "|" + uid;
   if (!force && key === tKey) return; tKey = key;
   $("aflRep").hidden = !uid; if (!uid) return;
-  const x = byId(uid); $("aflRep").dataset.uid = uid; $("aflRepErr").hidden = true; $("aflRepWho").textContent = `◆ ${agm()} replied`; $("aflRepNote").textContent = x ? x.text.slice(0, 120) : "";
-  $("aflRepMsgs").replaceChildren(...threads[uid].slice(-3).map((m) => bubble(m.from === "agent" ? "ai" : "you", m.text)));
+  const x = byId(uid); $("aflRep").dataset.uid = uid; $("aflRepErr").hidden = true; $("aflRepWho").textContent = `◆ ${agm(byOf(x))} replied`; $("aflRepNote").textContent = x ? x.text.slice(0, 120) : "";
+  $("aflRepMsgs").replaceChildren(...threads[uid].slice(-3).map((m) => bubble(m.from === "agent" ? "ai" : "you", m.text, "", byOf(byId(uid)))));
   $("aflRepMsgs").scrollTop = $("aflRepMsgs").scrollHeight;
 }
 async function pollThreads() {
@@ -1029,4 +1202,4 @@ setPaint(); paintLook(); if (load("open", false)) setOpen(true, true); else { $(
 detect().then(() => { if (queue.length) arm(); lateTrash(); notesDirty(); pollThreads(); paintGo(); });
 })();
 </script>
-<!-- telic:embed v14 -->
+<!-- telic:embed v15 -->
