@@ -8,6 +8,7 @@ Telic Desktop for the Mac gets the ticket queue. Windows still has the old list.
 - **Done requests go to Cleared by themselves** 2 minutes after the end, and only after you saw the result.
 - **Delete tells the worker to stop** when Undo is over, if it had the request.
 - **Settings:** Send after and Pop up replies, with the same shared keys as the pages.
+- **The reply card stays in one place (all pages, embed v18).** The owner's words: "the comment queue's close out arrows are in different places vertically depending on the length of the chat." The card has one height now, so ✔ Got it does not move. A long reply scrolls inside, from its first line.
 - **For workers:** `mark_done` writes `.kit/ends.json`, a reply on an ended note sets its row to WORKING, and `server.py --wake --if-running` wakes only a worker that runs.
 
 ## 0.32.1 (2026-12-23)

@@ -1,4 +1,4 @@
-<!-- telic:embed v17 -->
+<!-- telic:embed v18 -->
 <style id="aflKitStyle">
 /* telic embed: every rule starts with #aflKit, so the page's own styles are never touched. */
 #aflKit{--ink:#1d1d1f;--muted:#56565d;--surf:rgba(250,250,252,.96);--on:#fff;--accent:#0072B2;--accentt:#0072B21f;--bad:#8f5400;--wait:#8f5400;--waitt:#9A5B0026;--hair:rgba(0,0,0,.13);--line:rgba(0,0,0,.08);--ghost:rgba(0,0,0,.06);--well:rgba(0,0,0,.045);--raise:#fff;--off:#77777e;--field:#fff;--shp:0 14px 38px rgba(10,20,35,.3);--inv:#fff;--ks:1;--ui:-apple-system,"SF Pro Text",Inter,system-ui,"Segoe UI",sans-serif;
@@ -132,7 +132,8 @@
 #aflKit .afl-sub{color:var(--muted);font-size:calc(12px*var(--ks))}
 #aflKit :is(textarea,input)::placeholder{color:var(--muted);opacity:1}
 /* reply window: the worker's answer to a note. A shape and a word, not color alone */
-#aflKit .afl-rep{position:fixed;z-index:4;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(max(12px,env(safe-area-inset-bottom,0px)) + 56px);width:min(360px,calc(100vw - 24px));max-height:min(60vh,calc(100vh - 80px));display:flex;flex-direction:column;border-radius:14px;background:var(--surf);-webkit-backdrop-filter:blur(26px) saturate(1.6);backdrop-filter:blur(26px) saturate(1.6);border:1.5px solid var(--accent);box-shadow:var(--shp);pointer-events:auto}
+/* one height for each reply: Got it stays in the same place, also when card after card comes */
+#aflKit .afl-rep{position:fixed;z-index:4;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(max(12px,env(safe-area-inset-bottom,0px)) + 56px);width:min(360px,calc(100vw - 24px));height:min(calc(280px*var(--ks)),calc(100vh - 80px));display:flex;flex-direction:column;border-radius:14px;background:var(--surf);-webkit-backdrop-filter:blur(26px) saturate(1.6);backdrop-filter:blur(26px) saturate(1.6);border:1.5px solid var(--accent);box-shadow:var(--shp);pointer-events:auto}
 #aflKit .afl-rep .afl-msgs{padding:10px 12px;border-top:0}
 #aflKit .afl-rep .afl-in{flex:none;margin:0 12px}
 @media print{#aflKit{display:none!important}}
@@ -1230,7 +1231,7 @@ function drawReplies(force) {
   if (uid !== shown || document.activeElement !== inp) inp.value = drafts.get(uid) || "";
   const x = byId(uid); $("aflRep").dataset.uid = uid; $("aflRepErr").hidden = true; $("aflRepWho").textContent = `◆ ${agm(byOf(x))} replied`; $("aflRepNote").textContent = x ? x.text.slice(0, 120) : "";
   $("aflRepMsgs").replaceChildren(...(threads[uid] || []).slice(-3).map((m) => bubble(m.from === "agent" ? "ai" : "you", m.text, "", byOf(byId(uid)))));
-  $("aflRepMsgs").scrollTop = $("aflRepMsgs").scrollHeight;
+  const box = $("aflRepMsgs"), end = box.lastElementChild; box.scrollTop = end ? end.offsetTop - box.offsetTop - 10 : 0; // a long reply starts at its first line
 }
 async function pollThreads() {
   if (route !== "desktop" || window.__afl_threads === false || tBusy) return;
@@ -1267,4 +1268,4 @@ setPaint(); paintLook(); if (load("open", false)) setOpen(true, true); else { $(
 detect().then(() => { if (queue.length) arm(); lateTrash(); notesDirty(); pollThreads(); paintGo(); });
 })();
 </script>
-<!-- telic:embed v17 -->
+<!-- telic:embed v18 -->

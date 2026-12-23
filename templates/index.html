@@ -409,7 +409,7 @@ body.labels .bar :is(#pointBtn,#toolBtn,#askBtn,#reqBtn,#gearBtn){width:auto;asp
 .tq .tq-in .tq-rb{width:28px;height:28px}
 .tq .tq-sub{color:var(--muted);font-size:calc(12px*var(--tk))}
 /* the reply card: the worker's answer to a note. It waits while a panel is open, so it never covers a button. */
-#rqRep{z-index:31;top:auto;left:auto;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(calc(360px*var(--tk)),calc(100vw - 32px));max-height:min(60vh,calc(100vh - 80px));border:1.5px solid var(--accent)}
+#rqRep{z-index:31;top:auto;left:auto;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(calc(360px*var(--tk)),calc(100vw - 32px));height:min(calc(280px*var(--tk)),calc(100vh - 80px));border:1.5px solid var(--accent)}
 #rqRep .tq-msgs{padding:10px 12px;border-top:0}#rqRep .tq-in{flex:none;margin:0 12px 12px}
 body:has(:is(#reqPop,#gearPop,#wnCard):not([hidden])) #rqRep,body.touring #rqRep{display:none}
 @media (max-width:760px){body:has(#askPanel:not([hidden])) #rqRep,body:has(#reqPop:not([hidden])) #askPanel{display:none}}
@@ -1775,7 +1775,7 @@ const RQ = (() => {
     $("rqRep").hidden = !uid; if (!uid) return;
     const x = byId(uid); if (uid !== on) { $("rqRep").dataset.uid = uid; setText("rqRepErr", ""); }
     $("rqRepWho").textContent = `◆ ${agn()} replied`; $("rqRepNote").textContent = x ? x.text.slice(0, 120) : "";
-    $("rqRepMsgs").replaceChildren(...(threads[uid] || []).slice(-3).map((m) => bubble(m.from === "agent" ? "ai" : "you", m.text))); $("rqRepMsgs").scrollTop = $("rqRepMsgs").scrollHeight;
+    $("rqRepMsgs").replaceChildren(...(threads[uid] || []).slice(-3).map((m) => bubble(m.from === "agent" ? "ai" : "you", m.text))); const box = $("rqRepMsgs"), end = box.lastElementChild; box.scrollTop = end ? end.offsetTop - box.offsetTop - 10 : 0; // a long reply starts at its first line
   }
   async function pollThreads() {
     if (!TQ.ready() || tBusy) return;

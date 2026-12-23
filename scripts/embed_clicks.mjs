@@ -172,6 +172,7 @@ const N = {
   xBusy: "with Only when I press Send, a request that you sent while the other AI works goes by itself when that AI ends, and a newer note waits",
   xKeep: "each pressed send is kept: a second press, a note that comes during the send, and a reload do not change which requests go",
   xLong: "a reply over 1,000 characters is not cut: it stays in the field with the reason",
+  xStill: "Got it is in the same place for a short reply and a long one, and a long reply shows its first line",
   xStop: "Delete on an Answered request tells the AI to stop",
   xUnread: "Undo of Clear finished gives the unread mark back",
   xFull: "with a full storage, the block says once in plain words that it could not save",
@@ -653,8 +654,14 @@ RUNS.push(
     `eval=(sessionStorage.k1 = __ai.starts.length + "|" + __afl.queue().length, "ok")`, "reload", "wait=12000",
     check(N.xKeep, `(() => { const went = [...__ai.starts.map((s) => s.argv.join(" ")), ...__bg].join(" "); return sessionStorage.k1 === "1|3" && went.includes("Note 2") && went.includes("Note 4") && !went.includes("late-3") && __afl.queue().map((x) => x.text).join() === "Note 3"; })()`)]),
 );
+RUNS.push( // 41: the reply card keeps its place
+  (brk) => desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(__afl.sendNow(), "ok")`, "wait=900", said(U(0), "Ok."), "wait=6500", `eval=(window.__y = ${I("aflRepOk")}.getBoundingClientRect().top, "ok")`, "click=#aflRepOk", said(U(1), "Word ".repeat(200)), "wait=6500",
+    check(N.xStill, `(() => { const b = ${I("aflRepMsgs")}, m = b.lastElementChild; return __y > 0 && ${I("aflRep")}.dataset.uid === ${U(1)} && ${I("aflRepOk")}.getBoundingClientRect().top === __y && b.scrollHeight > b.clientHeight && m.getBoundingClientRect().top >= b.getBoundingClientRect().top; })()`)]),
+);
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
+  ["height:min(calc(280px*var(--ks)),calc(100vh - 80px));display:flex", "max-height:min(60vh,calc(100vh - 80px));display:flex", N.xStill, [41]],
+  ["box.scrollTop = end ? end.offsetTop - box.offsetTop - 10 : 0;", "box.scrollTop = box.scrollHeight;", N.xStill, [41]],
   ["sent = [...sent.filter((x) => !xs.includes(x)), ...xs];", "sent.push(...xs);", N.xTwice, [37]],
   ["drafts.set(uidOf(), inp.value); showDraft(uidOf()); }", "drafts.set(uidOf(), inp.value); }", N.xTwin, [38]],
   ["if (due && !waitMs() && !pressed().length) due = 0;", "if (due && !waitMs()) due = 0;", N.xBusy, [39]],

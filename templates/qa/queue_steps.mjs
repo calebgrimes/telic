@@ -69,6 +69,7 @@ export const Q_NAMES = {
   draft: "words that are typed in a conversation and not sent stay with that request after Back and Close, and no other request shows them",
   twin: "a reply that starts on the card and goes on in the conversation is whole on the card, and Send sends all of it",
   long: "a reply over 1,000 characters is not cut: it stays in the field with the reason",
+  still: "Got it is in the same place for a short reply and a long one, and a long reply shows its first line",
   backErr: "a reply that could not be saved comes back in the field with the reason",
   askDone: "a reply on a Done request with an old open question opens the request again and does not answer the question",
   winKeep: "a save from a window with an old list keeps the new note that another window saved",
@@ -265,10 +266,15 @@ export function queueRuns(check, c) {
     [...some(1), ...send, said("n-1", "Which way?"), ...poll, "type=#rqRepIn::abc", "click=#rqRepOpen", "wait=200", "type=#rqCvIn:: def", "click=#rqBack", "wait=100", "click=#rqX", "wait=200", "click=#rqRepGo", "wait=900", js(`window.__r1 = ${n("rqRepIn")}.value`), "click=#reqBtn", "wait=200", open("n-1"), "wait=100",
       check(Q_NAMES.twin, `${thr("n-1")}.at(-1).text === "abc def" && __r1 === "" && ${n("rqCvIn")}.value === ""`),
       js(`(${n("rqCvIn")}.value = "y".repeat(1001), ${n("rqCvIn")}.dispatchEvent(new Event("input")))`), "click=#rqCvGo", "wait=900", check(Q_NAMES.long, `${thr("n-1")}.at(-1).text === "abc def" && ${n("rqCvIn")}.value.length === 1001 && ${n("rqCvErr")}.textContent.startsWith("✖ The reply is over")`)],
+    // 21: the reply card keeps its place
+    [...some(2), ...send, said("n-1", "Ok."), ...poll, js(`window.__y = ${n("rqRepOk")}.getBoundingClientRect().top`), "click=#rqRepOk", said("n-2", "Word ".repeat(200)), ...poll,
+      check(Q_NAMES.still, `(() => { const b = ${n("rqRepMsgs")}, m = b.lastElementChild; return __y > 0 && ${n("rqRep")}.dataset.uid === "n-2" && ${n("rqRepOk")}.getBoundingClientRect().top === __y && b.scrollHeight > b.clientHeight && m.getBoundingClientRect().top >= b.getBoundingClientRect().top; })()`)],
   ];
 }
 // [find, replace, the check that must fail, its run]. The text is in the block that both pages share.
 export const Q_BREAKS = [
+  ["height:min(calc(280px*var(--tk)),calc(100vh - 80px))", "max-height:min(60vh,calc(100vh - 80px))", Q_NAMES.still, 21],
+  ["box.scrollTop = end ? end.offsetTop - box.offsetTop - 10 : 0;", "box.scrollTop = box.scrollHeight;", Q_NAMES.still, 21],
   ["if (text.length > 1000) return", "if (false) return", Q_NAMES.long, 20],
   ["drafts[uidOf()] = $(inId).value; showDraft(uidOf()); }", "drafts[uidOf()] = $(inId).value; }", Q_NAMES.twin, 20],
   ["queue = out(queue); sent = out(sent);", "sent = out(sent);", Q_NAMES.del, 0],
