@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.30.23 (2026-12-22)
+The owner's words: "The queue and clearing the queue, clear finished ... I can't clear it."
+- **Clear finished works while a reply waits.** In the embed block, the reply window had the same place as Requests and sat on top of it, so it covered Clear finished and most of the list. Now the reply window waits while Requests or Settings is open, and comes back when you close it.
+- **The answer shows in the panel.** "Cleared" and "Nothing finished to clear" were written behind the panel, so a click looked dead. They now show inside it, with the count of requests that are still with the worker.
+- **FAILED and DROPPED requests are finished too.** The block knew only DONE, so a failed or dropped request showed "sent" for ever and never cleared. Each now has its own shape and word, as in the app and Site Review. A FAILED one can still become DONE.
+- The block is v11. Checks: `node scripts/embed_clicks.mjs` has a new run with 5 breaks.
+
 ## Mac download (2026-12-22)
 - **Telic Desktop is a download.** The GitHub release has a ready-made Mac app for Apple silicon and Intel, so no one has to build it in Terminal. It is the 0.30.22 app with no change in what it does. Apple has not notarized it; the README has the first-open steps.
 - **`scripts/make-app.sh --zip`** makes the release file. It stops if the signing key is missing.

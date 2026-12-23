@@ -105,6 +105,10 @@ const N = {
   thrShow: "desktop route: a thread file with an agent message shows the reply window with that text and the note",
   thrReply: "Reply writes a person message to the thread file and keeps the agent message",
   thrGot: "Got it hides the reply window",
+  clrTop: "with an unread reply, Requests is not covered: Clear finished is on top at its own place, and the reply window comes back when Requests closes",
+  clrEnds: "a FAILED row and a DROPPED row show in Requests with a shape and a word, and a FAILED one can still become DONE",
+  clrGone: "a real click on Clear finished takes DONE, FAILED and DROPPED off the list, keeps the one that is still with the worker, and says ✔ Cleared 3 in the panel",
+  clrNone: "Clear finished with nothing finished says so in the panel, with the count that is still with the worker",
   thrOff: "with window.__afl_threads === false no reply window shows and no thread is read",
   thrXss: "thread text with an img tag shows as text and makes no element",
   dragEmpty: "a drag frame over empty space says ✖ Nothing picked and opens no box; a frame over parts does not say it",
@@ -286,6 +290,29 @@ const RUNS = [
       ]),
     ];
   },
+  // 16: clear the list while a reply waits (desktop route)
+  (brk) => {
+    const D = "/Users/example/telic/quarterly-report", rep = `document.getElementById("aflRep")`, list = `document.getElementById("aflList").textContent`, res = `document.getElementById("aflRes")`;
+    const onTop = `(() => { const c = document.getElementById("aflClr").getBoundingClientRect(), t = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); return !!t && t.id === "aflClr"; })()`;
+    const row = (i, st) => `"| " + __afl.sent()[${i}].uid + " | x | ${st} | |\\n"`, ledger = (...rows) => `eval=(window.__mem["${D}/changes.md"] = "| # | Request | Status | Where |\\n|---|---|---|---|\\n" + ${rows.join(" + ")}, "ok")`;
+    return desk(write(withEmbed(PAGE(FULL, `<script>window.__afl_pre = 1;</script>`).replace("<head>", "<head><script>" + fake + "</script>"), brk)), [
+      `eval=(__afl.sendWait = 90000, "ok")`, "click=#aflFab",
+      ...["#lead", "#second", "#title", "#lnk"].flatMap((p, i) => ["click=#aflPoint", "click=" + p, "type=#aflText::Note " + (i + 1), "click=#aflGo", "wait=200"]),
+      `eval=(__afl.sendNow(), "ok")`, "wait=900",
+      `eval=((u => { __mem["${D}/.kit/threads/" + u + ".json"] = JSON.stringify({ note: u, messages: [{ id: "a1", from: "agent", text: "Built. ".repeat(30), at: "2026-12-17T10:00:00Z" }] }); })(__afl.sent()[3].uid), "ok")`,
+      ledger(row(0, "DONE abc"), row(1, "FAILED"), row(2, "DROPPED"), row(3, "WORKING")), "wait=6800", "click=#aflReq", "wait=150",
+      check(N.clrEnds, `${list}.includes("✔ DONE") && ${list}.includes("✖ FAILED") && ${list}.includes("○ DROPPED") && ${list}.includes("◐ sent")`),
+      check(N.clrTop, `${onTop} && !${rep}.hidden && !${rep}.getClientRects().length`),
+      "click=#aflClr", "wait=150",
+      check(N.clrGone, `__afl.sent().length === 1 && __afl.sent()[0].text === "Note 4" && !${res}.hidden && ${res}.textContent.startsWith("✔ Cleared 3 finished requests")`),
+      "click=#aflClr", "wait=150",
+      check(N.clrNone, `__afl.sent().length === 1 && ${res}.textContent.startsWith("◐ Nothing finished to clear. 1 still with Claude")`),
+      "click=#aflReq", "wait=150",
+      check(N.clrTop, `document.getElementById("aflReqPop").hidden && ${rep}.getClientRects().length > 0`),
+      ledger(row(0, "FAILED")), "wait=2600", ledger(row(0, "DONE abc")), "wait=2600", "click=#aflReq", "wait=150",
+      check(N.clrEnds, `${list}.includes("✔ DONE") && !${list}.includes("FAILED")`),
+    ]);
+  },
 ];
 
 RUNS.push((brk) => [
@@ -384,6 +411,11 @@ const BREAKS = [
   ["$(\"aflRep\").hidden = !uid; if (!uid) return;", "$(\"aflRep\").hidden = true; if (!uid) return;", N.thrShow, [15]],
   ["li.append(el(\"b\", null, m.from === \"agent\" ? \"Claude\" : \"You\"), document.createTextNode(m.text));", "li.insertAdjacentHTML(\"beforeend\", m.text);", N.thrXss, [15]],
   ["...cur, { id, from: \"person\"", "{ id, from: \"person\"", N.thrReply, [15]],
+  ["#aflKit:has(.pop:not([hidden])) .rep{display:none}", "", N.clrTop, [16]],
+  ["/^(DONE|FAIL|DROPPED)/i.exec", "/^(DONE)/i.exec", N.clrEnds, [16]],
+  ['(!x.done || (x.end || "DONE") !== ends[x.uid])', "!x.done", N.clrEnds, [16]],
+  ["sent = sent.filter((x) => !(x.done || x.via)); persist();", "persist();", N.clrGone, [16]],
+  ["const left = sent.length;", "const left = 0;", N.clrNone, [16]],
   ["for (const m of unread(uid)) read.add(uid + \"/\" + m.id); save(\"read\", [...read]);", "", N.thrGot, [15]],
 ];
 const failsOf = (lines) => lines.filter((l) => l.startsWith("✖")).map((l) => l.replace(/^✖ (FAIL )?/, ""));

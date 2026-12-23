@@ -1,4 +1,4 @@
-<!-- telic:embed v10 -->
+<!-- telic:embed v11 -->
 <style id="aflKitStyle">
 /* telic embed: every rule starts with #aflKit, so the page's own styles are never touched. */
 #aflKit{--ink:#1F2A30;--muted:#55626A;--surf:#fff;--on:#fff;--accent:#0072B2;--bad:#B84F00;--wait:#B25000;--ir:31 42 48;--hair:rgb(var(--ir)/.14);--field:#F6F9FF;--shp:0 6px 20px #1018282e;--ag:#D97757;
@@ -43,6 +43,9 @@
 #aflKit .pop small.good{color:var(--accent)}#aflKit .pop small.bad{color:var(--bad)}
 #aflKit .pop .row{display:flex;gap:8px;flex-wrap:wrap;padding:8px 14px 0}
 #aflKit .pop .err,#aflKit .box .err{margin:0;padding:0 14px;color:var(--bad);font-weight:600}
+/* the reply window has the same place as Requests and Settings: it waits while one of them is open, so it never covers their buttons */
+#aflKit:has(.pop:not([hidden])) .rep{display:none}
+#aflKit .pop .res{margin:0;padding:8px 14px 0;font-weight:600}
 #aflKit .link{color:var(--accent);text-decoration:underline;white-space:nowrap}
 #aflKit .kr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 14px}
 #aflKit .seg{display:flex;gap:4px}
@@ -95,7 +98,7 @@
     <button id="aflMin" class="b" type="button" aria-label="Collapse the feedback kit" title="Collapse"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
   </div>
   <div id="aflReqPop" class="pop" role="dialog" aria-label="Requests" hidden>
-    <h4>Requests</h4><ul id="aflList"></ul><p id="aflErr" class="err" hidden></p>
+    <h4>Requests</h4><ul id="aflList"></ul><p id="aflErr" class="err" hidden></p><p id="aflRes" class="res" role="status" hidden></p>
     <div class="row"><button id="aflNow" class="link" type="button" hidden>Send now</button><button id="aflPost" class="link" type="button" hidden>Post as comment</button><button id="aflCopyAll" class="link" type="button" hidden>Copy</button><button id="aflClr" class="link" type="button">Clear finished</button></div>
   </div>
   <div id="aflSetPop" class="pop" role="dialog" aria-label="Settings" hidden>
@@ -235,7 +238,7 @@ $("aflMin").onclick = () => setOpen(false);
 const POPS = [["aflReqPop", "aflReq"], ["aflSetPop", "aflSet"]];
 function popToggle(id, on) { for (const [p, b] of POPS) { const open = p === id && on; $(p).hidden = !open; $(b).setAttribute("aria-expanded", String(open)); } }
 const closePops = () => popToggle("", false);
-$("aflReq").onclick = () => { if (!$("aflReqPop").hidden) closePops(); else { renderList(); popToggle("aflReqPop", true); } };
+$("aflReq").onclick = () => { if (!$("aflReqPop").hidden) closePops(); else { $("aflRes").hidden = true; renderList(); popToggle("aflReqPop", true); } };
 $("aflChip").onclick = () => { if (route === "comments" && queue.length && !sending && (ready || held)) { held = false; sendAll(); } else $("aflReq").onclick(); };
 $("aflSet").onclick = () => popToggle("aflSetPop", $("aflSetPop").hidden);
 
@@ -393,7 +396,7 @@ function addNote(text, t) {
   const x = { uid: crypto.randomUUID ? crypto.randomUUID() : "n" + Date.now() + Math.random().toString(16).slice(2), text, where: t.what, sels: t.sels, parts: t.parts, at: new Date().toISOString() };
   queue.push(x); held = false; arm(); persist(); return x;
 }
-const stateOf = (x) => (x.done ? ["✔ DONE", "good"] : x.via === "claude" ? ["✔ Sent to Claude", "good"] : x.via === "posted" ? ["✔ Posted as a comment", "good"] : x.via ? ["◐ in the comment box", ""] : sent.includes(x) ? ["◐ sent", ""] : held ? ["✖ not sent", "bad"] : ["◐ waiting", ""]);
+const stateOf = (x) => (x.end === "FAILED" ? ["✖ FAILED", "bad"] : x.end === "DROPPED" ? ["○ DROPPED", ""] : x.done ? ["✔ DONE", "good"] : x.via === "claude" ? ["✔ Sent to Claude", "good"] : x.via === "posted" ? ["✔ Posted as a comment", "good"] : x.via ? ["◐ in the comment box", ""] : sent.includes(x) ? ["◐ sent", ""] : held ? ["✖ not sent", "bad"] : ["◐ waiting", ""]);
 function renderList() {
   const all = [...sent, ...queue];
   $("aflList").replaceChildren(...(all.length ? all.map((x) => {
@@ -406,7 +409,11 @@ function renderList() {
   $("aflNow").hidden = !queue.length; $("aflPost").hidden = $("aflCopyAll").hidden = !(queue.length && held && route === "comments");
 }
 const humanFromWhere = (w) => String(w).split(" + ").map((p) => (p.match(/"([^"]+)"/) || [])[1] || p.replace(/^<(\w+).*$/, "$1")).join(", ").slice(0, 80);
-$("aflClr").onclick = () => { const n = sent.filter((x) => x.done || x.via).length; sent = sent.filter((x) => !(x.done || x.via)); persist(); renderList(); drawPins(); paintChip(); say(n ? `✔ Cleared ${n} finished request${n === 1 ? "" : "s"}.` : "Nothing finished to clear."); };
+$("aflClr").onclick = () => { // the answer shows in the panel: the status line at the bottom of the page is behind it
+  const n = sent.filter((x) => x.done || x.via).length; sent = sent.filter((x) => !(x.done || x.via)); persist(); renderList(); drawPins(); paintChip();
+  const left = sent.length; $("aflRes").hidden = false;
+  $("aflRes").textContent = n ? `✔ Cleared ${n} finished request${n === 1 ? "" : "s"}.` : "◐ Nothing finished to clear." + (left ? ` ${left} still with ${agm()}: ✕ Delete takes one off the list.` : "");
+};
 $("aflNow").onclick = () => { held = false; sendAll(); };
 function paintChip() {
   const n = queue.length, c = $("aflChip"), fab = $("aflFab").querySelector(".n"), waits = pointing || !$("aflReqPop").hidden || !$("aflBox").hidden;
@@ -532,10 +539,10 @@ async function writeNotes() {
     await D.fs.rename(f + ".page.tmp", f); nwFailed = false;
   } catch (e) { if (!nwFailed) say("✖ The notes file " + DIR + "/.kit/notes.json was not saved: " + String(e.message || e), true); nwFailed = true; }
 }
-const ledgerDone = async () => { // ids of rows that say DONE in DIR/changes.md
-  const md = await D.fs.readFile(DIR + "/changes.md", "utf8").catch(() => ""), ids = [];
-  for (const l of md.split("\n")) { const c = l.split("|").map((s) => s.trim()); if (c.length > 3 && /^DONE/i.test(c[3] || "") && c[1]) ids.push(c[1]); }
-  return ids;
+const ledgerEnds = async () => { // {id: "DONE" | "FAILED" | "DROPPED"}: the rows in DIR/changes.md that are finished
+  const md = await D.fs.readFile(DIR + "/changes.md", "utf8").catch(() => ""), ends = {};
+  for (const l of md.split("\n")) { const c = l.split("|").map((s) => s.trim()); const w = /^(DONE|FAIL|DROPPED)/i.exec(c[3] || ""); if (c.length > 3 && w && c[1]) ends[c[1]] = w[1].toUpperCase() === "FAIL" ? "FAILED" : w[1].toUpperCase(); }
+  return ends;
 };
 const clean = (t) => t.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
 const partName = (x) => humanFromWhere(x.where || "the page") + ((x.sels || []).length > 1 ? ` (group of ${x.sels.length})` : "");
@@ -590,7 +597,7 @@ async function sendAll() {
   if (sending || !queue.length || route !== "desktop") return;
   sending = true; due = 0; paintChip();
   try {
-    const q = queue.slice(), pre = await ledgerDone();
+    const q = queue.slice(), pre = Object.keys(await ledgerEnds());
     await writeNotes(); const id = await startChange(q), b = Date.now();
     sent.push(...q.map((x) => ({ ...x, b, pre }))); queue = queue.filter((x) => !q.includes(x)); held = false; persist();
     say(`✔ Sent to ${agm()} (worker ${id}). Watch it with: claude attach ${id}`);
@@ -598,9 +605,9 @@ async function sendAll() {
   finally { sending = false; if (queue.length && !held) arm(); renderList(); drawPins(); paintChip(); }
 }
 API.sendNow = sendAll;
-setInterval(async () => { // a sent note is DONE when the row with ITS id says DONE, and the row was not already DONE at the send
-  if (route !== "desktop" || !sent.some((x) => !x.done && !x.via)) return;
-  try { const ids = await ledgerDone(); let hit = false; for (const x of sent) if (!x.done && !x.via && ids.includes(x.uid) && !(x.pre || []).includes(x.uid)) { x.done = true; hit = true; } if (hit) { persist(); renderList(); drawPins(); say("✔ DONE: a change is published."); } } catch {}
+setInterval(async () => { // a sent note is finished when the row with ITS id says so, and the row was not already finished at the send. A FAILED one can still become DONE.
+  if (route !== "desktop" || !sent.some((x) => !x.via && (!x.done || (x.end || "DONE") !== "DONE"))) return;
+  try { const ends = await ledgerEnds(), ids = Object.keys(ends); let hit = ""; for (const x of sent) if (!x.via && (!x.done || (x.end || "DONE") !== ends[x.uid]) && ids.includes(x.uid) && !(x.pre || []).includes(x.uid)) { x.done = true; x.end = hit = ends[x.uid]; } if (hit) { persist(); renderList(); drawPins(); say(hit === "DONE" ? "✔ DONE: a change is published." : `${hit === "FAILED" ? "✖" : "○"} ${hit}: open Requests to see it.`, hit === "FAILED"); } } catch {}
 }, 2000);
 const copyText = async (t) => { try { await navigator.clipboard.writeText(t); return true; } catch { const a = el("textarea"); a.value = t; a.style.cssText = "position:fixed;left:-999px"; ROOT.append(a); a.select(); let ok = false; try { ok = document.execCommand("copy"); } catch {} a.remove(); return ok; } };
 $("aflCopy").onclick = async () => { const ok = await copyText(`Note on ${popTarget?.what || "the page"}:\n${$("aflText").value}`); $("aflBoxErr").hidden = false; $("aflBoxErr").style.color = ""; $("aflBoxErr").textContent = ok ? "✔ Copied. Paste it to Claude." : "✖ Could not copy. Select the text and copy it."; };
@@ -737,4 +744,4 @@ paintLook(); if (load("open", false)) setOpen(true, true); else { $("aflFab").se
 detect().then(() => { if (queue.length) arm(); notesDirty(); pollThreads(); });
 })();
 </script>
-<!-- telic:embed v10 -->
+<!-- telic:embed v11 -->
