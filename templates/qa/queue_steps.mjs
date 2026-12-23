@@ -90,6 +90,8 @@ export const Q_NAMES = {
   stopEnd: "a request that ended before Undo was over gets no stop message",
   ansBack: "an Answered request that was cleared comes back when a new message comes, and it is Answered again",
   ansStop: "Delete on an Answered request tells the worker to stop",
+  winSent: "a save here keeps a sent request of another window, also when its row is in Cleared here",
+  undoTwice: "Undo of Clear after a new message brought the request back shows it one time",
   unClear: "Undo of Clear finished gives the unread mark back",
   fullSay: "with a full storage, the page says once in plain words that it could not save",
   fit: "Requests, a conversation and Settings fit in the window",
@@ -250,10 +252,17 @@ export function queueRuns(check, c) {
     [...some(2), ...send, rows("n-1 | a | DONE | abc1234"), said("n-1", "Blue now."), "wait=4500", ...poll, "click=#reqBtn", "wait=200", js(`window.__u1 = ${n("reqBadge")}.textContent`), "click=#rqClr", "wait=100", js(`window.__u2 = ${uids("gone")} + ${n("reqBadge")}.hidden`), "click=#rqUndo", "wait=200", check(Q_NAMES.unClear, `[__u1, __u2, ${n("reqBadge")}.textContent].join("|") === "1|n-1true|1" && !(localStorage.getItem(${P} + "read") || "").includes("n-1/") && ${uids("ended")} === "n-1"`),
       js(`(window.__t = 0, new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((e) => { if (e.textContent === "✖ Your browser could not save this. Send it before you close the page.") __t++; }))).observe(document.body, { childList: true }), window.__si = Storage.prototype.setItem, Storage.prototype.setItem = function (k, v) { if (k.endsWith("-queue")) throw new DOMException("full", "QuotaExceededError"); return __si.call(this, k, v); })`),
       put("n-5", "Note 5", c.sels[0]), "wait=300", js(`window.__t1 = __t`), js(`${c.api}.rq.save()`), ...poll, js(`${c.api}.rq.save()`), "wait=300", check(Q_NAMES.fullSay, `__t1 === 1 && __t === 1`)],
+    // 19: a sent request of another window, and Undo after a request came back
+    [...some(1), ...send, js(other(`L.sent.push({ ...L.sent[0], uid: "w-2", id: 92, no: 92, text: "From window two" })`)), rows("n-1 | a | DONE | abc1234", "w-2 | From window two | WORKING | "), "wait=2500", "click=#reqBtn", "wait=500", js(`window.__o1 = ${L}.old.map((x) => x.uid).join()`), js(`${c.api}.rq.save()`),
+      check(Q_NAMES.winSent, `__o1 === "w-2" && ${stored("sent")} === "w-2"`),
+      live, js(`${c.api}.undoWait = 30000`), open("n-1"), "type=#rqCvIn::Why?", "key=Enter", "wait=1000", said("n-1", "For the wind.", 1), ...poll, "wait=4500", "click=#rqBack", "wait=200", box("n-1"), "click=#rqClrSel", "wait=200", js(`window.__a2 = ${uids("gone")}`), said("n-1", "One more thing.", 2), ...poll, js(`window.__a3 = ${uids("sent")}`), "click=#rqUndo", "wait=300",
+      check(Q_NAMES.undoTwice, `__a2 === "n-1" && __a3 === "n-1" && ${uids("sent")} === "n-1" && !${L}.gone.length`)],
   ];
 }
 // [find, replace, the check that must fail, its run]. The text is in the block that both pages share.
 export const Q_BREAKS = [
+  ["of [...queue, ...sent, ...ended, ...gone, ...(trash", "of [...notes(), ...(trash", Q_NAMES.winSent, 19],
+  ["() => { take(xs); for (const x of xs) { wake(x); x.keep = true; } put(", "() => { gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) { wake(x); x.keep = true; } put(", Q_NAMES.undoTwice, 19],
   ["if (sending) return; dropDead();", "if (sending) return;", Q_NAMES.dropSend, 17],
   ["if (r && ENDS.includes(r.st) && r.raw !== x.base) return; // it ended", "// it ended", Q_NAMES.stopEnd, 17],
   ["x.done = x.words = true; x.end = rows[nid(x)].st; x.auto = Date.now();", "x.done = x.words = true; x.end = rows[nid(x)].st;", Q_NAMES.ansBack, 17],

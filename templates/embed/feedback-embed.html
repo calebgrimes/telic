@@ -624,7 +624,7 @@ function clearThem(xs) { // cleared, not deleted: the conversation stays in Clea
   if (!xs.length) return; flushTrash(); const un = xs.flatMap((x) => unread(x.uid).map((m) => x.uid + "/" + m.id));
   for (const x of xs) if (kindOf(x) === "answered") { x.done = x.words = true; x.end = rows[x.uid].st; x.auto = Date.now(); }
   sent = sent.filter((x) => !xs.includes(x)); gone.push(...xs); for (const x of xs) markRead(x.uid);
-  offer(`✔ Cleared ${xs.length}`, () => { gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) { wake(x); x.keep = true; } sent.push(...xs);
+  offer(`✔ Cleared ${xs.length}`, () => { gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) { wake(x); x.keep = true; } sent = [...sent.filter((x) => !xs.includes(x)), ...xs]; // a new message can have brought one back
     read = new Set([...load("read", []), ...read].filter((k) => !un.includes(k))); save("read", [...read]); }); // what was not read is not read again
 }
 // A Done request goes to Cleared by itself, two minutes after its result, once the person saw the result: in the open list, or with a reply that they read after the end.
@@ -711,7 +711,7 @@ addEventListener("resize", follow); addEventListener("scroll", follow, true);
 setInterval(() => {
   if (due && !waitMs()) due = 0; // only a press on Send
   if (due && !sending && (pointing || !$("aflReqPop").hidden || !$("aflBox").hidden)) due = Date.now() + waitMs(); // the wait starts again when the person stops
-  if (due && !sending && route === "desktop" && Date.now() >= due) sendAll();
+  if (due && !sending && route === "desktop" && Date.now() >= due) sendAll(again);
   if (due && !sending && route === "comments" && Date.now() >= due) { due = 0; ready = true; } // never sent by the timer: the platform wants the viewer's own click
   if (undo && Date.now() > undo.until) { endUndo(); renderList(); }
   paintChip();
@@ -1049,7 +1049,7 @@ async function sendComments(plain, anchorP, pick) { // the click is the gesture;
 $("aflPost").onclick = () => { held = false; sendComments(true, anchorNow()); };
 $("aflCopyAll").onclick = async () => { const ok = await copyText(batches(queue).map((b) => b.text).join("\n\n")); $("aflErr").hidden = false; $("aflErr").textContent = ok ? "✔ Copied. Paste it to Claude." : "✖ Could not copy."; };
 let again; // a pick that waits for the other AI to finish
-async function sendAll(pick = again) { // pick: only these; the rest keep waiting
+async function sendAll(pick) { // pick: only these; the rest keep waiting
   dropDead(); if (pick && !(pick = pick.filter((x) => queue.includes(x))).length) { again = undefined; if (!held) arm(); return; }
   if (route === "comments") return sendComments(false, anchorNow(null, pick), pick);
   if (sending || !queue.length || route !== "desktop") return;
@@ -1067,7 +1067,7 @@ async function sendAll(pick = again) { // pick: only these; the rest keep waitin
   } finally { sending = false; if (queue.length && !held) arm(); if (later) due = Date.now() + API.busyWait; renderList(); drawPins(); paintChip(); }
 }
 // For a host app with its own timer. It holds while the person looks at the list, and it keeps to Settings > Send after.
-API.sendNow = () => (!$("aflReqPop").hidden || (sendAfter() !== "" && (!waitMs() || Date.now() < last + waitMs())) ? Promise.resolve() : sendAll());
+API.sendNow = () => (!$("aflReqPop").hidden || (sendAfter() !== "" && (!waitMs() || Date.now() < last + waitMs())) ? Promise.resolve() : sendAll(again));
 setInterval(async () => { // a sent note is finished when the row with ITS id says so, and that row moved since the send or the last reply
   if (route !== "desktop" || !sent.some((x) => !x.via)) return;
   try {

@@ -1643,7 +1643,7 @@ const RQ = (() => {
   const alive = (x) => !dead.has(nid(x)); queue = queue.filter(alive); sent = sent.filter(alive); ended = ended.filter(alive); gone = gone.filter(alive);
   const had = new Set([...queue, ...sent, ...ended, ...gone].map(nid)), saveList = (k, l) => save(k, [...l.filter(alive), ...list(k).filter((x) => x.uid && alive(x) && !had.has(x.uid))]); // no uid: from an older kit, so this window loaded it and has it
   function persist() {
-    ended = ended.slice(-200); gone = gone.slice(-200); for (const x of [...notes(), ...(trash?.items || []).map((t) => t.x)]) had.add(nid(x));
+    ended = ended.slice(-200); gone = gone.slice(-200); for (const x of [...queue, ...sent, ...ended, ...gone, ...(trash?.items || []).map((t) => t.x)]) had.add(nid(x)); // not old: a row of changes.md can be a note of another window
     dead = new Set([...new Set([...load("dead", []), ...dead])].slice(-500)); save("dead", [...dead]);
     saveList("queue", queue); saveList("sent", sent); saveList("ended", ended); saveList("gone", gone); notesDirty();
   }
@@ -1916,7 +1916,7 @@ const RQ = (() => {
   function clearThem(xs) { // cleared, not deleted: the conversation stays in Cleared
     if (!xs.length) return; flushTrash(); const un = xs.flatMap((x) => unread(nid(x)).map((m) => nid(x) + "/" + m.id));
     for (const x of xs) { if (kindOf(x) === "answered") { x.done = x.words = true; x.end = rows[nid(x)].st; x.auto = Date.now(); } seen(nid(x)); }
-    const it = take(xs); gone.push(...xs); offer(`✔ Cleared ${xs.length}`, () => { gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) { wake(x); x.keep = true; } put(it.map(({ x, l }) => ({ x, l: x.done && l === "sent" ? "ended" : l })));
+    const it = take(xs); gone.push(...xs); offer(`✔ Cleared ${xs.length}`, () => { take(xs); for (const x of xs) { wake(x); x.keep = true; } put(it.map(({ x, l }) => ({ x, l: x.done && l === "sent" ? "ended" : l })));
       read = new Set([...load("read", []), ...read].filter((k) => !un.includes(k))); save("read", [...read]); }); // what was not read is not read again
   }
   // A Done request goes to Cleared by itself: tidyWait after its result or its last message, and only after the person saw it once it was done (read a reply, or had its row on the screen).

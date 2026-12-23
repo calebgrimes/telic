@@ -166,6 +166,8 @@ const N = {
   xDrop: "a waiting note that another window deleted does not go from here",
   xEnd: "a request that ended before Undo was over gets no stop message",
   xBack: "an Answered request that was cleared comes back when a new message comes, and it is Answered again",
+  xTwice: "Undo of Clear after a new message brought the request back shows it one time",
+  xAll: "Send all sends every note, also after a picked send that waited for the other AI",
   xStop: "Delete on an Answered request tells the AI to stop",
   xUnread: "Undo of Clear finished gives the unread mark back",
   xFull: "with a full storage, the block says once in plain words that it could not save",
@@ -623,9 +625,18 @@ RUNS.push(
     check(N.xUnread, `[__u1, __u2, ${I("aflNeed")}.textContent].join("|") === "1|1true|1" && !(localStorage.getItem(${KY2("queue")}.replace(/queue$/, "read")) || "").includes(${U(0)})`), "click=#aflReqX", "click=#aflRepOk",
     `eval=(window.__t = 0, new MutationObserver(() => { if (${I("aflSay")}.textContent === "✖ Your browser could not save this. Send it before you close the page.") __t++; }).observe(${I("aflSay")}, { childList: true }), window.__si = Storage.prototype.setItem, Storage.prototype.setItem = function (k, v) { if (k.endsWith(":queue")) throw new DOMException("full", "QuotaExceededError"); return __si.call(this, k, v); }, "ok")`,
     "click=#aflPoint", "click=#lead", "type=#aflText::Note 5", "click=#aflGo", "wait=300", `eval=(window.__t1 = __t, "ok")`, "click=#aflPoint", "click=#second", "type=#aflText::Note 6", "click=#aflGo", "wait=300", check(N.xFull, `__t1 === 1 && __t === 1 && __afl.queue().length === 2`)]),
+  // 37: Undo after a request came back; Send all after a pick that waits
+  (brk) => [...desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(__afl.sendNow(), "ok")`, "wait=900", ledger(row(0, "DONE abc")), "wait=2600", `eval=(__afl.undoWait = 30000, "ok")`, "click=#aflReq", "wait=100", openRow(0), "wait=50", "type=#aflCvIn::Why?", "key=Enter", "wait=900", said(U(0), "For the wind.", 1), "wait=6500", "click=#aflCvClr", "wait=100", `eval=(window.__a2 = __afl.gone().length, "ok")`, said(U(0), "One more thing.", 2), "wait=6500",
+      `eval=(window.__a3 = __afl.sent().length, "ok")`, "click=#aflUndo", "wait=200", check(N.xTwice, `__a2 === 1 && __a3 === 4 && __afl.sent().length === 4 && new Set(__afl.sent().map((x) => x.uid)).size === 4 && !__afl.gone().length`)]),
+    ...desk(write(withEmbed(QPAGE(AIS()), brk)), [`eval=(__afl.sendWait = 90000, __afl.busyWait = 500, __afl.lostAfter = 100000, "ok")`, "click=#aflFab", "click=#aflSet", "wait=300", "click=#aflWho", "wait=400", "click=[data-k=rd-gemini]", "wait=200", "click=#aflWhoBk", "wait=50", "click=#aflSetX",
+      ...["#lead", "#second", "#title"].flatMap((p, i) => ["click=#aflPoint", "click=" + p, "type=#aflText::Note " + (i + 1), "click=#aflGo", "wait=150", ...(i ? [] : [`eval=(__afl.sendNow(), "ok")`, "wait=600"])]),
+      "click=#aflReq", "wait=100", `eval=(document.querySelector("#aflList .afl-ck input").click(), "ok")`, "wait=50", "click=#aflSendSel", "wait=700", `eval=(window.__s1 = __ai.starts.length + "|" + __afl.queue().length, __ai.alive = false, "ok")`, "click=#aflNow", "wait=900",
+      check(N.xAll, `__s1 === "1|2" && __ai.starts.length === 2 && __afl.queue().length === 0 && ["Note 2", "Note 3"].every((t) => __ai.starts[1].argv[3].includes(t))`)])],
 );
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
+  ["sent = [...sent.filter((x) => !xs.includes(x)), ...xs];", "sent.push(...xs);", N.xTwice, [37]],
+  ["async function sendAll(pick) {", "async function sendAll(pick = again) {", N.xAll, [37]],
   ["  dropDead(); if (pick", "  if (pick", N.xDrop, [35]],
   ["if (r && ENDS.includes(r.st) && r.raw !== x.base) return; // it ended", "// it ended", N.xEnd, [35]],
   ["x.end = rows[x.uid].st; x.auto = Date.now(); }", "x.end = rows[x.uid].st; }", N.xBack, [35]],
