@@ -255,7 +255,7 @@ export const Q_BREAKS = [
   ["if (back) btn?.focus({ preventScroll: true });", "", Q_NAMES.focusOut, 13, "if (b && p.contains(document.activeElement)) $(b).focus({ preventScroll: true });"],
   ['(k === "waiting" && (held || !waitMs()) ?', "(false ?", Q_NAMES.failPick, 14],
   ["  setInterval(tidy, 1000);", "", Q_NAMES.tidy, 7],
-  ['if (!$("reqPop").hidden) { const now = done', "if (false) { const now = done", Q_NAMES.tidyOpen, 7],
+  ['if (!$("reqPop").hidden) {\n      if (document.hidden)', "if (false) {\n      if (document.hidden)", Q_NAMES.tidyOpen, 7],
   ["for (const x of xs) { x.keep = true; if", "for (const x of xs) { if", Q_NAMES.keep, 7],
   ['sel = new Set($("rqAll").checked ? inTab(tab)', 'sel = new Set($("rqAll").checked ? inTab(tab).slice(1)', Q_NAMES.all, 0],
   ["held = false; sel.clear(); sendAll(q); };", "held = false; sel.clear(); sendAll(); };", Q_NAMES.pick, 0],
