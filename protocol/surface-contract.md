@@ -44,7 +44,7 @@ MUST is a hard rule. SHOULD is the normal rule: break it only for a reason you w
 - A note MUST NOT have a top-level field that `note.schema.json` does not name. The server lists such a note in `rejected` and does not return it.
 
 ### The notes list
-- The list MUST offer Edit and Delete for each note, Delete all, and Send now.
+- The list MUST offer Edit and Delete for each note, a way to delete all of them (Delete all, or select all and Delete), and Send now.
 - A deleted note MUST take its pins with it.
 - A sent note SHOULD keep a "◐" mark on its part until it is DONE.
 

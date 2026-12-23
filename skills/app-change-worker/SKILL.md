@@ -12,12 +12,12 @@ Warning: one worker edits the page at a time. If another worker edits the same a
 ## Ask in the app, not in the terminal
 - Ask the person with `tools/ask.py`. Do not type a question in your terminal: a worker that waits there blocks the next batch of notes.
   ```
-  python3 tools/ask.py ask "Should the search box sit above the list, or in the top bar?" --point "#list" --choices "Above the list|Top bar" --row 4 --wait 540
+  python3 tools/ask.py ask "Should the search box sit above the list, or in the top bar?" --point "#list" --choices "Above the list|Top bar" --row NOTE_ID --wait 540
   ```
 - Ask one question at a time, 10 to 20 words. ask.py refuses more than 25 words.
 - Add `--point "#css"` when the question is about a part of the screen. The app draws the orange long-short dash outline and a small orange tag on it. A name as Point and comment records it (`<button#reqBtn.btn> "Requests"`) also works.
 - Add `--choices "A|B"` (2 to 4 short choices) when there are clear options. Without it the app shows a text box.
-- Add `--row N` (the changes.md row), so the question joins that request's thread.
+- Add `--row NOTE_ID` (the # column of its changes.md row), so the question shows in that request's conversation.
 - Add `--demo "dx,dy,dw,dh"` (pixels) with `--point` to show the idea as a small animation: a ghost of the part moves right and down by dx, dy and grows by dw, dh. For example, `--demo "0,0,0,40"` shows the part 40 px taller. The app also glides Claude's arrow to the part.
 - `--wait 540` prints the answer, and stays under the 10-minute limit of one command. If it runs out (exit 2), set the row to NEEDS YOU, and read the answer later with `python3 tools/ask.py answers`.
 - Mac app only: to show the person where something is, glide Claude's arrow there: `python3 tools/app_drive.py cursor "#css"`. To see the running app: `python3 tools/app_drive.py shot /tmp/now.png`. Both need Python with Playwright.

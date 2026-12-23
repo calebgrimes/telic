@@ -153,13 +153,13 @@ def c_queue(html):
     fn = block(js, "function largeRule(", "\nfunction addNote(")
     out = node('const nid = (x) => x.uid || String(x.id);\n' + fn + 'console.log(queueBrief([{text: "a", where: "w", size: "small"}, {text: "b", size: "large"}]))')
     ok = (out.startswith("Batch of 2 change requests, large changes first") and out.index("(large) b") < out.index("(small) Pointed at: w")
-          and "ask the person one question in the app" in out and "Ledger rule" in out and 'save("queue"' in js)
+          and "ask the person one question in the app" in out and "Ledger rule" in out and 'saveList("queue", queue)' in js)
     return ok, out[:200]
 
 
 def c_send_timer(html):
     js = script(html)
-    need = ["window.__app.sendWait = 15000", "if (sending || !queue.length) return;", "held = true", "if (due && !sending && waitStops()) due = Date.now()",
+    need = ["window.__app.sendWait = 15000", "if (sending) return; dropDead(); if (!queue.length) return;", "held = true", "if (due && !sending && waitStops()) due = Date.now()",
             'id="pop-go" type="button"']
     miss = [n for n in need if n not in js and n not in html]
     miss += ["(an Add to queue button is left)"] if "Add to queue" in html else []
@@ -354,7 +354,7 @@ CHECKS = [
     ("feedback loop: --bg worker by name, comment hook, right-click menu", c_feedback, lambda h: h.replace('"onSendToClaude" in C', '"onSend" in C', 1).replace("C.onSendToClaude(", "C.onSend(", 1)),
     ("change brief carries the ledger rules, ask.py questions, and the right publish rule for each target", c_brief, lambda h: h.replace(" --wait 540", "", 1)),
     ("notes wait in a saved list and go as one batch, large changes first", c_queue, lambda h: h.replace('(b.size === "large") - (a.size === "large")', "0", 1)),
-    ("one Send; the notes go by themselves after 15 s, one send at a time, no retry loop", c_send_timer, lambda h: h.replace("if (sending || !queue.length) return;", "if (!queue.length) return;", 1)),
+    ("one Send; the notes go by themselves after 15 s, one send at a time, no retry loop", c_send_timer, lambda h: h.replace("if (sending) return; dropDead();", "dropDead();", 1)),
     ("the Haiku size check runs with no tools, settings or MCP servers", c_size, lambda h: h.replace('"--tools", "", ', "", 1)),
     ("drag select keeps the outermost parts; Shift-click builds a group", c_box_select, lambda h: h.replace(".filter((e) => !inside.has(e.parentElement))", "", 1)),
     ("drag select boxes have eight handles", c_handles, lambda h: h.replace("[1, .5], [1, 1], [.5, 1], ", "[1, 1], ", 1)),

@@ -19,7 +19,7 @@ TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from embed_feedback import point_key_or_exit  # one rule for the Point key in every script
 FILES = ["index.html", "verify.py", "changes.md", "intent.md", "README.md", "tools/ask.py",
-         "qa/fake.js", "qa/build_preview.py", "qa/desk.mjs", "qa/clicks.mjs", "qa/look_steps.mjs", "qa/quick_steps.mjs", "gitignore"]
+         "qa/fake.js", "qa/build_preview.py", "qa/desk.mjs", "qa/clicks.mjs", "qa/look_steps.mjs", "qa/quick_steps.mjs", "qa/queue_steps.mjs", "gitignore"]
 MAC_FILES = ["electron/main.js", "electron/preload.js", "electron/package.json", "electron/package.mjs", "tools/app_drive.py", "qa/mac_app.py"]
 CONNECT_FILES = ["tools/mcp_server.py"]
 RENAME = {"gitignore": ".gitignore"}  # kept without the dot in the kit, so it does not act on the kit's own repo
