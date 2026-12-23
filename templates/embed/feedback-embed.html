@@ -493,20 +493,20 @@ $("aflCancel").onclick = () => { $("aflBox").hidden = true; clearGroup(); };
 // ---- the notes: waiting (queue), sent, cleared (gone); old: rows of changes.md that this page does not know ----
 const SURFACE = (document.title || "page").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page";
 const TITLE = (document.title || "This page").replace(/\s+/g, " ").trim().slice(0, 60) || "This page";
-const notesIn = (k) => { const v = load(k, []); return Array.isArray(v) ? v.filter((x) => x && typeof x.text === "string") : []; };
+const notesIn = (k) => { const v = load(k, []), d = load("dead", []); return Array.isArray(v) ? v.filter((x) => x && typeof x.text === "string" && !d.includes(x.uid)) : []; }; // a deleted or edited note never comes back, also not from an old window
 let queue = notesIn("queue"), sent = notesIn("sent"), gone = notesIn("gone"), old = [], rows = {};
 let dead = new Set(load("dead", [])), trash = null; // dead: deleted ids, so an old row does not come back. trash: a delete that Undo can still take back, saved with its end time
 const savedTrash = () => { const t = load("trash", null); return t && Array.isArray(t.items) ? t : null; };
-const bootTrash = savedTrash()?.until;
+const WIN = (() => { try { return (sessionStorage.telicWin ||= Math.random().toString(36).slice(2)); } catch { return ""; } })(); // this window, also after a reload
 let due = 0, last = 0, sending = false, held = false, ready = false, flash = null, threadId = ""; // ready: the wait is over on the comments route, a click must send
 const API = (window.__afl = { sendWait: window.__afl_wait || 15000, undoWait: 10000, tidyWait: 120000 });
 // Another window of this page can have saved a note that this one never had: a save here keeps it. shortcut: that note shows here only after a reload.
-const known = new Set([...queue, ...sent, ...gone].map((x) => x.uid)), saveList = (k, l) => { const o = notesIn(k).filter((x) => !known.has(x.uid)); save(k, o.length ? [...o, ...l] : l); };
+const known = new Set([...queue, ...sent, ...gone].map((x) => x.uid)), saveList = (k, l) => { const o = notesIn(k).filter((x) => !known.has(x.uid)); save(k, [...l.filter((x) => !dead.has(x.uid)), ...o]); };
 const persist = () => {
   gone = gone.slice(-200); for (const x of [...queue, ...sent, ...gone, ...(trash?.items || []).map((t) => t.x)]) known.add(x.uid);
-  saveList("queue", queue); saveList("sent", sent); saveList("gone", gone); save("dead", [...new Set([...load("dead", []), ...dead])].slice(-500)); notesDirty();
+  dead = new Set([...new Set([...load("dead", []), ...dead])].slice(-500)); save("dead", [...dead]); saveList("queue", queue); saveList("sent", sent); saveList("gone", gone); notesDirty();
 };
-const saveRead = () => save("read", [...new Set([...load("read", []), ...read])].slice(-3000));
+const saveRead = () => { read = new Set([...new Set([...load("read", []), ...read])].slice(-3000)); save("read", [...read]); };
 // Another window, or another app, changed the shared Settings.
 function newSettings() { agent = SH.get("kit.agent") || agent; if (!MARKS[agent]) agent = "claude"; paintLook(); pkPaint(); setPaint(); drawPins(); drawReplies(false); }
 addEventListener("storage", (ev) => { if (!ev.key || SH_KEYS.includes(ev.key)) newSettings(); });
@@ -620,7 +620,7 @@ function clearThem(xs) { // cleared, not deleted: the conversation stays in Clea
 // It never moves while Requests is open, or with a reply half typed. One that the person brought back (keep) stays until they clear it. Failed, Dropped, Asks you and Answered always stay.
 let tidying = false;
 async function tidy() {
-  if (!$("aflReqPop").hidden) { 
+  if (!$("aflReqPop").hidden) {
     const L = $("aflList").getBoundingClientRect(); let ch = false; if (document.hidden) return;
     for (const li of $("aflList").querySelectorAll(".afl-row")) { // seen: the row itself is on the screen
       const q = li.getBoundingClientRect(), x = q.height && q.top < L.bottom - 8 && q.bottom > L.top + 8 ? sent.find((n) => n.uid === li.dataset.uid) : null;
@@ -642,8 +642,8 @@ async function tidy() {
 }
 function putBack(xs) { for (const x of xs) x.keep = true; gone = gone.filter((x) => !xs.includes(x)); old = old.filter((x) => !xs.includes(x)); sent.push(...xs); sel.clear(); endUndo(); after(); }
 function deleteThem(xs) { // the worker hears of it when Undo is over
-  if (!xs.length) return; if (!trash && savedTrash()?.until === bootTrash) trash = savedTrash(); flushTrash(); // also the delete from before a reload, but not one that is open in another window
-  const L = { queue, sent, gone, old }; trash = { items: xs.map((x) => ({ x, l: Object.keys(L).find((k) => L[k].includes(x)), run: !isAway(x) && !fin(x) })), until: Date.now() + API.undoWait }; save("trash", trash);
+  if (!xs.length) return; if (!trash && savedTrash()?.win === WIN) trash = savedTrash(); flushTrash(); // also the delete from before a reload, but not one that is open in another window
+  const L = { queue, sent, gone, old }; trash = { items: xs.map((x) => ({ x, l: Object.keys(L).find((k) => L[k].includes(x)), run: !isAway(x) && !fin(x) })), until: Date.now() + API.undoWait, win: WIN }; save("trash", trash);
   queue = queue.filter((x) => !xs.includes(x)); sent = sent.filter((x) => !xs.includes(x)); gone = gone.filter((x) => !xs.includes(x)); old = old.filter((x) => !xs.includes(x));
   offer(`Deleted ${xs.length}`, () => { if (!trash) return; for (const { x, l } of trash.items) (l === "queue" ? queue : l === "sent" ? sent : l === "gone" ? gone : old).push(x); trash = null; save("trash", null); if (queue.length) arm(); });
 }
