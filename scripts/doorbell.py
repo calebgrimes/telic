@@ -389,6 +389,14 @@ def stale(s, w):
     return not isinstance(rec, dict) or rec.get("id") != w.get("id") or rec.get("version") != version()
 
 
+def can_hear(claude, s):
+    """True when a ring reaches a worker that runs now, and starts none. An old-kit worker whose turn ended would be replaced, so it is False."""
+    if agent_id(s) != "claude":
+        return agent_running(pathlib.Path(s["project"]) / ".kit" / "agent.pid")
+    w = find_worker(claude, s["worker"]) if claude else None
+    return bool(w) and not (stale(s, w) and w.get("state") == "blocked")
+
+
 def wake_worker(claude, s, line, start_brief):
     """ONE step for the surface's one worker: type a line into it if it runs, else start it with the brief.
     Returns (action, detail): held, sent, unreached (detail = worker id), started (worker id), or error (text).

@@ -81,7 +81,7 @@ import TelicCore
     func next(_ i: Int) {
         guard i < steps.count else { try? FileManager.default.removeItem(at: root); print(fails == 0 ? "REQUESTS CHECK PASS" : "REQUESTS CHECK FAIL (\(fails))"); end(fails); return }
         steps[i](); c.refresh()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { next(i + 1) }   // SwiftUI moves the keyboard in its next pass
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { next(i + 1) }   // SwiftUI moves the keyboard in its next pass
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { next(0) }
 }

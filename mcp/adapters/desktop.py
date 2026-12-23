@@ -4,6 +4,8 @@ One surface = one store folder, ~/.config/telic/desktop/surfaces/<surface id>/ (
 TELIC_DESKTOP_DIR). The overlay writes there; the project folder in the config is only where the worker works.
   .kit/notes.json      the sent notes (the overlay is the only writer); .kit/threads/, .kit/whats-new.json, .kit/collected.json
   changes.md           the ledger: collect adds a WORKING row for each note, mark_done sets DONE (as the Blender surface does)
+                       A person's reply on a note that ended sets its row back to WORKING when the worker gets the reply, so the
+                       next mark_done is a new result for the overlay, also with the same words
   ask/<id>.json        questions; the overlay writes answer and answeredAt
 Everything else (collect, ask, answers, reply, mark_done, whats_new) works as in website.py and blender.py.
 For ask, `part` is a part id or a note id from collect_notes: the overlay shows the question at that part.
@@ -53,6 +55,33 @@ class Desktop(Blender):
             self.kit.mkdir(parents=True, exist_ok=True)
             return {"notes": [], "delivery": "pull: .kit/notes.json in the store folder, written by the overlay"}
         return super()._collect()
+
+    def replies(self):
+        new = super().replies()
+        again = self.reopen({r["note_id"] for r in new})
+        for r in new:
+            if r["note_id"] in again:
+                r["row"] = "WORKING again. Call mark_done when you end, also if the reply needed only words."
+        return new
+
+    def reopen(self, ids):
+        """Set the ended rows of these notes back to WORKING. Not for a note that the person deleted. Returns the ids set."""
+        if not ids or not self.ledger.is_file():
+            return set()
+        try:
+            gone = {str(n.get("id")) for n in self.saved() if isinstance(n, dict) and n.get("status") == "dropped"}
+            rows, lines = self.rows()
+            got = set()
+            for i, c in rows:
+                if c[0] in ids - gone and c[2].upper().startswith(("DONE", "FAIL", "DROPPED")):
+                    c[2] = "WORKING"
+                    lines[i] = "| " + " | ".join(c) + " |"
+                    got.add(c[0])
+            if got:
+                write_atomic(self.ledger, "\n".join(lines))
+            return got
+        except (OSError, ToolError):
+            return set()  # the reply is marked as read already, so the worker must still get it
 
     # ---- hand-off ------------------------------------------------------------------
 
@@ -120,6 +149,7 @@ class Desktop(Blender):
         if new:
             with open(seen_f, "a") as h:
                 h.write("".join(x + "\n" for x in new))
+        self.reopen(got)
         return sorted(got)
 
     def replies_waiting(self):

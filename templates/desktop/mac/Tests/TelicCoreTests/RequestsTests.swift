@@ -57,13 +57,13 @@ final class Desk {
     try! d.book.clear([d.key(away)], now: d.now)
     func ids(_ t: RequestTab) -> Set<String> { Set(RequestList(d.book.requests, tab: t, picked: []).rows.map(\.note.text)) }
     #expect(ids(.all) == ["waits", "works", "asks", "done", "fails"])
-    #expect(ids(.needs) == ["works", "asks"])            // a new reply, and a question
+    #expect(ids(.needs) == ["works", "asks", "done", "fails"])            // a new reply, a question, and two results that were not on the screen
     #expect(ids(.waiting) == ["waits"])
     #expect(ids(.working) == ["works", "asks"])
     #expect(ids(.finished) == ["done", "fails"])
     #expect(ids(.cleared) == ["away"])
     let l = RequestList(d.book.requests, tab: .all, picked: Set(d.book.requests.map(\.id)))
-    #expect(l.counts == [.all: 5, .needs: 2, .waiting: 1, .working: 2, .finished: 2, .cleared: 1])
+    #expect(l.counts == [.all: 5, .needs: 4, .waiting: 1, .working: 2, .finished: 2, .cleared: 1])
     #expect(l.sendable.count == 1 && l.clearable.count == 2 && l.restorable.count == 1 && l.all == true)
     #expect(RequestList(d.book.requests, tab: .all, picked: [d.key(wait)]).all == nil)
 }
@@ -105,7 +105,7 @@ final class Desk {
     d.asks(n.id)
     #expect(d.at(n)?.state == .asks && d.at(other)?.state == .working)
     #expect(d.book.talk(d.at(n)!, now: d.now).map(\.text).contains("Which one?"))
-    try d.book.reply(d.key(n), "B", now: d.now)
+    try d.book.reply(d.key(n), "B", answering: "q-1", now: d.now)
     #expect(d.store.questions(d.sf)[0].answer == "B" && d.store.thread(d.sf, note: n.id).isEmpty)
     #expect(d.at(n)?.state == .working && d.book.talk(d.at(n)!, now: d.now).suffix(2).map(\.text) == ["Which one?", "B"])
 }
@@ -296,7 +296,7 @@ final class Desk {
     let rows = notes.enumerated().filter { $0.offset < 35 && $0.offset != 3 }.map { "| \($0.element.id) | x | DONE | |" }.joined(separator: "\n")
     try writeAtomic(Data("## Rows\n| # | R | S | W |\n|---|---|---|---|\n\(rows)\n".utf8), to: s.ledgerURL("desktop"))
     try writeAtomic(Data(#"{"messages":[{"id":"a1","from":"agent","text":"old words","at":"2026-12-01T10:00:00Z"}]}"#.utf8), to: s.threadURL("desktop", note: notes[1].id))
-    var a = Store.AppState(); a.seen = ["d:desktop/\(notes[20].id)"]; try s.saveAppState(a)
+    var a = Store.AppState(); a.seen = ["d:desktop/\(notes[20].id)", "m:desktop/\(notes[1].id)/a1"]; try s.saveAppState(a)
     let notesBefore = try Data(contentsOf: s.notesURL("desktop"))
 
     let b = RequestBook(store: s, now: now)

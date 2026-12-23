@@ -138,6 +138,8 @@ BREAKS = {
                         "TV reply refuses a note id that is not a number and a text over 1,000 characters before it runs anything"),
     "tv replies parse": ("import adapters.fire_tv as f; f.FireTV.parse_replies = staticmethod(lambda out: [])",
                          "TV answers and collect hand over the person's thread replies, once each, as kind reply"),
+    "reopened row": ("import adapters.desktop as d; d.Desktop.reopen = lambda self, ids: set()",
+                     "a reply on an ended desktop note sets its row back to WORKING when answers gives it; a reply on a deleted note does not"),
     "desktop store": ("import adapters.desktop as d; d.Desktop.kit = property(lambda self: __import__('pathlib').Path(self.s['project']) / '.kit')",
                       "desktop collect reads the store's .kit/notes.json (not the project): the sent and waiting notes, valid, once each, with a WORKING row for each"),
     "question length": ("server.question_ok = lambda text, choices: None",
@@ -657,11 +659,31 @@ def desktop_checks(c, check, valid, tmp):
           lambda: not bad and not bad2 and f"| {ids[1]} |" in (store / "changes.md").read_text(encoding='utf-8')
           and f"DONE 4be91c0" in (store / "changes.md").read_text(encoding='utf-8') and (store / ".kit" / "whats-new.json").is_file()
           and not (tmp / "deskproj" / ".kit").exists())
+    nf = store / ".kit" / "notes.json"
+    before, rows = nf.read_text(encoding='utf-8'), (store / "changes.md").read_text(encoding='utf-8')
+
+    def says(mid):
+        t = json.loads(th.read_text(encoding='utf-8'))
+        t["messages"].append({"id": mid, "from": "person", "text": "Not right yet.", "at": "2026-12-19T15:20:00Z"})
+        th.write_text(json.dumps(t), encoding='utf-8')
+        return c.call("answers", {"surface": "test-desktop"})[0]["answers"]
+    nf.write_text(json.dumps({"notes": [dict(n, status="dropped") if n["id"] == ids[1] else n for n in json.loads(before)["notes"]]}), encoding='utf-8')
+    g = says("p2")
+    same = (store / "changes.md").read_text(encoding='utf-8') == rows
+    nf.write_text(before, encoding='utf-8')
+    g2 = says("p3")
+    row = next(x for x in (store / "changes.md").read_text(encoding='utf-8').splitlines() if x.startswith(f"| {ids[1]} |"))
+    check(BREAKS["reopened row"][1], lambda: same and len(g) == 1 and "row" not in g[0] and "| WORKING |" in row and "WORKING" in g2[0]["row"])
+    c.call("mark_done", {"surface": "test-desktop", "note_ids": [ids[1]], "commit": "4be91c0"})
 
 
 def desktop_wake_check(check, tmp, env, stub_calls):
     """server.py --wake: the one-shot the overlay runs. The line holds the surface name and a count, never note text."""
     before = len(stub_calls("--bg"))
+    r0 = subprocess.run([sys.executable, str(MCP / "server.py"), "--config", str(tmp / "surfaces.json"), "--wake", "test-desktop", "--if-running"],
+                        env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    check("server.py --wake --if-running starts no worker when none runs",
+          lambda: r0.returncode == 0 and '"not-running"' in r0.stdout and len(stub_calls("--bg")) == before)
     r = subprocess.run([sys.executable, str(MCP / "server.py"), "--config", str(tmp / "surfaces.json"), "--wake", "test-desktop", "--count", "2"],
                        env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
     b = stub_calls("--bg")

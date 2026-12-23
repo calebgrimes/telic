@@ -3,9 +3,10 @@ import Foundation
 /// Where one request is. The same words and rules as the embed page (templates/embed/feedback-embed.html, kindOf).
 public enum RequestState: String, Codable {
     case waiting, held, working, asks, answered, done, failed, dropped
-    public var finished: Bool { [.answered, .done, .failed, .dropped].contains(self) }
+    public var finished: Bool { self == .answered || ended }                      // what the Finished tab holds
+    public var ended: Bool { [.done, .failed, .dropped].contains(self) }          // Answered is not an end: more work can follow
 
-    /// - row: the ledger row now. - last: the newest message of the thread. - asked: a question of the worker is open on this request.
+    /// - row: the ledger row now. - last: the newest message of the thread. - asked: a question of the worker is open on this request, and no newer result replaced it.
     public static func of(queued: Bool, held: Bool = false, mark: Mark = Mark(), row: LedgerRow?, last: Store.Message? = nil, asked: Bool = false) -> RequestState {
         if queued { return held ? .held : .waiting }
         if asked { return .asks }
@@ -23,8 +24,10 @@ public struct Mark: Codable, Equatable {
     public var sentAt: String?
     public var end: RequestState?      // done, failed or dropped, once the ledger row said so
     public var endAt: String?          // when the overlay saw that; nil for a result from before this file
+    public var past: String?           // the time of its last result: a question from before it is no longer open
     public var base: String?           // the row at the time of a reply on a finished request: that same row is not a new result
     public var seen: Bool?             // the person saw the result
+    public var shown: Bool?            // the card of the result was on the screen: it is no longer news, but not read
     public var keep: Bool?             // brought back by the person: it does not clear by itself
     public var cleared: String?        // when it went to Cleared
     public var auto: Bool?             // it went there by itself, so a late reply brings it back
@@ -39,8 +42,9 @@ public struct Request: Identifiable, Equatable {
     public var state: RequestState
     public var cleared = false
     public var unread = 0              // new replies from the worker
-    public init(surface: String, note: Note, state: RequestState, cleared: Bool = false, unread: Int = 0) {
-        id = surface + "/" + note.id; self.surface = surface; self.note = note; self.state = state; self.cleared = cleared; self.unread = unread
+    public var news = false            // a result with no unread reply that was not on the screen yet
+    public init(surface: String, note: Note, state: RequestState, cleared: Bool = false, unread: Int = 0, news: Bool = false) {
+        id = surface + "/" + note.id; self.news = news; self.surface = surface; self.note = note; self.state = state; self.cleared = cleared; self.unread = unread
     }
     public var queued: Bool { state == .waiting || state == .held }
     public var part: String { note.parts.map(\.name).joined(separator: ", ") }
@@ -51,7 +55,7 @@ public enum RequestTab: String, CaseIterable {
     public func holds(_ r: Request) -> Bool {
         if self == .cleared || r.cleared { return self == .cleared && r.cleared }
         switch self {
-        case .needs: return r.state == .asks || r.unread > 0
+        case .needs: return r.state == .asks || r.unread > 0 || r.news
         case .waiting: return r.queued
         case .working: return !r.queued && !r.state.finished
         case .finished: return r.state.finished
@@ -68,7 +72,7 @@ public struct RequestList: Equatable {
         counts = Dictionary(uniqueKeysWithValues: RequestTab.allCases.map { t in (t, all.filter(t.holds).count) })
         picked = all.filter { ids.contains($0.id) }
         waiting = all.filter(\.queued)
-        finished = all.filter { !$0.cleared && $0.state.finished && $0.state != .answered }   // an answer in words can come before more work, so only a pick clears it
+        finished = all.filter { !$0.cleared && $0.state.ended }   // an answer in words can come before more work, so only a pick clears it
     }
     public var sendable: [Request] { picked.filter(\.queued) }
     public var clearable: [Request] { picked.filter { !$0.cleared && $0.state.finished } }
@@ -97,13 +101,13 @@ public final class RequestBook {
     public static let stopLine = "The person deleted this request. Stop this change, take back what is not finished, and set its row in changes.md to DROPPED. Go on with the other notes."
 
     struct Trash: Codable, Equatable {
-        struct Item: Codable, Equatable { var id: String; var note: Note?; var tell: Bool }   // note: from the queue, kept here until Undo is over
+        struct Item: Codable, Equatable { var id: String; var note: Note?; var tell: Bool; var row: String? }   // note: from the queue, kept here until Undo is over; row: the ledger row at the delete
         var until: String
         var items: [Item]
     }
     struct File: Codable, Equatable { var surface: String; var updated = ""; var requests: [String: Mark] = [:]; var trash: Trash? }
     struct Shelf { var file: File; var queue: [Note] = [], sent: [Note] = []; var ledger: [String: LedgerRow] = [:], threads: [String: [Store.Message]] = [:], questions: [Store.Question] = [] }
-    public struct Undo: Equatable { public var text: String; public var until: Date; var cleared: [String]? }   // cleared nil: a delete
+    public struct Undo: Equatable { public var text: String; public var until: Date; var cleared: [String: Mark]?; var read: [String] = [] }   // cleared: the marks from before (nil: a delete); read: the keys that the clear marked as read
 
     public let store: Store
     public private(set) var requests: [Request] = []
@@ -111,15 +115,14 @@ public final class RequestBook {
     public private(set) var held = false          // the last send failed: nothing goes until the person presses Send or adds a note
     public private(set) var trouble: String?      // a failure that no caller could show; `takeTrouble` reads it once
     private var shelves: [String: Shelf] = [:]
-    private var seenList: [String], seen: Set<String>
-    private var rings = Set<String>()
+    public private(set) var notice: String?       // stays, also after a restart, until `closeNotice`
+    private var seenList: [String] = [], seen = Set<String>(), seenRead = false
+    private var rings: [String: Bool] = [:]       // surface: a worker may start for it (false: only a stop message, for a worker that runs)
     private var cache: [String: (stamp: String, value: Any)] = [:]
-    private let firstRun: Bool
+    private var firstRun = false
 
     public init(store: Store, now: Date = Date()) {
         self.store = store
-        firstRun = !FileManager.default.fileExists(atPath: store.appStateURL.path)
-        seenList = store.appState().seen; seen = Set(seenList)
         refresh(now: now)
         if firstRun, !requests.isEmpty { save { try saveSeen() } }
     }
@@ -128,12 +131,15 @@ public final class RequestBook {
 
     public func takeTrouble() -> String? { defer { trouble = nil }; return trouble }
     /// The surfaces whose worker must hear of something (a reply, a stop), once each.
-    public func takeRings() -> [String] { defer { rings = [] }; return rings.sorted() }
+    public func takeRings() -> [String] { defer { rings = [:] }; return rings.keys.sorted() }
+    /// The surfaces of the next `takeRings` that only have a stop message: no worker starts for it.
+    public var stopRings: Set<String> { Set(rings.filter { !$0.value }.keys) }
+    public func closeNotice() { notice = nil; save { try saveSeen() } }
     public func request(_ id: String) -> Request? { requests.first { $0.id == id } }
     public func messages(_ r: Request) -> [Store.Message] { shelves[r.surface]?.threads[r.note.id] ?? [] }
     public func row(_ r: Request) -> LedgerRow? { shelves[r.surface]?.ledger[r.note.id] }
     public func resultSeen(_ r: Request) -> Bool { seen.contains("d:" + r.id) }
-    public func question(_ r: Request) -> Store.Question? { shelves[r.surface].flatMap { s in s.questions.first { $0.answer == nil && owner($0, s)?.id == r.note.id } } }
+    public func question(_ r: Request) -> Store.Question? { shelves[r.surface].flatMap { s in s.questions.first { asks($0, r.note.id, s) } } }
     /// Open questions with no request to show them on: they can only be a card.
     public var looseQuestions: [(surface: String, question: Store.Question)] {
         shelves.sorted { $0.key < $1.key }.flatMap { k, s in s.questions.filter { q in q.answer == nil && owner(q, s) == nil && !isNoteID(q.point) }.map { (k, $0) } }
@@ -142,18 +148,21 @@ public final class RequestBook {
     /// Read the worker's files again. Returns the requests that ended since the last look.
     @discardableResult
     public func refresh(now: Date) -> [Request] {
-        for name in store.surfaces() where shelves[name] == nil { shelves[name] = load(name, now: now) }
+        // A file that cannot be read now (no access, a disk fault) is tried again at the next look.
+        for name in store.surfaces() where shelves[name] == nil { do { shelves[name] = try load(name, now: now) } catch { trouble = "\(name) cannot be read now: \(error.localizedDescription)" } }
         var ended: [String] = []
         for name in shelves.keys.sorted() {
             read(name)
             save {
                 try change(name) { s in
                     for n in s.sent where n.status != "dropped" {
+                        let open = s.file.requests[n.id].map { $0.cleared != nil && $0.end == nil && $0.base != nil } == true   // cleared while Answered
                         if observe(n.id, &s, now: now) { ended.append(name + "/" + n.id) }
                         guard let m = s.file.requests[n.id], m.cleared != nil else { continue }
-                        // A late reply brings back a request that went by itself; an open question brings back any.
-                        let late = m.auto == true && unread(name, n.id, s) > 0
-                        if late || s.questions.contains(where: { $0.answer == nil && owner($0, s)?.id == n.id }) {
+                        // A late reply brings back a request that went by itself, or that had no end. For the second one, a row that moved does too.
+                        // An open question brings back any.
+                        let late = (m.auto == true || open) && unread(name, n.id, s) > 0, moved = open && m.base == nil
+                        if late || moved || s.questions.contains(where: { asks($0, n.id, s) }) {
                             s.file.requests[n.id]!.cleared = nil; s.file.requests[n.id]!.auto = nil; s.file.requests[n.id]!.seen = nil
                         }
                     }
@@ -171,36 +180,56 @@ public final class RequestBook {
             s.queue.map { Request(surface: name, note: $0, state: .of(queued: true, held: held, row: nil)) }
             + s.sent.filter { $0.status != "dropped" }.map { n in
                 let m = s.file.requests[n.id] ?? Mark()
-                return Request(surface: name, note: n, state: state(n, s), cleared: m.cleared != nil, unread: unread(name, n.id, s))
+                let st = state(n, s), un = unread(name, n.id, s)
+                return Request(surface: name, note: n, state: st, cleared: m.cleared != nil, unread: un,
+                               news: (st == .done || st == .failed) && un == 0 && m.seen != true && m.shown != true && m.cleared == nil)
             }
         }.sorted { ($0.note.created, $0.id) > ($1.note.created, $1.id) }
     }
 
     private func state(_ n: Note, _ s: Shelf) -> RequestState {
         .of(queued: false, mark: s.file.requests[n.id] ?? Mark(), row: s.ledger[n.id], last: s.threads[n.id]?.last,
-            asked: s.questions.contains { $0.answer == nil && owner($0, s)?.id == n.id })
+            asked: s.questions.contains { asks($0, n.id, s) })
     }
 
-    /// The first look at a surface. A file that is damaged goes aside under another name, so nothing writes over it.
-    private func load(_ name: String, now: Date) -> Shelf {
-        var s = Shelf(file: File(surface: name))
-        func aside<T>(_ url: URL, _ empty: T, _ get: () throws -> T) -> T {
-            do { return try get() } catch {
-                let to = url.deletingLastPathComponent().appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".damaged-\(Int(now.timeIntervalSince1970)).json")
-                try? FileManager.default.moveItem(at: url, to: to)
-                trouble = "\(url.lastPathComponent) was damaged. It is kept as \(to.lastPathComponent)"
-                return empty
-            }
+    /// This question is open on this request. A result that is newer than the question replaces it: the worker went on without the answer.
+    private func asks(_ q: Store.Question, _ id: String, _ s: Shelf) -> Bool {
+        guard q.answer == nil, owner(q, s)?.id == id else { return false }
+        guard let past = Clock.date(s.file.requests[id]?.past) else { return true }
+        return past <= (Clock.date(q.created) ?? .distantPast)
+    }
+
+    /// Read a file. A damaged one goes aside under another name, so nothing writes over it, and the panel says so. A read error throws: it can pass.
+    private func aside<T>(_ url: URL, _ empty: T, now: Date, _ get: () throws -> T) throws -> T {
+        do { return try get() } catch let e as Store.Damaged {
+            let to = url.deletingLastPathComponent().appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".damaged-\(Int(now.timeIntervalSince1970)).json")
+            try FileManager.default.moveItem(at: url, to: to)
+            trouble = "\(e.file) was damaged. It is kept as \(to.lastPathComponent)"
+            notice = [notice, trouble].compactMap { $0 }.joined(separator: "\n")
+            return empty
         }
-        s.queue = aside(store.queueURL(name), []) { try store.notes(at: store.queueURL(name)) }
-        s.sent = aside(store.notesURL(name), []) { try store.notes(at: store.notesURL(name)) }
-        let url = store.requestsURL(name)
-        if FileManager.default.fileExists(atPath: url.path) {
-            s.file = aside(url, s.file) { try JSONDecoder().decode(File.self, from: Data(contentsOf: url)) }
-        } else {
+    }
+
+    private func readSeen(now: Date) throws {
+        guard !seenRead else { return }
+        let none = !FileManager.default.fileExists(atPath: store.appStateURL.path)
+        let a = try aside(store.appStateURL, Store.AppState(), now: now) { try Store.decode(Store.AppState.self, store.appStateURL) ?? Store.AppState() }
+        firstRun = none; seenRead = true
+        seenList = a.seen; seen = Set(seenList); notice = [a.notice, notice].compactMap { $0 }.joined(separator: "\n"); if notice == "" { notice = nil }
+    }
+
+    /// The first look at a surface.
+    private func load(_ name: String, now: Date) throws -> Shelf {
+        try readSeen(now: now)
+        let was = notice
+        defer { if notice != was || notice != nil && !FileManager.default.fileExists(atPath: store.appStateURL.path) { save { try saveSeen() } } }
+        var s = Shelf(file: File(surface: name))
+        s.queue = try aside(store.queueURL(name), [], now: now) { try store.notes(at: store.queueURL(name)) }
+        s.sent = try aside(store.notesURL(name), [], now: now) { try store.notes(at: store.notesURL(name)) }
+        if let f = try aside(store.requestsURL(name), nil, now: now, { try Store.decode(File.self, store.requestsURL(name)) }) { s.file = f } else {
             old(name, &s, now: now)
             // Written at once: at the next start, "the newest 30" would be other notes.
-            if !s.sent.isEmpty { save { try write(s.file, name) } }
+            if !s.sent.isEmpty { try write(s.file, name) }
         }
         // No memory file at all: old answers are history, not news. Questions stay, since they still wait for an answer.
         if firstRun { for n in s.sent { note(seen: name, n.id, last: store.thread(name, note: n.id)) } }
@@ -212,16 +241,17 @@ public final class RequestBook {
     }
 
     /// The data of a version with no requests.json. That version showed only the newest 30 sent notes: a finished one below them goes to Cleared,
-    /// and its old messages are history, not news. A result whose card the person closed counts as seen.
+    /// but one with a reply that the person did not see stays in the list. A result whose card the person closed counts as seen.
     private func old(_ name: String, _ s: inout Shelf, now: Date) {
         let ledger = store.ledger(name)
         for (i, n) in s.sent.enumerated() {
-            let hidden = i < s.sent.count - 30
-            if hidden { note(seen: name, n.id, last: store.thread(name, note: n.id)) }
             guard let end = ledger[n.id]?.end else { continue }
+            let last = store.thread(name, note: n.id).last { $0.from == "agent" }
+            let unread = !firstRun && last.map { !seen.contains("m:\(name)/\(n.id)/\($0.id)") } == true
             var m = Mark(); m.end = end
+            if ledger[n.id]!.status.contains("(assumed") { m.past = Clock.iso(now) }      // it went on without the answer
             m.seen = firstRun || seen.contains("d:\(name)/\(n.id)") ? true : nil
-            if hidden { m.cleared = Clock.iso(now) }
+            if i < s.sent.count - 30, !unread { m.cleared = Clock.iso(now) }
             s.file.requests[n.id] = m
         }
     }
@@ -264,11 +294,11 @@ public final class RequestBook {
         var m = s.file.requests[id] ?? Mark()
         defer { if m != (s.file.requests[id] ?? Mark()) { s.file.requests[id] = m } }
         guard let end = row.end else {                         // the worker works on it (again)
-            if m.end != nil || m.base != nil { m.end = nil; m.endAt = nil; m.base = nil; m.seen = nil }
+            if m.end != nil || m.base != nil { m.end = nil; m.endAt = nil; m.base = nil; m.seen = nil; m.shown = nil }
             return false
         }
         if row.raw == m.base || m.end == end { return false }
-        m.end = end; m.endAt = Clock.iso(now); m.base = nil; m.seen = nil
+        m.end = end; m.endAt = Clock.iso(now); m.past = m.endAt; m.base = nil; m.seen = nil; m.shown = nil
         return true
     }
 
@@ -300,7 +330,7 @@ public final class RequestBook {
         try writeAtomic(try Limits.encoder().encode(f), to: store.requestsURL(name))
     }
     private func save(_ f: () throws -> Void) { do { try f() } catch { trouble = "Not saved: \(error.localizedDescription)" } }
-    private func saveSeen() throws { var a = Store.AppState(); a.seen = seenList; try store.saveAppState(a) }
+    private func saveSeen() throws { var a = Store.AppState(); a.seen = seenList; a.notice = notice; try store.saveAppState(a) }
     private func add(seen keys: [String]) -> Bool { let new = keys.filter { seen.insert($0).inserted }; seenList += new; return !new.isEmpty }
     @discardableResult private func note(seen name: String, _ id: String, last ms: [Store.Message]) -> Bool {
         add(seen: ["d:\(name)/\(id)"] + (ms.last { $0.from == "agent" }.map { ["m:\(name)/\(id)/\($0.id)"] } ?? []))
@@ -310,7 +340,7 @@ public final class RequestBook {
     }
 
     public func add(_ n: Note, surface: String) throws {
-        if shelves[surface] == nil { shelves[surface] = load(surface, now: Date()) }
+        if shelves[surface] == nil { shelves[surface] = try load(surface, now: Date()) }
         try change(surface) { $0.queue.append(n) }
         held = false; list()
     }
@@ -351,29 +381,38 @@ public final class RequestBook {
         list()
     }
 
-    /// These rows were on the screen: a Done one with no unread reply counts as seen.
+    /// The card of this result is on the screen: it is no longer news. It does not count as read.
+    public func showed(_ id: String) {
+        guard let r = request(id), r.news else { return }
+        save { try change(r.surface) { $0.file.requests[r.note.id]?.shown = true } }
+        list()
+    }
+
+    /// These rows were on the screen: a result with no unread reply counts as seen.
     public func saw(_ ids: [String]) {
         for (name, notes) in groups(ids) {
             save { try change(name) { s in
-                for r in requests where r.surface == name && notes.contains(r.note.id) && r.state == .done && r.unread == 0 { s.file.requests[r.note.id]?.seen = true }
+                for r in requests where r.surface == name && notes.contains(r.note.id) && (r.state == .done || r.state == .failed) && r.unread == 0 { s.file.requests[r.note.id]?.seen = true }
             } }
         }
+        list()
     }
 
-    /// The person's reply, or the answer when the worker has a question open. It throws the reason when nothing was saved.
+    /// The person's reply. It goes to the thread, and the worker hears of it. `answering`: the question that was on show where the person
+    /// typed or picked; then the words are its answer. It throws the reason when nothing was saved.
     /// A reply on a finished or cleared request opens it again.
-    public func reply(_ id: String, _ text: String, now: Date) throws {
+    public func reply(_ id: String, _ text: String, answering: String? = nil, now: Date) throws {
         guard let r = request(id), !r.queued else { throw NSError(domain: "telic", code: 6, userInfo: [NSLocalizedDescriptionKey: "That request is gone."]) }
-        if let q = question(r) {
+        if let q = question(r), q.id == answering {
             try store.answer(r.surface, question: q.id, text: text, now: now)
         } else {
             let raw = store.ledger(r.surface)[r.note.id]?.raw
             try store.addPersonMessage(r.surface, note: r.note.id, text: text, now: now)
-            rings.insert(r.surface)
+            rings[r.surface] = true
             markRead(id)
-            if r.cleared || r.state.finished {
+            if r.cleared || r.state.finished || shelves[r.surface]?.file.requests[r.note.id]?.end != nil {
                 save { try change(r.surface) { s in
-                    var m = Mark(); m.sentAt = s.file.requests[r.note.id]?.sentAt; m.base = raw
+                    var m = Mark(); m.sentAt = s.file.requests[r.note.id]?.sentAt; m.base = raw; m.past = s.file.requests[r.note.id]?.past
                     s.file.requests[r.note.id] = m
                 } }
                 if seen.remove("d:" + id) != nil { seenList.removeAll { $0 == "d:" + id }; save { try saveSeen() } }   // its next result shows a card again
@@ -394,9 +433,10 @@ public final class RequestBook {
         let go = requests.filter { ids.contains($0.id) && !$0.cleared && $0.state.finished }
         guard !go.isEmpty else { return }
         finishDeletes(now: nil)
+        let marks = Dictionary(uniqueKeysWithValues: go.map { ($0.id, shelves[$0.surface]?.file.requests[$0.note.id] ?? Mark()) }), before = seenList.count
         for (name, notes) in groups(go.map(\.id)) { try change(name) { s in for id in notes { s.move(id, now, auto: false) } } }
         list(); go.forEach { markRead($0.id) }
-        undo = Undo(text: "Cleared \(go.count)", until: now.addingTimeInterval(Self.undoWait), cleared: go.map(\.id))
+        undo = Undo(text: "Cleared \(go.count)", until: now.addingTimeInterval(Self.undoWait), cleared: marks, read: Array(seenList.dropFirst(before)))
     }
 
     /// Back to the list. It stays there until the person clears it.
@@ -417,7 +457,7 @@ public final class RequestBook {
         for (name, notes) in groups(ids) {
             try change(name) { s in
                 s.file.trash = Trash(until: Clock.iso(until.addingTimeInterval(0.999)), items: go.filter { $0.surface == name }.map {
-                    .init(id: $0.note.id, note: $0.queued ? $0.note : nil, tell: !$0.queued && !$0.cleared && !$0.state.finished) })
+                    .init(id: $0.note.id, note: $0.queued ? $0.note : nil, tell: !$0.queued && !$0.cleared && !$0.state.ended, row: s.ledger[$0.note.id]?.raw) })
                 s.queue.removeAll { notes.contains($0.id) }
                 for i in s.sent.indices where notes.contains(s.sent[i].id) { s.sent[i].status = "dropped" }
             }
@@ -427,8 +467,13 @@ public final class RequestBook {
 
     public func undoLast() throws {
         guard let u = undo else { return }
-        if let ids = u.cleared { try bringBack(ids) } else {
+        if let marks = u.cleared {                              // as it was, unread marks too; it stays until the person clears it
+            for (name, notes) in groups(Array(marks.keys)) { try change(name) { s in for id in notes { s.file.requests[id] = marks[name + "/" + id]; s.file.requests[id]!.keep = true } } }
+            seen.subtract(u.read); seenList.removeAll { u.read.contains($0) }; save { try saveSeen() }
+        } else {
             for name in shelves.keys.sorted() {
+                // The worker was rung for these when they went out, and it can have looked while they were away.
+                let has = collected(name), again = shelves[name]!.file.trash?.items.contains { $0.note == nil && has?.contains($0.id) != true && shelves[name]!.ledger[$0.id] == nil } == true
                 try change(name, last: true) { s in
                     guard let t = s.file.trash else { return }
                     let ids = Set(t.items.map(\.id))
@@ -436,9 +481,16 @@ public final class RequestBook {
                     for i in s.sent.indices where ids.contains(s.sent[i].id) { s.sent[i].status = "sent" }
                     s.file.trash = nil
                 }
+                if again { rings[name] = true }
             }
         }
         undo = nil; list()
+    }
+
+    /// The notes that a worker took, or nil when the file cannot be read (then it can be any note).
+    private func collected(_ name: String) -> Set<String>? {
+        guard let d = try? Store.data(store.collectedURL(name)) else { return FileManager.default.fileExists(atPath: store.collectedURL(name).path) ? nil : [] }
+        return ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["ids"].flatMap { $0 as? [String] }.map(Set.init)
     }
 
     /// End each delete whose Undo is over (now nil: all of them). Also a delete from before a restart.
@@ -446,12 +498,12 @@ public final class RequestBook {
         for name in shelves.keys.sorted() {
             guard let t = shelves[name]?.file.trash, now == nil || now! >= (Clock.date(t.until) ?? .distantPast) else { continue }
             if undo?.cleared == nil { undo = nil }
-            let has = Set(((try? JSONSerialization.jsonObject(with: Data(contentsOf: store.collectedURL(name)))) as? [String: Any])?["ids"] as? [String] ?? [])
-                .union(store.ledger(name).keys)
+            let has = collected(name), rows = store.ledger(name)      // read now: the worker can have ended it since the delete
             var stay = Set<String>()
-            for i in t.items where i.tell && has.contains(i.id) {
+            for i in t.items where i.tell && (has?.contains(i.id) != false || rows[i.id] != nil) {
+                if let r = rows[i.id], r.end != nil, r.raw != i.row { continue }
                 stay.insert(i.id)
-                do { try store.addPersonMessage(name, note: i.id, text: Self.stopLine); rings.insert(name) }
+                do { try store.addPersonMessage(name, note: i.id, text: Self.stopLine); rings[name] = rings[name] ?? false }
                 catch { trouble = "Deleted here, but Claude did not hear it: \(error.localizedDescription)" }
             }
             let out = t.items.filter { !stay.contains($0.id) }
@@ -522,7 +574,6 @@ public final class RequestBook {
 extension RequestBook.Shelf {
     mutating func move(_ id: String, _ now: Date, auto: Bool) {
         var m = file.requests[id] ?? Mark()
-        if m.end == nil { m.end = ledger[id]?.end; m.base = nil }   // an answer in words: the result before it counts
         m.cleared = Clock.iso(now); m.auto = auto ? true : nil; m.keep = nil
         file.requests[id] = m
     }

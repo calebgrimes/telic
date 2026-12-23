@@ -58,13 +58,19 @@ public struct Store {
 
     struct Envelope: Codable { var surface: String; var updated: String; var notes: [Note] }
 
-    /// The notes in a file. No file is no notes; a damaged file throws, so that no one writes over it.
-    func notes(at url: URL) throws -> [Note] {
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        do { return try JSONDecoder().decode(Envelope.self, from: Data(contentsOf: url)).notes } catch {
-            throw NSError(domain: "telic", code: 4, userInfo: [NSLocalizedDescriptionKey: "\(url.lastPathComponent) is damaged. Nothing was written."])
-        }
+    /// The bytes of a file, or nil when there is no file. Any other failure throws: "cannot be read now" is never "empty".
+    static func data(_ url: URL) throws -> Data? {
+        do { return try Data(contentsOf: url) } catch CocoaError.fileReadNoSuchFile { return nil }
     }
+    /// The words in the file are not the form that it must have. Another error (no access, a disk fault) can pass.
+    struct Damaged: LocalizedError { var file: String; var errorDescription: String? { "\(file) is damaged. Nothing was written." } }
+    static func decode<T: Decodable>(_ type: T.Type, _ url: URL) throws -> T? {
+        guard let d = try data(url) else { return nil }
+        do { return try JSONDecoder().decode(type, from: d) } catch { throw Damaged(file: url.lastPathComponent) }
+    }
+
+    /// The notes in a file. No file is no notes; a damaged file throws, so that no one writes over it.
+    func notes(at url: URL) throws -> [Note] { try Store.decode(Envelope.self, url)?.notes ?? [] }
 
     // The queue: notes that wait for the debounce. Private to the overlay (the server never reads it).
     public func queue(_ surface: String) -> [Note] { (try? notes(at: queueURL(surface))) ?? [] }
@@ -126,8 +132,8 @@ public struct Store {
     /// No file is no messages. A damaged file throws, so that it is never taken for "no reply".
     public func readThread(_ surface: String, note: String) throws -> [Message] {
         let url = threadURL(surface, note: note)
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        guard let o = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any], let ms = o["messages"] as? [[String: Any]] else {
+        guard let d = try Store.data(url) else { return [] }
+        guard let o = try JSONSerialization.jsonObject(with: d) as? [String: Any], let ms = o["messages"] as? [[String: Any]] else {
             throw NSError(domain: "telic", code: 2, userInfo: [NSLocalizedDescriptionKey: "The messages could not be read."])
         }
         return ms.compactMap { m in
@@ -187,7 +193,11 @@ public struct Store {
     }
 
     // The overlay's own memory: which agent messages and DONE stamps the person has seen.
-    public struct AppState: Codable, Equatable { public var seen: [String] = []; public init() {} }
+    public struct AppState: Codable, Equatable {
+        public var seen: [String] = []
+        public var notice: String?       // what the panel says until the person closes it (a damaged file that was set aside)
+        public init() {}
+    }
     public func appState() -> AppState {
         guard let d = try? Data(contentsOf: appStateURL), let s = try? JSONDecoder().decode(AppState.self, from: d) else { return AppState() }
         return s

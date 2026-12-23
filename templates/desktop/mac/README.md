@@ -20,7 +20,7 @@ The app does not ask. If Accessibility is off, it shows one card with the pane n
 
 ## Requests
 One panel holds every request: **Requests** in the menu bar menu, or a click on the chip. It opens in the top right corner of the screen; drag it where you want it.
-- **Tabs with counts:** All, For you (Claude asks you, or has a new reply), Waiting, Working, Finished, Cleared. The number in the menu bar is the count of For you.
+- **Tabs with counts:** All, For you (Claude asks you, has a new reply, or has a result that you did not see yet), Waiting, Working, Finished, Cleared. The number in the menu bar is the count of For you.
 - **A click on a row** opens its conversation in the same panel: your words, the replies, the questions, what happened, and a reply field. A reply on a finished or cleared request opens it again.
 - **Check boxes** pick requests. **Send** sends only those; the rest keep waiting. **Clear** moves finished ones to Cleared, with their conversations. **Bring back** puts them in the list again.
 - **Delete** can be undone for 10 seconds. After that, the worker that has the request gets a message to stop.

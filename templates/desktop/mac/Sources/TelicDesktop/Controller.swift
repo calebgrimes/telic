@@ -261,6 +261,7 @@ final class Controller: NSObject, OverlayDelegate {
                 if name == "talk-failed" { desk.box(id(text)).text = "It is in the Media folder"; desk.box(id(text)).error = "Not saved: The thread file is damaged. Nothing was written." }
                 shot(name); desk.backToList()
             }
+            desk.model.notice = "queue.json was damaged. It is kept as queue.damaged-1800000000.json"; snap("requests-notice", RequestsView(m: desk.model, c: desk)); desk.model.notice = nil
             desk.model.requests = []; desk.model.tab = .all; snap("requests-empty", RequestsView(m: desk.model, c: desk))
             let sample = [
                 CardItem(id: "1", kind: .reply, surface: "s", note: "n", text: "I'll make the widgets follow the screen size, so they stop overlapping on the laptop screen alone.", part: "Usage widget", app: "Übersicht", you: "the usage widgets are overlapping when my macbook is unplugged"),
@@ -749,7 +750,7 @@ final class Controller: NSObject, OverlayDelegate {
         case .counting(let s): model.seconds = s
         case .fire: send(nil)
         }
-        if panelOpen { if model.open == nil, listPanel?.occlusionState.contains(.visible) == true { book.saw(model.sight.visible) } }
+        if panelOpen { look() }
         else { book.tidy(now: now, drafts: Set(boxes.filter { $0.value.typed }.keys)) }
         if model.status != nil, Date() > statusUntil, count == 0 { model.status = nil }
         let m = Self.modified(store.routesURL)
@@ -796,7 +797,8 @@ final class Controller: NSObject, OverlayDelegate {
 
     /// Ring the surface's worker: the same wake path as the MCP tool (mcp/server.py --wake). A count only, never note text.
     /// `failed`: called with the reason when the worker did not hear it.
-    func wake(surface: String, count: Int, failed: ((String) -> Void)? = nil) {
+    /// `stop`: only a stop message waits, so a worker that does not run stays off.
+    func wake(surface: String, count: Int, stop: Bool = false, failed: ((String) -> Void)? = nil) {
         if ProcessInfo.processInfo.environment["TELIC_NO_WAKE"] != nil || isDrawing { setStatus("✖", "not rung (wake is off)", good: false, seconds: 8); failed?("wake is off"); return }
         guard let server = serverPath() else {
             setStatus("✖", "not rung: no kit folder. Set kit_dir in settings.json", good: false, seconds: 12); failed?("no kit folder"); return
@@ -804,20 +806,20 @@ final class Controller: NSObject, OverlayDelegate {
         DispatchQueue.global().async { [weak self] in
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            p.arguments = ["python3", server, "--wake", surface, "--count", String(count)]
+            p.arguments = ["python3", server, "--wake", surface, "--count", String(count)] + (stop ? ["--if-running"] : [])
             var env = ProcessInfo.processInfo.environment
             env["PATH"] = ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin", "/usr/bin", "/bin", env["PATH"] ?? ""].joined(separator: ":")
             p.environment = env
             let out = Pipe(); p.standardOutput = out; p.standardError = Pipe()
-            var result = "not rung"
+            var result = "not rung", heard = "rung"
             do {
                 try p.run()
                 DispatchQueue.global().asyncAfter(deadline: .now() + 90) { if p.isRunning { p.terminate() } }
                 p.waitUntilExit()
                 let text = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                if p.terminationStatus == 0 { result = "" } else if let r = text.range(of: #""error": ?"([^"]*)""#, options: .regularExpression) { result = "not rung: " + String(text[r].dropFirst(9).dropLast()) } else { result = "not rung (exit \(p.terminationStatus))" }
+                if p.terminationStatus == 0 { result = ""; if text.contains("\"not-running\"") { heard = "no worker to stop" } } else if let r = text.range(of: #""error": ?"([^"]*)""#, options: .regularExpression) { result = "not rung: " + String(text[r].dropFirst(9).dropLast()) } else { result = "not rung (exit \(p.terminationStatus))" }
             } catch { result = "not rung: \(error.localizedDescription)" }
-            DispatchQueue.main.async { self?.setStatus(result.isEmpty ? "✔" : "✖", result.isEmpty ? "rung" : String(result.prefix(90)), good: result.isEmpty, seconds: result.isEmpty ? 8 : 20)
+            DispatchQueue.main.async { self?.setStatus(result.isEmpty ? "✔" : "✖", result.isEmpty ? heard : String(result.prefix(90)), good: result.isEmpty, seconds: result.isEmpty ? 8 : 20)
                 if !result.isEmpty { failed?(String(result.prefix(90))) } }
         }
     }
@@ -840,6 +842,15 @@ final class Controller: NSObject, OverlayDelegate {
             p.orderFrontRegardless()
         } else { p.orderOut(nil) }
     }
+
+    /// The rows on the screen count as seen once the person leaves the tab or the panel, so a row does not go out of For you under the eyes.
+    private var sighted: (tab: RequestTab, rows: Set<String>) = (.all, [])
+    private func look() {
+        guard panelOpen, model.open == nil else { return }
+        if sighted.tab != model.tab { saw(); sighted.tab = model.tab; return }     // the new tab is measured at the next look
+        if listPanel?.occlusionState.contains(.visible) == true { sighted.rows.formUnion(model.sight.visible) }
+    }
+    private func saw() { if !sighted.rows.isEmpty { book.saw(Array(sighted.rows)); sighted.rows = [] } }
 
     private var panelOpen: Bool { listPanel?.isVisible == true }
 
@@ -923,6 +934,8 @@ final class Controller: NSObject, OverlayDelegate {
         ringWorkers()
         if let t = book.takeTrouble() { setStatus("✖", t, good: false, seconds: 15) }
 
+        if model.notice != book.notice { model.notice = book.notice }
+
         // The panel. A value is set only when it changed, so an open panel is not drawn again each second.
         if model.requests != book.requests { model.requests = book.requests }
         let ids = Set(book.requests.map(\.id))
@@ -970,8 +983,9 @@ final class Controller: NSObject, OverlayDelegate {
 
     /// Ring each worker that must hear of something. If it did not hear a reply, the request says so.
     private func ringWorkers(for id: String? = nil) {
+        let stops = book.stopRings
         for surface in book.takeRings() {
-            wake(surface: surface, count: 1) { [weak self] why in
+            wake(surface: surface, count: 1, stop: stops.contains(surface)) { [weak self] why in
                 guard let self, let id, id.hasPrefix(surface + "/"), let b = self.boxes[id], b.error == nil else { return }
                 b.error = "Saved, but Claude did not hear it yet: \(why)"
             }
@@ -1024,6 +1038,7 @@ final class Controller: NSObject, OverlayDelegate {
             p.setFrameOrigin(cardOrigin(item, size: p.frame.size, slot: i, tail: tail))
             placed[item.id] = p.frame.origin
             p.orderFrontRegardless()
+            if item.kind == .done { book.showed("\(item.surface)/\(item.note)") }
             cards[item.id] = (p, item, box, tail)
             if !firstRefresh, !notified.contains(item.id) {
                 notified.insert(item.id)
@@ -1199,7 +1214,9 @@ extension Controller: RequestActions {
         refresh()
     }
     func backToList() { zoomPicture(nil, beside: nil); model.open = nil; model.panelError = nil; listPanel?.makeFirstResponder(nil) }
+    func closeNotice() { book.closeNotice(); refresh() }
     func closeRequests() {
+        look(); saw()
         zoomPicture(nil, beside: nil); listPanel?.orderOut(nil); model.open = nil; model.picked = []; model.cursor = nil; model.panelError = nil
         wait.restart(now: Date()); refresh()
     }
@@ -1228,7 +1245,7 @@ extension Controller: RequestActions {
 
     func reply(_ id: String, _ text: String) -> String? {
         let again = book.request(id).map { $0.cleared || $0.state.finished } == true
-        do { try book.reply(id, text, now: Date()) } catch { return "Not saved: \(error.localizedDescription)" }
+        do { try book.reply(id, text, answering: model.open == id ? model.question?.id : nil, now: Date()) } catch { return "Not saved: \(error.localizedDescription)" }
         if again { model.tab = .all }                // it is open again: Back shows it in the list
         ringWorkers(for: id); refresh()
         return nil

@@ -6,6 +6,7 @@ protocol RequestActions: AnyObject {
     func openTalk(_ id: String)
     func backToList()
     func closeRequests()
+    func closeNotice()
     func sendNow(_ ids: [String]?)
     func editNote(_ r: Request)
     func clearRequests(_ ids: [String])
@@ -82,6 +83,12 @@ struct RequestsView: View {
         }.padding(.leading, 6).padding(.trailing, 10).padding(.top, 10).padding(.bottom, 6)
         HStack(spacing: 3) { ForEach(RequestTab.allCases, id: \.self) { tab($0, l.counts[$0] ?? 0) }; Spacer(minLength: 0) }
             .padding(.horizontal, 10).padding(.bottom, 9)
+        if let n = m.notice {
+            HStack(alignment: .top, spacing: 6) {
+                ErrorLine(text: n).frame(maxWidth: .infinity, alignment: .leading)
+                Button { c?.closeNotice() } label: { TIcon(.cancel, 10) }.buttonStyle(GhostStyle(size: 20)).help("Close this message. The file stays where it is.").accessibilityLabel("Close this message")
+            }.padding(.leading, 12).padding(.trailing, 14).padding(.bottom, 8)
+        }
         if let e = m.panelError { ErrorLine(text: e).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 8) }
         Theme.edge.frame(height: 1)
         if l.rows.isEmpty {
@@ -119,7 +126,7 @@ struct RequestsView: View {
     }
 
     func row(_ r: Request) -> some View {
-        let on = m.picked.contains(r.id), new = r.unread > 0 || r.state == .asks, look = r.state.look
+        let on = m.picked.contains(r.id), new = r.unread > 0 || r.news || r.state == .asks, look = r.state.look
         let age = Clock.ago(r.note.created, now: Date(timeIntervalSince1970: Double(m.minute) * 60 + 59))
         return HStack(spacing: 2) {
             Check(on: on, label: "Select: \(r.note.text.prefix(80))", tip: "Select this request (Space)") { if on { m.picked.remove(r.id) } else { m.picked.insert(r.id) } }
@@ -136,11 +143,12 @@ struct RequestsView: View {
                         Text("\(r.unread)").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.accentInk).padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
                             .background(Capsule().fill(Theme.accent)).help("New repl\(r.unread == 1 ? "y" : "ies") from Claude")
                     }
+                    if r.news { Circle().fill(Theme.accent).frame(width: 9, height: 9).padding(.trailing, 4).help("New result: you did not see it yet") }
                     TIcon(.next, 13).foregroundStyle(Theme.mute)
                 }.padding(.vertical, 9).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help(r.note.text.count > 44 ? String(r.note.text.prefix(300)) : "Open this conversation (Return)")
-            .accessibilityLabel("\(r.note.text.prefix(120)). \(look.word). \(r.part), \(age)\(r.unread > 0 ? ". \(r.unread) new" : "")").accessibilityHint("Opens the conversation")
+            .accessibilityLabel("\(r.note.text.prefix(120)). \(look.word). \(r.part), \(age)\(r.unread > 0 ? ". \(r.unread) new" : r.news ? ". New result" : "")").accessibilityHint("Opens the conversation")
         }
         .padding(.leading, 6).padding(.trailing, 12)
         .background(on ? Theme.accent.opacity(0.12) : .clear)

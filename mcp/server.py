@@ -2,7 +2,7 @@
 """Telic MCP server: the worker's half of the feedback loop, as the same tools for ANY AI worker.
 
   server.py [--config PATH]
-  server.py [--config PATH] --wake SURFACE [--count N]   ring one surface's worker once, then exit (the desktop overlay uses this)
+  server.py [--config PATH] --wake SURFACE [--count N] [--if-running]   ring one surface's worker once, then exit (the desktop overlay uses this)
 
 A local stdio MCP server (newline-delimited JSON-RPC 2.0). The AI client starts it; there is no network listener.
 Surfaces come from --config, else ~/.config/telic/surfaces.json, else the doorbell config
@@ -309,16 +309,25 @@ def owner_of(surfaces, s, ad, rec):
     return forward_target(surfaces, s, ad, rec["project"])
 
 
-def auto_forward(surfaces, s, ad):
+def auto_forward(surfaces, s, ad, running=False):
     """Before the dispatcher sees anything: new notes that match a learned line, and the person's new replies on
-    handed-off notes, go to their owner. Returns how many notes went. A failure leaves the note for the dispatcher."""
+    handed-off notes, go to their owner. Returns how many notes went. A failure leaves the note for the dispatcher.
+    running: only replies, and only for an owner that runs (--if-running)."""
     went, by = 0, {}
-    lines = ad.routes()
+    lines = [] if running else ad.routes()
     for n in ad.new_notes() if lines else []:
         line = next((r for r in lines if isinstance(r, dict) and r.get("project") and desktop_route_match(r, n)), None)
         if line:
             by.setdefault(line["project"], {"new": [], "reply": []})["new"].append(str(n["id"]))
     fw = ad.forwards()
+    if running:
+        claude, hears = doorbell.find_claude(), {}
+        for p in {r["project"] for r in fw.values()}:
+            try:
+                hears[p] = doorbell.can_hear(claude, forward_target(surfaces, s, ad, p))
+            except ToolError:
+                hears[p] = False
+        fw = {i: r for i, r in fw.items() if hears[r["project"]]}
     for nid in ad.take_replies(sorted(fw)) if fw else []:
         by.setdefault(fw[nid]["project"], {"new": [], "reply": []})["reply"].append(nid)
     for project, got in by.items():
@@ -456,6 +465,7 @@ def main(argv=None):
     ap.add_argument("--config", help="the surfaces config (default: see above)")
     ap.add_argument("--wake", metavar="SURFACE", help="one-shot: wake that surface's worker (the wake tool), print the result, and exit; the desktop overlay uses it")
     ap.add_argument("--count", type=int, default=1, help="with --wake: how many notes wait (the line holds a count, never note text)")
+    ap.add_argument("--if-running", action="store_true", help="with --wake: ring only a worker that runs; never start one (the overlay uses it for a deleted note)")
     a = ap.parse_args(argv)
     if a.wake:
         try:
@@ -464,13 +474,16 @@ def main(argv=None):
             n = max(1, min(a.count, 1000))
             if s["adapter"] == "desktop":
                 ad = ADAPTERS["desktop"](s)
-                went = auto_forward(surfaces, s, ad)
+                went = auto_forward(surfaces, s, ad, a.if_running)
                 left = len(ad.new_notes())
                 if went and not left and not ad.replies_waiting():
                     print(json.dumps({"action": "handed-off", "notes": went}))
                     return
                 if went:
                     n = max(1, left)
+            if a.if_running and not doorbell.can_hear(doorbell.find_claude(), s):
+                print(json.dumps({"action": "not-running"}))
+                return
             line = f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes."
             print(json.dumps(call_tool(a.config, "wake", {"surface": s["id"], "message": line}), ensure_ascii=False))
         except ToolError as e:

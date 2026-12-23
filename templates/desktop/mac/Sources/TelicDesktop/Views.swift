@@ -172,6 +172,7 @@ final class Model: ObservableObject {
     @Published var thumb: URL? = nil
     @Published var undo: String? = nil
     @Published var panelError: String? = nil
+    @Published var notice: String? = nil         // a file was damaged: it shows until the person closes it
     @Published var minute = 0                     // the ages on the rows are drawn again when it changes
     let sight = Sighting()
     var list: RequestList { RequestList(requests, tab: tab, picked: picked) }

@@ -84,7 +84,7 @@ Rules:
 - The wait: `debounce_seconds` after the last note. A new note starts it again. It stops while point mode, the comment box, the Requests panel or a note in edit is open. Add (the button, or Cmd+Return / Ctrl+Enter) ends point mode, and the wait starts. A chip shows the glyph, the count and the seconds left.
 - When the wait ends, the app moves the notes of each surface from `queue.json` to `.kit/notes.json` and rings the worker (section 7). A failed send keeps the notes, shows them as "Not sent", and does not try again by itself: the person presses Send or adds a note.
 - Notes in the wait can be edited (the words only), deleted, or sent now: all of them, or only the ones that the person picked. The others stay in `queue.json`, so no worker can collect them early.
-- A damaged file of the app is never written over. It is kept under the name `<file>.damaged-<time>.json`, and the app says so.
+- A damaged file of the app is never written over. It is kept under the name `<file>.damaged-<time>.json`, and the app says so in the panel until the person closes the message (`notice` in `app-state.json`). A read error that is not damage changes nothing: the app reads the file again at the next look.
 - A picture is optional. If the system gives no permission or the capture fails, the note goes with "◐ no picture" and no `state.picture`. **Mac only:** ScreenCaptureKit, cropped to the part, the app's own windows excluded. **Windows only:** `Windows.Graphics.Capture` or `BitBlt` of the monitor, cropped.
 
 ## 6. The routes file
@@ -131,24 +131,28 @@ One panel, about 392 points wide, holds every request. A row shows the words, a 
 
 **States**, from the first rule that is true:
 1. In `queue.json`: Waiting, or Not sent after a failed send.
-2. A question file is open on the note: Asks you. The reply field and the choices write the answer into that file.
+2. A question file is open on the note, and the note had no result after the question: Asks you. A result that is newer than the question replaces the question.
 3. The ledger row says DONE, FAILED or DROPPED, and it is not the same row as at the person's last reply: Done, Failed, Dropped.
 4. The row is the same as at the last reply, and the worker answered in the thread: Answered.
 5. The row says NEEDS or BLOCKED and the last message is not the person's, or the worker's last message ends with "?": Asks you.
 6. Else: With Claude.
 
-**Tabs:** All (not cleared), For you (Asks you, or a new reply), Waiting, Working, Finished (Done, Failed, Dropped, Answered), Cleared. A new reply is an agent message after the newest one that `app-state.json` has as seen.
+Answered is not an end: more work can follow.
+
+**Tabs:** All (not cleared), For you (Asks you, a new reply, or a Done or Failed result whose card or row was not on the screen yet), Waiting, Working, Finished (Done, Failed, Dropped, Answered), Cleared. A new reply is an agent message after the newest one that `app-state.json` has as seen.
 
 **Rules:**
 - A reply on a finished or cleared request opens it again. The app saves the message first, then rings the worker. A reply over 1,000 characters, or one that was not saved, comes back to the field with the reason. A half-typed reply stays with its own request.
-- Clear moves finished requests to Cleared with their conversations. "Clear finished" leaves Answered ones, because more work can follow.
-- Delete can be undone for 10 seconds. The note leaves `queue.json`, or gets the status `dropped` in `notes.json`, at once, so no worker can collect it. When Undo is over: if a worker has it (its id is in `collected.json` or in the ledger) and it was not finished, the app adds the stop message to its thread and rings the worker. Else the note, its thread and its pictures are removed. A delete from before a restart is finished after the restart.
+- A choice, or a reply where the question is on show, writes the answer into the question file. Any other reply goes to the thread and rings the worker.
+- When the worker gets a reply on an ended note (`answers`, `collect_notes`, or a hand-off), the server sets the row back to WORKING. The worker calls `mark_done` when it ends, also if it only answered. So the next DONE is a new result, also with the same words.
+- Clear moves finished requests to Cleared with their conversations. "Clear finished" takes every Done, Failed and Dropped one, also with an unread reply, and Undo gives the unread mark back. It leaves Answered ones. An Answered one that the person picked and cleared comes back when its row changes or a new message comes.
+- Delete can be undone for 10 seconds. The note leaves `queue.json`, or gets the status `dropped` in `notes.json`, at once, so no worker can collect it. When Undo is over: if a worker has it (its id is in `collected.json` or in the ledger) and it had not ended, then or since, the app adds the stop message to its thread and rings the worker with `--if-running`, which never starts a worker. Undo of a note that no worker has rings its surface again. Else the note, its thread and its pictures are removed. A delete from before a restart is finished after the restart.
 - A question about a deleted note is not shown, and it never moves to another note.
 - A question with no note id belongs to the newest note on its part, else to the newest note, of the notes made before the question. A later note never takes it.
 - A Done request goes to Cleared by itself 2 minutes after its end or its last message, only if the person saw the result: its row was inside the list's window, or the conversation or its card was read after the end. It never goes while the panel is open, while a reply to it is half typed, with a new reply, or after the person brought it back. The app reads the thread again right before the move. A later reply brings it back. A file that cannot be read keeps it.
 - An open question on a cleared request brings it back.
 
-**`requests.json`:** `requests` maps a note id to `{sentAt, end, endAt, base, seen, keep, cleared, auto}`, each one optional: the time it was sent; how it ended and when the app saw that; the ledger row (`status|where`) at the last reply; the result was seen; it was brought back; when it went to Cleared; it went there by itself. `trash` is a delete that can still be undone: `{until, items: [{id, note, tell}]}`. If the file is missing, the data is from an older version: finished notes older than the newest 30 (which that version did not show) go to Cleared, and all others stay in the list.
+**`requests.json`:** `requests` maps a note id to `{sentAt, end, endAt, past, base, seen, shown, keep, cleared, auto}`, each one optional: the time it was sent; how it ended and when the app saw that; the time of the last result, also after a reply; the ledger row (`status|where`) at the last reply; the result was seen; its card was on the screen; it was brought back; when it went to Cleared; it went there by itself. `trash` is a delete that can still be undone: `{until, items: [{id, note, tell, row}]}`. If the file is missing, the data is from an older version: finished notes older than the newest 30 (which that version did not show) go to Cleared, and all others stay in the list, as does an old one with an unread reply.
 
 **Mac only:** the keys are in `templates/desktop/mac/README.md`.
 
