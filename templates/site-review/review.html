@@ -416,7 +416,8 @@ const SH_KEYS = [...SHARED.map((k) => "kit." + k), "kit.look", "kit.agent", "kit
 const shk = (k) => (SHARED.includes(k) ? "kit." + k : null);
 function load(k, d) { try { const s = shk(k), v = (s && SH.get(s)) ?? localStorage.getItem(KEY + k); return v == null ? d : JSON.parse(v); } catch { return d; } } // an older page-only value still loads
 for (const k of SHARED) if (SH.get("kit." + k) == null) try { const v = localStorage.getItem(KEY + k); if (v != null) SH.set("kit." + k, v); } catch {} // a value saved for this page before 0.30 joins the shared Settings; the file still wins
-function save(k, v) { const s = shk(k); if (s) SH.set(s, JSON.stringify(v)); else try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} if (k === "queue" || k === "sent") notesDirty(); }
+let saidFull = false; // the words come once, not at each save
+function save(k, v) { const s = shk(k); if (s) SH.set(s, JSON.stringify(v)); else try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { if (!saidFull && ["queue", "sent", "ended", "gone"].includes(k) && v.length) { saidFull = true; setTimeout(() => toast("✖ Your browser could not save this. Send it before you close the page.", 20000)); } } if (k === "queue" || k === "sent") notesDirty(); }
 // ---- the Point key: one key turns Point mode on and off. Default Alt+C (Option+C on a Mac). ----
 // The plugin setting point_key puts the page's own default in at build time; Settings > Point key changes it for this page.
 const PK = (() => {
@@ -458,7 +459,7 @@ function pkKey(ev) {
   if (ev.repeat || ev.isComposing || PK.of(ev) !== pointKey() || PK.typing(ev.target) || !!document.querySelector("dialog[open]")) return;
   ev.preventDefault(); setPointing(!pointing);
 }
-function toast(text) { const t = el("div", "toast", text); document.body.append(t); setTimeout(() => t.remove(), 5000); }
+function toast(text, ms = 5000) { const t = el("div", "toast", text); document.body.append(t); setTimeout(() => t.remove(), ms); }
 const POPS = [["reqPop", "reqBtn"], ["gearPop", "gearBtn"], ["askPanel", "askBtn"], ["tPop", "tChip"]];
 function syncAria() { for (const [p, b] of POPS) $(b).setAttribute("aria-expanded", String(!$(p).hidden)); $("qSend").setAttribute("aria-expanded", String(!$("reqPop").hidden)); } // the notes chip opens Requests too
 // Keyboard: a popover opened by a click takes the focus (its first control, or the card itself); closing it gives the focus back to its bar button.
@@ -1255,12 +1256,17 @@ const RQ = (() => {
   const put = (it) => { for (const { x, l } of it) (l === "queue" ? queue : l === "sent" ? sent : l === "ended" ? ended : l === "gone" ? gone : old).push(x); };
   // Another window of this page can have saved a note that this one never had: a save here keeps it. A deleted or edited note (dead) never comes back from an old list.
   // shortcut: the windows do not share their lists live, so that note shows here only after a reload. A live shared list needs a lock and one sender.
+  // Known limit: two windows that both loaded the same waiting note can both send it.
   const alive = (x) => !dead.has(nid(x)); queue = queue.filter(alive); sent = sent.filter(alive); ended = ended.filter(alive); gone = gone.filter(alive);
   const had = new Set([...queue, ...sent, ...ended, ...gone].map(nid)), saveList = (k, l) => save(k, [...l.filter(alive), ...list(k).filter((x) => x.uid && alive(x) && !had.has(x.uid))]); // no uid: from an older kit, so this window loaded it and has it
   function persist() {
     ended = ended.slice(-200); gone = gone.slice(-200); for (const x of [...notes(), ...(trash?.items || []).map((t) => t.x)]) had.add(nid(x));
     dead = new Set([...new Set([...load("dead", []), ...dead])].slice(-500)); save("dead", [...dead]);
     saveList("queue", queue); saveList("sent", sent); saveList("ended", ended); saveList("gone", gone); notesDirty();
+  }
+  function dropDead() { // another window deleted or edited a waiting note: it does not go from here
+    for (const d of load("dead", [])) dead.add(d); if (queue.every(alive)) return;
+    queue = queue.filter(alive); if (!queue.length) { held = false; due = 0; } persist(); refresh();
   }
   const refresh = () => { renderList(); drawPins(); paintChip(); drawReplies(true); };
   const stat = (x) => (sent.includes(x) ? "sent" : x.end === "DONE" ? "done" : "dropped"); // a finished or cleared note keeps its place in the file, so the reply tool still knows it, and is never new work
@@ -1316,7 +1322,7 @@ const RQ = (() => {
   const inLine = (fn) => (line = line.catch(() => {}).then(fn)), tell = (...a) => inLine(() => TQ.start(...a));
   // One send at a time: the timer and a click can never start two workers. A failed send holds the notes and does not try again by itself. pick: only these; the rest keep waiting.
   async function sendAll(pick) {
-    if (sending || !queue.length) return;
+    if (sending) return; dropDead(); if (!queue.length) return;
     if (pick) for (const x of queue) x.hold = !pick.includes(x); // the ones you did not pick stay out of the notes file, or the worker could collect them
     sending = true; due = 0; setErr(""); paintChip(); renderList();
     try {
@@ -1338,6 +1344,7 @@ const RQ = (() => {
     try {
       if (waiting) { let ids = []; try { ids = JSON.parse(await D.fs.readFile(kitFile("collected.json"), "utf8")).ids; } catch {} if (!ids.map(String).includes(uid)) return; } // no worker has it
       if (!TQ.ready()) throw new Error("full access is off");
+      const r = (await ledger())?.[uid]; if (r && ENDS.includes(r.st) && r.raw !== x.base) return; // it ended before Undo was over; a row that did not move since the reply is not an end
       const words = "The person deleted this request. Stop this change, take back what is not finished, and set its row in changes.md to DROPPED. Go on with the other notes.";
       await putMsg(uid, words); await tell("", `Note ${uid} of ${TQ.place}: ${words}`, true);
     } catch (e) { toast(`✖ Deleted here, but ${agm()} did not hear it: ` + String(e.message || e)); }
@@ -1369,7 +1376,7 @@ const RQ = (() => {
     const x = byId(uid); if (!x || !UID.test(uid)) return "";
     const base = ((await ledger()) || rows)[uid]?.raw || "", again = isAway(x) || fin(x) || old.includes(x);
     try { await putMsg(uid, text); } catch { return "✖ Not saved. Try again."; }
-    if (again) { take([x]); Object.assign(x, { done: false, end: null, endAt: 0, stamp: false, keep: false, seen: false, re: Date.now(), opened: Date.now(), base, at: x.at || new Date().toISOString() }); sent.push(x); tab = "all"; }
+    if (again) { wake(x); take([x]); Object.assign(x, { done: false, end: null, endAt: 0, stamp: false, keep: false, seen: false, re: Date.now(), opened: Date.now(), base, at: x.at || new Date().toISOString() }); sent.push(x); tab = "all"; }
     seen(uid); persist(); await writeNotes(); await pollThreads(); refresh();
     if (queue.includes(x)) return "";
     try { await tell(TQ.text([{ ...x, text: `${x.text}\n\nThe person's new reply on this note: ${text}` }]), `The person replied on note ${uid} of ${TQ.place} (the note: ${x.text.slice(0, 200)}):\n\n${text}\n\nSet its row in changes.md to WORKING first. Then do what the reply asks, answer in the note's thread, and set the row again when you end.`); return ""; }
@@ -1390,9 +1397,11 @@ const RQ = (() => {
     if (!TQ.ready() || tBusy) return;
     tBusy = true;
     try {
-      const t = {}, open = cur && byId(cur);
-      for (const x of new Set([...sent, ...ended, ...queue, ...(open ? [open] : [])])) { const u = nid(x); if (UID.test(u)) try { const m = (await readThread(u)).filter(goodMsg); if (m.length) t[u] = m; } catch { if (threads[u]) t[u] = threads[u]; } }
-      threads = t; renderList(); drawReplies(false);
+      const t = {}, open = cur && byId(cur), auto = (x) => x.auto > Date.now() - 36e5; // a new message brings back a request that went to Cleared by itself, or as Answered
+      for (const x of new Set([...sent, ...ended, ...queue, ...gone.filter(auto), ...(open ? [open] : [])])) { const u = nid(x); if (UID.test(u)) try { const m = (await readThread(u)).filter(goodMsg); if (m.length) t[u] = m; } catch { if (threads[u]) t[u] = threads[u]; } }
+      threads = t; const back = gone.filter((x) => auto(x) && unread(nid(x)).length);
+      if (back.length) { gone = gone.filter((x) => !back.includes(x)); for (const x of back) { wake(x); x.seen = false; (x.done ? ended : sent).push(x); } persist(); paintChip(); drawPins(); }
+      renderList(); drawReplies(false);
     } finally { tBusy = false; }
   }
   setInterval(pollThreads, 6000);
@@ -1520,10 +1529,12 @@ const RQ = (() => {
     if (TQ.ready() && UID.test(uid) && !threads[uid]) { try { const m = (await readThread(uid)).filter(goodMsg); if (m.length) threads[uid] = m; } catch { if (cur === uid) setText("rqCvErr", "✖ The messages could not be read."); } if (cur === uid) renderList(); }
   }
   const offer = (text, back) => { undo = { text, back, until: Date.now() + TQ.api.undoWait }; sel.clear(); cur = ""; persist(); refresh(); if (!$("reqPop").hidden) $("rqUndo").focus(); }; // the button that was pressed is gone: the keyboard goes to Undo
+  const wake = (x) => { if (x.words) { x.done = false; x.end = null; } x.words = false; x.auto = 0; }; // words: cleared as Answered, which is not an end
   function clearThem(xs) { // cleared, not deleted: the conversation stays in Cleared
-    if (!xs.length) return; flushTrash();
-    for (const x of xs) { if (kindOf(x) === "answered") { x.done = true; x.end = rows[nid(x)].st; } seen(nid(x)); }
-    const it = take(xs); gone.push(...xs); offer(`✔ Cleared ${xs.length}`, () => { gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) x.keep = true; put(it.map(({ x, l }) => ({ x, l: x.done && l === "sent" ? "ended" : l }))); });
+    if (!xs.length) return; flushTrash(); const un = xs.flatMap((x) => unread(nid(x)).map((m) => nid(x) + "/" + m.id));
+    for (const x of xs) { if (kindOf(x) === "answered") { x.done = x.words = true; x.end = rows[nid(x)].st; x.auto = Date.now(); } seen(nid(x)); }
+    const it = take(xs); gone.push(...xs); offer(`✔ Cleared ${xs.length}`, () => { gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) { wake(x); x.keep = true; } put(it.map(({ x, l }) => ({ x, l: x.done && l === "sent" ? "ended" : l })));
+      read = new Set([...load("read", []), ...read].filter((k) => !un.includes(k))); save("read", [...read]); }); // what was not read is not read again
   }
   // A Done request goes to Cleared by itself: tidyWait after its result or its last message, and only after the person saw it once it was done (read a reply, or had its row on the screen).
   // Nothing moves while Requests is open. Failed, Dropped, Asks you and Answered stay, and so does one that the person brought back (keep).
@@ -1541,15 +1552,15 @@ const RQ = (() => {
     try { // read each thread again right before the move: a reply can be there that this page did not read yet
       const go = []; for (const x of xs) { const u = nid(x); if (UID.test(u)) try { const m = (await readThread(u)).filter(goodMsg); if (m.length) threads[u] = m; } catch { continue; } go.push(x); }
       const move = $("reqPop").hidden ? go.filter((x) => ended.includes(x) && x.seen && !unread(nid(x)).length) : [];
-      if (move.length) { take(move); gone.push(...move); persist(); refresh(); }
+      if (move.length) { for (const x of move) x.auto = Date.now(); take(move); gone.push(...move); persist(); refresh(); }
       if (move.length < xs.length) { renderList(); drawReplies(false); }
     } finally { tidying = false; }
   }
   setInterval(tidy, 1000);
-  function putBack(xs) { take(xs); for (const x of xs) { x.keep = true; if (!x.done) x.re = Date.now(); (x.done ? ended : sent).push(x); } sel.clear(); endUndo(); persist(); refresh(); }
+  function putBack(xs) { take(xs); for (const x of xs) { wake(x); x.keep = true; if (!x.done) x.re = Date.now(); (x.done ? ended : sent).push(x); } sel.clear(); endUndo(); persist(); refresh(); }
   function deleteThem(xs) { // the worker hears of it when Undo is over
     if (!xs.length) return; flushTrash();
-    const run = xs.map((x) => !isAway(x) && !fin(x)), n = xs.length; trash = { items: take(xs).map((t, i) => ({ ...t, run: run[i] })), until: Date.now() + TQ.api.undoWait }; keepTrash(trash);
+    const run = xs.map((x) => !isAway(x) && (!fin(x) || kindOf(x) === "answered")), n = xs.length; trash = { items: take(xs).map((t, i) => ({ ...t, run: run[i] })), until: Date.now() + TQ.api.undoWait }; keepTrash(trash);
     offer(`Deleted ${n}`, () => { if (!trash) return; put(trash.items); keepTrash(null, trash); trash = null; if (queue.length) arm(); });
   }
   const endUndo = () => { undo = null; flushTrash(); };

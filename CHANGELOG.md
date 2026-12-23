@@ -12,7 +12,28 @@ The owner's words: "lets also adjust teh queue to auto archive completed items i
 - **Notes no longer wait behind a worker that is finished** on these two pages too (see 0.31.1).
 - The notes chip opens Requests. The number on Requests counts what needs you, not every open row. In the app, a note keeps one number from the pin to Cleared.
 - **After a cold review:** with two windows of one page, a save keeps a request that the other window added, and a deleted or edited request does not come back. A reply that you type stays with its request, also while another reply goes out or comes in. A reply on a Done request opens it again, also when it has an old question. "Only when I press Send" stops the other windows too. The keyboard focus stays in Requests, and Escape gives it back to the button.
+- **On these two pages and in the embed block (v17):** a request that another window deleted or edited does not go out from an old window. Delete on an Answered request tells the worker to stop, and a new message brings a cleared one back. A request that ended before Undo was over gets no stop message. Undo of Clear gives the unread marks back. If your browser has no space, Telic says once that it could not save.
 - Checks: `templates/qa/queue_steps.mjs` holds the queue checks and their breaks; both click suites run them.
+
+## 0.31.4 (2026-12-22)
+Fixes from a review of the ticket queue in the embed block (v16). The app page and Site Review get them in 0.32.0.
+- **A reply goes to its own request.** Text that you type and do not send stays with its request, also when another request gets a reply, or when you open another conversation. You can type the next reply while the first one goes out. A reply that was not saved comes back in the field.
+- **Send after counts at once.** "Only when I press Send" stops the wait in every window and takes the waiting notes out of the notes file. Defaults starts the wait again.
+- **A second window keeps the notes of the first.** Before, a save in an old window could delete a new note from storage.
+- **A Done request goes to Cleared only after you saw its result.** A reply that you read before the end does not count. A late reply keeps the request in the list, or brings it back.
+- **A delete from before a reload is finished** when you delete another request. Before, the first one came back.
+- **The keyboard focus stays in place** after Undo ends, after Send, and after Escape.
+
+## 0.31.3 (2026-12-22)
+The owner's words: "Just have it show if it's linked, verify the link works ... give us the option to be able to switch between the other AI agents, Gemini, Codex, etc. But we don't need to have the login baked in." He picked design A, in Settings.
+- **Settings > who does the work.** The top of Settings shows the AI that does the work, and if it is linked. A click opens the list: Claude, Codex, Gemini, and any other AI that you linked. Pick one with one click.
+- **An agent sets up its own link.** Copy instructions gives you one text for every AI. Paste it to the agent. It adds its start command to `~/.telic/agents.json`, and it shows in the list by itself. The same text is in `docs/link-an-agent.md`.
+- **Check link proves it.** Telic starts the AI with a small test. The AI must write a word that only this test knows. A link that fails shows the reason.
+- **No sign-in in Telic.** You sign in to each AI in its own app. Telic reads no password, key or account.
+- **The choice is real now.** Before, it changed only the icon and the name, and Claude did all the work. Now the AI that you pick changes a copy of the page. Claude then compares the copy with the page before the change, and publishes it, because only Claude can publish a Claude artifact.
+- **One AI at a time.** After a change of AI, the first one finishes its requests, and the new ones wait. If a run ends and leaves a request open, that request shows Failed.
+- **Limits.** Gemini made one real change on a small test page. Codex is not tested, and the screen says so. A page with its own worker, such as a game with its own app, uses only Claude. The app page, Site Review and the desktop app get this in a later version.
+- The marks are plain shapes with two letters, in place of the makers' logos. The embed block is v15.
 
 ## 0.31.2 (2026-12-22)
 The owner's words: "lets also adjust teh queue to auto archive completed items in telic."
