@@ -3,6 +3,8 @@
 This note is for the first person who runs the feedback loop with Codex CLI or Gemini CLI.
 Give this file to your AI agent. It tells the agent what to fix, on your machine.
 
+To use another AI in a page with the embed block, read [link-an-agent.md](link-an-agent.md) first. This note is about the MCP server and the quick step.
+
 ## Why
 The loop was built and tested with Claude Code. Two parts are not tested with other agents:
 - the wake start command (how the server starts your agent), and
