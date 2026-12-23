@@ -974,7 +974,7 @@ final class Controller: NSObject, OverlayDelegate {
         book.markRead(r.id)
         if model.requests != book.requests { model.requests = book.requests }
         let t = book.talk(r, now: now); if model.talk != t { model.talk = t }
-        let q = book.question(r); if model.question != q { model.question = q }
+        let q = book.openQuestion(r); if model.question != q { model.question = q }
         let s = shot(r); if model.thumb != s { model.thumb = s }
         let e = book.unreadable(r); if e != nil, model.panelError != e { model.panelError = e }
     }
@@ -1245,8 +1245,15 @@ extension Controller: RequestActions {
 
     func reply(_ id: String, _ text: String) -> String? {
         let again = book.request(id).map { $0.cleared || $0.state.finished } == true
-        do { try book.reply(id, text, answering: model.open == id ? model.question?.id : nil, now: Date()) } catch { return "Not saved: \(error.localizedDescription)" }
+        do { try book.reply(id, text, answering: model.open == id ? book.request(id).flatMap(book.question)?.id : nil, now: Date()) } catch { return "Not saved: \(error.localizedDescription)" }
         if again { model.tab = .all }                // it is open again: Back shows it in the list
+        ringWorkers(for: id); refresh()
+        return nil
+    }
+
+    func choose(_ id: String, _ q: Store.Question, _ choice: String) -> String? {
+        guard let r = book.request(id) else { return "That request is gone." }
+        do { try book.choose(r, q, choice, now: Date()) } catch { return "Not saved: \(error.localizedDescription)" }
         ringWorkers(for: id); refresh()
         return nil
     }

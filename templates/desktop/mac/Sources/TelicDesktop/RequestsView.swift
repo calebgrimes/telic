@@ -290,7 +290,7 @@ struct TalkView: View {
     func choices(_ q: Store.Question) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(q.choices, id: \.self) { o in
-                Button { if let why = c?.reply(r.id, o) { box.error = why } } label: {
+                Button { if let why = c?.choose(r.id, q, o) { box.error = why } } label: {
                     Text(o).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent).multilineTextAlignment(.leading)
                         .padding(.horizontal, 13).padding(.vertical, 6).overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(Theme.accent, lineWidth: 1.5)).contentShape(RoundedRectangle(cornerRadius: 13))
                 }.buttonStyle(.plain).help("Answer: \(o)").accessibilityLabel("Answer \(o)")

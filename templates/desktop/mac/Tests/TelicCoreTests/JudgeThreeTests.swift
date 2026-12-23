@@ -72,3 +72,16 @@ private extension Desk {
     #expect(b.takeRings() == (read ? [] : ["desktop"]))
     b.tidy(now: d.now, drafts: []); #expect(b.requests[0].cleared == read)
 }
+
+@Test func aQuestionThatAResultClosedCanStillBeAnswered() throws {
+    let d = Desk(), n = d.sent(); d.wait(10); d.asks(n.id, "Send these notes to app1 from now on?")
+    d.wait(120); d.row(n, "DONE", "Made")
+    #expect(d.at(n)?.state == .done && d.book.looseQuestions.isEmpty)       // no card: many old ones would fill the screen
+    let q = try #require(d.book.openQuestion(d.at(n)!)); _ = d.book.takeRings()
+    // Typed words are a reply, not an answer to the old question.
+    #expect(d.book.question(d.at(n)!) == nil)
+    try d.book.choose(d.at(n)!, q, "A", now: d.now)
+    #expect(d.book.openQuestion(d.at(n)!) == nil && d.at(n)?.state == .done)
+    #expect(d.store.questions(d.sf)[0].answer == "A")
+    #expect(d.book.takeRings() == ["desktop"])
+}

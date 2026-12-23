@@ -141,6 +141,17 @@ public final class RequestBook {
     public func row(_ r: Request) -> LedgerRow? { shelves[r.surface]?.ledger[r.note.id] }
     public func resultSeen(_ r: Request) -> Bool { seen.contains("d:" + r.id) }
     public func question(_ r: Request) -> Store.Question? { shelves[r.surface].flatMap { s in s.questions.first { asks($0, r.note.id, s) } } }
+    /// The newest question of this request with no answer, also when a result came first: its choices stay in the conversation, below the result.
+    public func openQuestion(_ r: Request) -> Store.Question? {
+        question(r) ?? shelves[r.surface].flatMap { s in s.questions.filter { $0.answer == nil && owner($0, s)?.id == r.note.id }.max { $0.created < $1.created } }
+    }
+    /// The person picked a choice of a question. The worker can have gone on without it, so it hears of a late one.
+    public func choose(_ r: Request, _ q: Store.Question, _ choice: String, now: Date) throws {
+        let late = question(r)?.id != q.id
+        try store.answer(r.surface, question: q.id, text: choice, now: now)
+        if late { rings[r.surface] = true }
+        refresh(now: now)
+    }
     /// Open questions with no request to show them on: they can only be a card.
     public var looseQuestions: [(surface: String, question: Store.Question)] {
         shelves.sorted { $0.key < $1.key }.flatMap { k, s in s.questions.filter { q in q.answer == nil && owner(q, s) == nil && !isNoteID(q.point) }.map { (k, $0) } }
