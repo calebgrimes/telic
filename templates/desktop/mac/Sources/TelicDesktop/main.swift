@@ -15,13 +15,14 @@ import TelicCore
 //   TelicDesktop --requests-check [--break]  press the keys of the Requests panel on a made-up store, off the screen; exit 0 = PASS
 //   TelicDesktop --hero-png DIR            draw the README scene (steps 1 to 5) in light and dark
 //   TelicDesktop --hover-test FILE.png  show a card, move the pointer onto its picture, print HOVER-OK or HOVER-FAIL
+//   TelicDesktop --page-key PID  do what the Point key does for that app, but only print the choice: PAGE (its own button was pressed) or SCREEN, with the time
 //   TelicDesktop --review   start with Requests open at For you (answers and questions)
 //   TelicDesktop --demo     start with a made-up part and the comment box open (shows the look; needs no permission)
 // Test variables: TELIC_DESKTOP_DIR (the folder for all files), TELIC_NO_WAKE=1 (never ring a worker), TELIC_KIT (the kit folder).
 
 // One copy: only the copy that holds the lock (TelicCore/OneCopy.swift) shows the menu bar icon. A second start passes its
 // request (--settings, --review, --point) to the running copy and quits. Checks, drawings and test copies show no icon.
-let testFlags: Set = ["--pick", "--hover-test", "--cards-png", "--panels-png", "--hero-png", "--settings-png", "--access-check", "--paste-check", "--requests-check"]
+let testFlags: Set = ["--pick", "--hover-test", "--cards-png", "--panels-png", "--hero-png", "--settings-png", "--access-check", "--paste-check", "--requests-check", "--page-key"]
 let isTestCopy = !testFlags.isDisjoint(with: CommandLine.arguments) || !(ProcessInfo.processInfo.environment["TELIC_DESKTOP_DIR"] ?? "").isEmpty
 let isDrawing = !testFlags.subtracting(["--pick"]).isDisjoint(with: CommandLine.arguments) && (ProcessInfo.processInfo.environment["TELIC_DESKTOP_DIR"] ?? "").isEmpty
 let openRequest = Notification.Name("app.telic.desktop.open")
@@ -51,6 +52,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ctl.renderPanels(to: args[i + 1]); NSApp.terminate(nil)
         } else if args.contains("--access-check") {
             exit(Int32(min(ctl.accessCheck(breakIt: args.contains("--break")), 100)))
+        } else if let i = args.firstIndex(of: "--page-key"), i + 1 < args.count, let pid = pid_t(args[i + 1]) {
+            guard AXHit.trusted() else { print("NO ACCESS: Accessibility is off for this copy"); exit(2) }
+            let t = Date()
+            ctl.seekPage(pid, until: t.addingTimeInterval(0.6), opened: false) { took in
+                print(took ? "PAGE" : "SCREEN", "\(Int(Date().timeIntervalSince(t) * 1000)) ms"); exit(0)
+            }
         } else if args.contains("--paste-check") {
             exit(pasteCheck(breakIt: args.contains("--break")) ? 0 : 1)
         } else if args.contains("--requests-check") {
