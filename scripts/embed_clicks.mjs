@@ -496,7 +496,7 @@ const RUNS = [
       ...desk(page(), [fast, "click=#aflFab", ...note("#lead", "Shorten this"), "wait=600", set("DONE"), "wait=2500", ...use("gemini"), ...say("Shorten this", "Shorter still"), "wait=600",
         check(N.wAgain, `__ai.starts.length === 1 && __ai.starts[0].argv[3].includes("Shorter still") && __afl.sent()[0].by === "gemini"`)]),
       ...desk(page(), [fast, "click=#aflFab", ...use("gemini"), ...note("#lead", "Shorten this"), "wait=500", set("READY"), "wait=3500", `eval=(window.__b0 = __bg.length, __ai.alive = false, "ok")`, "wait=3500", `eval=(window.__agents = [{ id: "f0f0f0f0", name: "Quarterly report page change", state: "running", status: "busy", pid: 1 }], "ok")`, "wait=4000", `eval=(window.__b1 = __bg.length + "|" + !!__afl.sent()[0].done, "ok")`,
-        check(N.wPub, `__b0 === 0 && __b1 === "1|false" && ["Publish a finished change", "${QD}/page.html", "${QD}/.kit/page-before.html", "Shorten this", __afl.sent()[0].uid].every((v) => __bg[0].includes(v)) && !${md}.includes("FAILED")`),
+        check(N.wPub, `!__pty.join("").includes("Publish a finished change") && __b0 === 0 && __b1 === "1|false" && ["Publish a finished change", "${QD}/page.html", "${QD}/.kit/page-before.html", "Shorten this", __afl.sent()[0].uid].every((v) => __bg[0].includes(v)) && !${md}.includes("FAILED")`),
         ...say("Shorten this", "Shorter still"), "wait=4000", check(N.wTwice, `__bg.length === 1 && !__pty.join("").includes("Publish a finished change") && __ai.starts.length === 1`)]), // the worker of the publish is still busy
       ...desk(page(), [fast, "click=#aflFab", ...use("gemini"), ...note("#lead", "Shorten this"), "wait=500", set("READY"), `eval=(__afl.pubAfter = 100, __ai.alive = false, "ok")`, "wait=9000", check(N.wStuck, `__bg.length === 1 && ${md}.includes("| FAILED |") && __afl.sent()[0].end === "FAILED"`)]),
       ...desk(page(), [fast, "click=#aflFab", ...use("gemini"), ...note("#lead", "Shorten this"), "wait=500", set("DONE"), `eval=(__ai.alive = false, window.__agents = [{ id: "f0f0f0f0", name: "Quarterly report page change", state: "blocked", status: "idle", pid: 1 }], "ok")`, "wait=2500", ...use("claude"), ...note("#second", "Make it bold"), "wait=4500",
@@ -585,7 +585,7 @@ const BREAKS = [
   ['$("aflCancel").onclick = () => { $("aflBox").hidden = true; clearGroup(); };', '$("aflCancel").onclick = () => { $("aflBox").hidden = true; };', N.go, [1]],
   ['return (route = "desktop");', 'return (route = "none");', N.queued, [2]],
   ["if (due && !sending && route === \"desktop\" && Date.now() >= due) sendAll();", "", N.auto, [2]],
-  ["const r = await run(CLAUDE, [\"--bg\", \"-n\", WORKER(), brief(q)], DIR)", "const r = await run(CLAUDE, [\"--bg\", \"-n\", WORKER(), brief(q)], \"~/\")", N.auto + " (the folder)", [2]],
+  ["const r = await run(CLAUDE, [\"--bg\", \"-n\", WORKER(), first || brief(q)], DIR)", "const r = await run(CLAUDE, [\"--bg\", \"-n\", WORKER(), first || brief(q)], \"~/\")", N.auto + " (the folder)", [2]],
   ["const noteLine = (x) => `Note ${x.uid}:", "const noteLine = (x) => `Note ${x.at}:", N.auto + " (the id)", [2]],
   ["await D.fs.rename(f + \".page.tmp\", f); nwFailed = false;", "nwFailed = false;", N.file, [2]],
   ["const r = rows[x.uid]; if (x.via", "const r = Object.values(rows)[0]; if (x.via", N.notDone, [2]],
