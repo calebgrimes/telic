@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { lookSteps, LOOK_NAMES, LOOK_NAMES2 } from "./look_steps.mjs";
 import { quickSteps, QUICK_NAMES } from "./quick_steps.mjs";
 import { waitSteps, WAIT_BREAKS, queueRuns, Q_BREAKS } from "./queue_steps.mjs";
+import { aiRuns, AI_BREAKS } from "./ai_steps.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // 0.11: the names of the notes-file checks, shared by the checks and their breaks.
@@ -27,9 +28,6 @@ const NF = {
 const LK = {
   seg: "a selected Settings option shows a tint and bold text with no underline, and an unselected one does not",
   circle: "every icon-only bar button is a true circle at every button size and text size, and a labeled button may be a pill",
-  agent: "AI agent is one compact button that shows the chosen logo, with its name in the aria-label and the tooltip",
-  agentMenu: "the AI agent menu shows a logo and a name for each agent",
-  agentPick: "choosing an agent in the menu sets the logo and the name, saves it, and closes the menu",
   cbset: "Comment box text in Settings sets the comment field text size from 12 to 28 px and is saved",
   cbbox: "the comment box has no A− or A+ buttons, and its text follows the Settings number",
   cbReset: "Reset look returns the comment box text to its start",
@@ -340,12 +338,6 @@ const steps = [
   check(LK.seg, `(() => { const on = document.querySelector('#lookTheme [aria-pressed="true"]'), off = document.querySelector('#lookTheme [aria-pressed="false"]'), a = getComputedStyle(on, "::after"); return a.content === "none" && getComputedStyle(on).backgroundColor !== "rgba(0, 0, 0, 0)" && +getComputedStyle(on).fontWeight >= 700 && +getComputedStyle(off).fontWeight < 700; })()`),
   `eval=(window.__circ = "pending", ${circleJs}, "ok")`, "wait=3500",
   check(LK.circle, `__circ === ""`), `eval=(${ptTo("lookPt", 13)}, "ok")`,
-  check(LK.agent, `(() => { const b = ${E("agBtn")}; return b.getAttribute("aria-label") === "AI agent: Claude" && b.title === "AI agent: Claude" && !!b.querySelector("svg.lg") && !b.textContent.trim() && ${E("agMenu")}.hidden && !${E("lookAgent")} && b.getBoundingClientRect().width < 140; })()`),
-  "click=#agBtn", "wait=200",
-  check(LK.agentMenu, `(() => { const m = ${E("agMenu")}, it = [...m.querySelectorAll("button")]; return !m.hidden && it.length === 4 && it.every((x) => x.querySelector("svg.lg") && x.getBoundingClientRect().width > 40) && it.map((x) => x.textContent.trim()).join() === "Claude,Codex,Gemini,Other" && ${E("agBtn")}.getAttribute("aria-expanded") === "true"; })()`),
-  `click=[data-ag="codex"]`, "wait=200",
-  check(LK.agentPick, `(() => { const b = ${E("agBtn")}; return b.getAttribute("aria-label") === "AI agent: Codex" && b.title === "AI agent: Codex" && ${E("agMenu")}.hidden && localStorage.getItem("kit.agent") === "codex" && ${E("pointBtn")}.dataset.agent === "codex"; })()`),
-  "click=#agBtn", `click=[data-ag="claude"]`, "wait=200",
   `eval=(window.__c0 = ${E("cbPt")}.value + ":" + getComputedStyle(${E("pop-text")}).fontSize, "ok")`, "click=#cbPtUp", "wait=200",
   `eval=(window.__c1 = ${E("cbPt")}.value + ":" + getComputedStyle(${E("pop-text")}).fontSize + ":" + JSON.parse(localStorage.getItem("kit.look")).cb, ${ptTo("cbPt", 99)}, window.__c2 = ${E("cbPt")}.value + ":" + getComputedStyle(${E("pop-text")}).fontSize, ${ptTo("cbPt", 2)}, window.__c3 = ${E("cbPt")}.value, ${ptTo("cbPt", "abc")}, window.__c4 = ${E("cbPt")}.value, "ok")`,
   check(LK.cbset, `(() => { const [n0, f0] = __c0.split(":"), [n1, f1, sv] = __c1.split(":"); return ${E("cbPt")}.min === "12" && ${E("cbPt")}.max === "28" && Math.round(parseFloat(f0)) === +n0 && +n1 === +n0 + 1 && f1 === n1 + "px" && +sv === +n1 && __c2 === "28:28px" && __c3 === "12" && __c4 === "12"; })()`),
@@ -397,7 +389,7 @@ const steps = [
   "key=Escape",
   "key=Escape", "size=1000x700",
   "key=Escape", ...keySteps(check, "pointBtn", "gearBtn", "pkBtn", "pkReset", `document.querySelector('meta[name="telic-point-key"]').content = "Ctrl+Alt+J"`),
-  ...sharedSteps(check, "gearBtn", "pkBtn", ["kit.pointKey", "kit.labels", "kit.scale", "kit.theme", "kit.look", "kit.agent"]),
+  ...sharedSteps(check, "gearBtn", "pkBtn", ["kit.pointKey", "kit.labels", "kit.scale", "kit.theme", "kit.look"]),
   ...seedSteps(check, "pkBtn", { "kit.scale": "1.2" }),
   ...carrySteps(check, "pkBtn"),
   // 0.32.0: "blocked" alone does not mean that the worker waits on a question.
@@ -478,11 +470,9 @@ const BREAKS = [
   // 0.8
   ['const waitStops = () => pointing || !$("reqPop").hidden', 'const waitStops = () => !$("reqPop").hidden', QUICK_NAMES.pause],
   ["let plan = await quickStep(all); if (plan) all.forEach", "let plan = (await Promise.all(all.map((x) => quickStep([x]))))[0]; if (plan) all.forEach", QUICK_NAMES.one],
-  ["await tell(TQ.text(q, plan))", "await tell(TQ.text(q))", QUICK_NAMES.group],
+  ["await AW.tell(who, q, TQ.text(q, plan))", "await AW.tell(who, q, TQ.text(q))", QUICK_NAMES.group],
   ["l.length === n && new Set(l).size === n && ", "", QUICK_NAMES.bad],
   ["sleep(__app.quickWait).then(() => null)", "new Promise(() => {})", QUICK_NAMES.slow],
-  ['function setAgent(a) { SH.set("kit.agent", a); paintMark(); }', "function setAgent(a) { paintMark(); }", QUICK_NAMES.marks],
-  ["(a.model && !model)", "false", QUICK_NAMES.agent],
   ["#pop { z-index: 36; }", "#pop { z-index: 1; }", "the comment box is the top layer over a popover that covers it"],
   // 0.12 (BREAK_FROM = the index of the first of these fifteen)
   [':root[data-kh="0"]{--shp:none;--shc:none}', ':root[data-kh="0"]{--shpx:none;--shc:none}', LOOK_NAMES.shadow],
@@ -509,8 +499,6 @@ const BREAKS = [
   ['.look .seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--ink);font-weight:700;', '.look .seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--ink);font-weight:500;', LK.seg],
   ['.look .seg .lg{', '.look .seg button[aria-pressed="true"]::after{content:"";position:absolute;left:50%;bottom:1px;width:.83em;height:2px;background:var(--accent)}.look .seg .lg{', LK.seg],
   ["flex:none;width:calc(40px*var(--ks)*var(--kb,1));aspect-ratio:1;", "flex:none;min-width:calc(52px*var(--ks)*var(--kb,1));aspect-ratio:auto;", LK.circle],
-  ['$("agBtn").title = $("agBtn").ariaLabel = "AI agent: " + nm;', '$("agBtn").title = "AI agent: " + nm;', LK.agent],
-  ['() => { setAgent(k); agOpen(false); }', '() => { setAgent(k); }', LK.agentPick],
   ['const CB_MIN = 12, CB_MAX = 28,', 'const CB_MIN = 12, CB_MAX = 99,', LK.cbset],
   ['<div class="acts"><button class="btn ghost rnd" id="pop-cancel"', '<div class="acts"><button class="btn" id="popFontUp">A+</button><button class="btn ghost rnd" id="pop-cancel"', LK.cbbox],
   ['look.outline = l.outline === true || l.style === "outline";', 'look.outline = l.outline === true;', LK.cbOld],
@@ -518,10 +506,13 @@ const BREAKS = [
   ...WAIT_BREAKS,
   // 0.32 (the ticket queue): each one repeats only its own short run
   ...Q_BREAKS.map(([a, b, name, run]) => [a, b, name, [], run]),
+  // 0.34 (who does the work)
+  ...AI_BREAKS.filter((b) => b[3] < 6).map(([a, b, name, run]) => [a, b, name, [], 21 + run]),
 ];
 // The ticket queue: short runs, each on a fresh page.
-const QR = queueRuns(check, { api: "__app", note: (uid, text, sel) => `__app.addNote(${JSON.stringify(text)}, "", [], [${JSON.stringify(sel)}], [], ${JSON.stringify(uid)})`, sels: ["#starter h2", "#legend", "#starter p.muted"], box: { text: "pop-text", go: "pop-go" },
-  name: `document.title + " change"`, send: "__app.notes.sendNow()", doc: "document", pins: ".pin.pcm", lines: ".pcout.pcm", look: ".pcout.tq-look", gear: "gearBtn", reset: "lookReset" });
+const QC = { api: "__app", note: (uid, text, sel) => `__app.addNote(${JSON.stringify(text)}, "", [], [${JSON.stringify(sel)}], [], ${JSON.stringify(uid)})`, sels: ["#starter h2", "#legend", "#starter p.muted"], box: { text: "pop-text", go: "pop-go" },
+  name: `document.title + " change"`, send: "__app.notes.sendNow()", doc: "document", pins: ".pin.pcm", lines: ".pcout.pcm", look: ".pcout.tq-look", gear: "gearBtn", reset: "lookReset", kind: "app" };
+const QR = [...queueRuns(check, QC), ...aiRuns(check, QC, "")]; // an app folder has no docs/: site_clicks.mjs compares the link text with the doc
 const desk = (extra, list = steps) => { try { return execFileSync("node", [join(here, "desk.mjs"), ...extra, "--hash", "qa", ...list], { encoding: "utf8" }); } catch (e) { return String(e.stdout || "") + String(e.message || e); } };
 if (process.argv.includes("--break")) {
   const base = execFileSync("python3", ["-c", `import sys; sys.path.insert(0, ${JSON.stringify(here)}); import build_preview as b; sys.stdout.write(b.build())`], { encoding: "utf8", maxBuffer: 1 << 26 });

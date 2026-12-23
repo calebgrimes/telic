@@ -3,7 +3,7 @@
 This note is for the first person who runs the feedback loop with Codex CLI or Gemini CLI.
 Give this file to your AI agent. It tells the agent what to fix, on your machine.
 
-To use another AI in a page with the embed block, read [link-an-agent.md](link-an-agent.md) first. This note is about the MCP server and the quick step.
+To use another AI in an app, in Site Review, or in a page with the embed block, read [link-an-agent.md](link-an-agent.md) first. This note is about the MCP server and the quick step.
 
 ## Why
 The loop was built and tested with Claude Code. Two parts are not tested with other agents:
@@ -17,10 +17,7 @@ Nobody ran them with Codex or Gemini, so `confirmed` is `false` for both. We nee
 2. Troubleshoot the wake start command. Make it work on this machine:
    - The config gives `agent.start`: an argv list with `{brief}`. Example shape: `{"id": "codex", "start": ["<command>", "<flags>", "{brief}"]}`. Find the real command and flags in your own CLI's `--help`. Do not guess flags.
    - Call the `wake` tool. Check that the agent starts once, in the project folder, reads the brief, and that a second `wake` starts no second copy (`<project>/.kit/agent.pid`).
-3. Troubleshoot the quick step. Make it work or skip it cleanly:
-   - The QUICK table is in `templates/site-review/review.html` and in `templates/index.html`. A row is `{cmd, args, model}`.
-   - Gemini: `model` is empty, so the quick step is skipped. Find a model name that works on this machine, and set it in the page's `data-quick-model`.
-   - Codex: the row is `null` (skipped). Find a command that returns the JSON the page expects (`parseQuick` shows the form), or leave it `null`.
+3. Troubleshoot the quick step, if your surface has one. The app page and Site Review use it only when Claude does the work, so there is nothing to fix in those pages.
 4. Run these tests. All must pass:
    - `python3 mcp/selftest.py`
    - `python3 mcp/selftest.py --break`
@@ -32,7 +29,6 @@ Nobody ran them with Codex or Gemini, so `confirmed` is `false` for both. We nee
 ## Which fields and files to fill
 - `mcp/surfaces.example.json`: the `agent` object for your agent (`id`, `start`).
 - `protocol/examples/<surface>/surface.json`: `agent.start`, `agent.wake`, `agent.mark`, and `agent.quick` (`cli`, `args`, `model`).
-- The QUICK table in `templates/site-review/review.html` and `templates/index.html`.
 - `protocol/README.md`: the line "Quick step by agent".
 
 ## The rule for `confirmed`

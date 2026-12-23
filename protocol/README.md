@@ -41,7 +41,7 @@ What is known today:
 | Gemini CLI | TO CONFIRM. Its help shows `-p` (headless prompt), `--session-id`, `--resume`, `-w` (worktree). It shows no named background session. | TO CONFIRM (`--resume` with `-p` is a candidate) | Not tried |
 | Codex CLI | TO CONFIRM | TO CONFIRM | Not installed on the test computer |
 
-Quick step by agent (0.8): Claude Code `claude -p --model haiku --tools "" ...` (used by Site Review and the app). Gemini CLI `gemini -p {prompt} -m {model} -o json`, with no default model: the CLI's own source (0.66.0) has a `flash-lite` alias and a `gemini-2.5-flash-lite` name, but nobody ran them end to end, so the surface skips the quick step until the page maker sets a model. Codex CLI: TO CONFIRM, skipped.
+Quick step by agent: Claude Code `claude -p --model haiku --tools "" ...` (used by Site Review and the app). With another AI those pages skip the quick step (0.34). Gemini CLI and Codex CLI: TO CONFIRM, nobody ran them end to end.
 
 ## Stage 1: Sense
 **Purpose.** The person shows the part they mean, on the surface, with no code words.
