@@ -1587,15 +1587,17 @@ const RQ = (() => {
   $("reqBtn").onclick = () => toggle(true); $("qSend").onclick = () => toggle(false);
   $("rqRepOk").onclick = () => { seen($("rqRep").dataset.uid); $("rqRep").hidden = true; persist(); drawReplies(true); renderList(); if ($("rqRep").hidden) $("reqBtn").focus(); };
   $("rqRepOpen").onclick = () => { openTalk($("rqRep").dataset.uid); drawReplies(true); }; // the words go with it
+  // The card and the conversation can show the same request: both fields always hold its words.
+  const showDraft = (uid) => { for (const [id, u] of [["rqRepIn", $("rqRep").dataset.uid], ["rqCvIn", cur]]) if (u === uid && $(id).value !== (drafts[uid] || "")) $(id).value = drafts[uid] || ""; };
   const replyFrom = (inId, goId, errId, uidOf) => {
     const go = async () => {
-      const text = $(inId).value, uid = uidOf(); if (!text.trim()) return; $(inId).value = ""; delete drafts[uid]; setText(errId, ""); // another reply can start while this one goes out
+      const text = $(inId).value, uid = uidOf(); if (!text.trim()) return; delete drafts[uid]; showDraft(uid); setText(errId, ""); // another reply can start while this one goes out
       const why = await sendReply(uid, text).catch((e) => "✖ Not saved: " + String(e.message || e)), here = uidOf() === uid && $(inId).getClientRects().length > 0;
-      if (why.startsWith("✖")) { drafts[uid] = [text, drafts[uid]].filter(Boolean).join(" "); if (here) $(inId).value = drafts[uid]; }
+      if (why.startsWith("✖")) { drafts[uid] = [text, drafts[uid]].filter(Boolean).join(" "); showDraft(uid); }
       if (here) setText(errId, why); else if (why) toast(why);
       if (inId === "rqRepIn" && !why) { if (here && !$(inId).value) $(inId).blur(); drawReplies(true); }
     };
-    $(goId).onclick = go; $(inId).addEventListener("input", () => { drafts[uidOf()] = $(inId).value; }); $(inId).addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); go(); } });
+    $(goId).onclick = go; $(inId).addEventListener("input", () => { drafts[uidOf()] = $(inId).value; showDraft(uidOf()); }); $(inId).addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); go(); } });
   };
   replyFrom("rqRepIn", "rqRepGo", "rqRepErr", () => $("rqRep").dataset.uid);
   replyFrom("rqCvIn", "rqCvGo", "rqCvErr", () => cur);

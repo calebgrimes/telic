@@ -168,6 +168,8 @@ const N = {
   xBack: "an Answered request that was cleared comes back when a new message comes, and it is Answered again",
   xTwice: "Undo of Clear after a new message brought the request back shows it one time",
   xAll: "Send all sends every note, also after a picked send that waited for the other AI",
+  xTwin: "a reply that starts on the card and goes on in the conversation is whole on the card, and Send sends all of it",
+  xBusy: "with Only when I press Send, a request that you sent while the other AI works goes by itself when that AI ends, and a newer note waits",
   xStop: "Delete on an Answered request tells the AI to stop",
   xUnread: "Undo of Clear finished gives the unread mark back",
   xFull: "with a full storage, the block says once in plain words that it could not save",
@@ -632,10 +634,21 @@ RUNS.push(
       ...["#lead", "#second", "#title"].flatMap((p, i) => ["click=#aflPoint", "click=" + p, "type=#aflText::Note " + (i + 1), "click=#aflGo", "wait=150", ...(i ? [] : [`eval=(__afl.sendNow(), "ok")`, "wait=600"])]),
       "click=#aflReq", "wait=100", `eval=(document.querySelector("#aflList .afl-ck input").click(), "ok")`, "wait=50", "click=#aflSendSel", "wait=700", `eval=(window.__s1 = __ai.starts.length + "|" + __afl.queue().length, __ai.alive = false, "ok")`, "click=#aflNow", "wait=900",
       check(N.xAll, `__s1 === "1|2" && __ai.starts.length === 2 && __afl.queue().length === 0 && ["Note 2", "Note 3"].every((t) => __ai.starts[1].argv[3].includes(t))`)])],
+  // 38: one reply, typed in two places
+  (brk) => desk(write(withEmbed(QPAGE(), brk)), [...four, `eval=(__afl.sendNow(), "ok")`, "wait=900", said(U(0), "Which way?"), "wait=6500", `eval=(window.__afl_threads = false, "ok")`, "type=#aflRepIn::abc", "click=#aflReq", "wait=100", openRow(0), "wait=200", "type=#aflCvIn:: def", "click=#aflBack", "wait=100", "click=#aflReqX", "wait=200", "click=#aflRepGo", "wait=900", `eval=(window.__r1 = ${I("aflRepIn")}.value, "ok")`, "click=#aflReq", "wait=100", openRow(0), "wait=100",
+    check(N.xTwin, `${mineIn(0)} === "abc def" && __r1 === "" && ${I("aflCvIn")}.value === ""`)]),
+  // 39: a pressed send that waits for the other AI
+  (brk) => desk(write(withEmbed(QPAGE(AIS()), brk)), [`eval=(localStorage.setItem("kit.sendAfter", "0"), __afl.busyWait = 1000, __afl.lostAfter = 100000, "ok")`, "click=#aflFab", "click=#aflSet", "wait=300", "click=#aflWho", "wait=400", "click=[data-k=rd-gemini]", "wait=200", "click=#aflWhoBk", "wait=50", "click=#aflSetX",
+    ...["#lead", "#second"].flatMap((p, i) => ["click=#aflPoint", "click=" + p, "type=#aflText::Note " + (i + 1), "click=#aflGo", "wait=150", "click=#aflReq", "wait=100", "click=#aflNow", "wait=700", "click=#aflReqX", "wait=100"]),
+    `eval=(window.__s1 = __ai.starts.length + "|" + __afl.queue().length, "ok")`, "click=#aflPoint", "click=#title", "type=#aflText::Note 3", "click=#aflGo", "wait=1500", `eval=(window.__s2 = __ai.starts.length + "|" + __afl.queue().length, __ai.alive = false, "ok")`, "wait=3500",
+    check(N.xBusy, `__s1 === "1|1" && __s2 === "1|2" && __ai.starts.length === 2 && __ai.starts[1].argv[3].includes("Note 2") && !__ai.starts[1].argv[3].includes("Note 3") && __afl.queue().length === 1`)]),
 );
 // Each break damages one place in the block; the check on the right must then fail. [old, new, check name, runs to repeat]
 const BREAKS = [
   ["sent = [...sent.filter((x) => !xs.includes(x)), ...xs];", "sent.push(...xs);", N.xTwice, [37]],
+  ["drafts.set(uidOf(), inp.value); showDraft(uidOf()); }", "drafts.set(uidOf(), inp.value); }", N.xTwin, [38]],
+  ["if (due && !waitMs() && !again) due = 0;", "if (due && !waitMs()) due = 0;", N.xBusy, [39]],
+  ["again = pick || (waitMs() ? undefined : queue.slice());", "again = pick;", N.xBusy, [39]],
   ["async function sendAll(pick) {", "async function sendAll(pick = again) {", N.xAll, [37]],
   ["  dropDead(); if (pick", "  if (pick", N.xDrop, [35]],
   ["if (r && ENDS.includes(r.st) && r.raw !== x.base) return; // it ended", "// it ended", N.xEnd, [35]],
@@ -773,7 +786,7 @@ const BREAKS = [
   ["for (const x of xs) { wake(x); x.keep = true; } gone = gone", "gone = gone", N.qKeep, [22]],
   ["uid = !popsOn() ? \"\" : stay ? shown : ", 'uid = !popsOn() ? "" : ', N.dCard, [28]],
   ["const text = inp.value, uid = uidOf(); if (!text.trim() || !uid) return;", "const text = inp.value, uid = uidOf(); if (!text.trim() || !uid || window.__one) return; window.__one = 1; setTimeout(() => { window.__one = 0; }, 3000);", N.dTalk, [28]],
-  ['if (here) inp.value = drafts.get(uid); }', "}", N.dFail, [28]],
+  ['drafts.set(uid, [text, drafts.get(uid)].filter(Boolean).join(" ")); showDraft(uid); }', "}", N.dFail, [28]],
   ["if (due && !waitMs()) due = 0;", "", N.wOther, [29]],
   ["if (queue.length && !held) arm(); notesDirty(); } waitWas", "if (queue.length && !held) arm(); } waitWas", N.wFile, [29]],
   ["if (queue.length && !held) arm(); notesDirty(); } waitWas", "notesDirty(); } waitWas", N.wDef, [29]],

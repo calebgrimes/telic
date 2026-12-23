@@ -67,6 +67,7 @@ export const Q_NAMES = {
   typed: "a reply that is typed in the card stays with its request when a reply on another request comes",
   cross: "a reply sent in one conversation while another one still goes out is saved, and later typed words stay",
   draft: "words that are typed in a conversation and not sent stay with that request after Back and Close, and no other request shows them",
+  twin: "a reply that starts on the card and goes on in the conversation is whole on the card, and Send sends all of it",
   backErr: "a reply that could not be saved comes back in the field with the reason",
   askDone: "a reply on a Done request with an old open question opens the request again and does not answer the question",
   winKeep: "a save from a window with an old list keeps the new note that another window saved",
@@ -259,10 +260,14 @@ export function queueRuns(check, c) {
       check(Q_NAMES.winSent, `__o1 === "w-2" && ${stored("sent")} === "w-2"`),
       live, js(`${c.api}.undoWait = 30000`), open("n-1"), "type=#rqCvIn::Why?", "key=Enter", "wait=1000", said("n-1", "For the wind.", 1), ...poll, "wait=4500", "click=#rqBack", "wait=200", box("n-1"), "click=#rqClrSel", "wait=200", js(`window.__a2 = ${uids("gone")}`), said("n-1", "One more thing.", 2), ...poll, js(`window.__a3 = ${uids("sent")}`), "click=#rqUndo", "wait=300",
       check(Q_NAMES.undoTwice, `__a2 === "n-1" && __a3 === "n-1" && ${uids("sent")} === "n-1" && !${L}.gone.length`)],
+    // 20: one reply, typed in two places
+    [...some(1), ...send, said("n-1", "Which way?"), ...poll, "type=#rqRepIn::abc", "click=#rqRepOpen", "wait=200", "type=#rqCvIn:: def", "click=#rqBack", "wait=100", "click=#rqX", "wait=200", "click=#rqRepGo", "wait=900", js(`window.__r1 = ${n("rqRepIn")}.value`), "click=#reqBtn", "wait=200", open("n-1"), "wait=100",
+      check(Q_NAMES.twin, `${thr("n-1")}.at(-1).text === "abc def" && __r1 === "" && ${n("rqCvIn")}.value === ""`)],
   ];
 }
 // [find, replace, the check that must fail, its run]. The text is in the block that both pages share.
 export const Q_BREAKS = [
+  ["drafts[uidOf()] = $(inId).value; showDraft(uidOf()); }", "drafts[uidOf()] = $(inId).value; }", Q_NAMES.twin, 20],
   ["queue = out(queue); sent = out(sent);", "sent = out(sent);", Q_NAMES.del, 0],
   ["of [...queue, ...sent, ...ended, ...gone, ...(trash", "of [...notes(), ...(trash", Q_NAMES.winSent, 19],
   ["() => { take(xs); for (const x of xs) { wake(x); x.keep = true; } put(", "() => { gone = gone.filter((x) => !xs.includes(x)); for (const x of xs) { wake(x); x.keep = true; } put(", Q_NAMES.undoTwice, 19],
@@ -285,9 +290,9 @@ export const Q_BREAKS = [
   ["!x.seen && rowsOn.has(nid(x))", "!x.seen", Q_NAMES.tidyRow, 16],
   ["if (document.hidden) return; const b", "const b", Q_NAMES.tidyHide, 16],
   ["typed = drafts[on]?.trim() && ", "typed = false && ", Q_NAMES.typed, 8],
-  ["drafts[uid] = [text, drafts[uid]].filter(Boolean).join(\" \"); if (here) $(inId).value = drafts[uid]; }", "}", Q_NAMES.backErr, 8],
+  ["drafts[uid] = [text, drafts[uid]].filter(Boolean).join(\" \"); showDraft(uid); }", "}", Q_NAMES.backErr, 8],
   ['$("rqCvIn").value = drafts[cur] || ""; }', '$("rqCvIn").value = ""; }', Q_NAMES.draft, 8],
-  ['if (!text.trim()) return; $(inId).value = ""; delete drafts[uid]; setText(errId, "");', 'if (!text.trim() || $(goId).disabled) return; $(goId).disabled = true; setTimeout(() => { $(goId).disabled = false; $(inId).value = ""; }, 3000);', Q_NAMES.cross, 8],
+  ['if (!text.trim()) return; delete drafts[uid]; showDraft(uid); setText(errId, "");', 'if (!text.trim() || $(goId).disabled) return; $(goId).disabled = true; setTimeout(() => { $(goId).disabled = false; $(inId).value = ""; }, 3000);', Q_NAMES.cross, 8],
   ["const q = askOf(byId(uid)); if (!text)", "const q = openAsk(uid); if (!text)", Q_NAMES.askDone, 9],
   ["if (!RQ.waitMs()) due = 0;", "", Q_NAMES.winHold, 10],
   ['if (!ev.key || ev.key.startsWith("kit.")) {', "if (false) {", Q_NAMES.winSet, 10],
