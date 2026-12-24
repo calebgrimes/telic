@@ -179,10 +179,17 @@ def to_claude(ad, jobs, nid, again=False):
     """The person picked Claude after this note went to another AI. again: Claude must collect the note, as no reply tells it."""
     close_ask(ad, jobs, nid)
     j = jobs.set(nid, claude=True, words="")
-    row(ad, nid, "WORKING", f"{name_of(j['agent'])} made a first try in {j['folder']}: commit {j['commit'][:10]}" if j.get("commit") else None)
+    first_try(ad, nid, j)
     if again:
+        f = ad.threads / ".seen"  # its replies too: they were read for the other AI
+        if f.is_file():
+            write_atomic(f, "".join(x + "\n" for x in f.read_text().split() if not x.startswith(nid + "/")))
         f = ad.kit / "collected.json"
         write_atomic(f, json.dumps({**read_json(f), "ids": [x for x in read_json(f).get("ids") or [] if x != nid]}))
+
+
+def first_try(ad, nid, j):
+    row(ad, nid, "WORKING", f"{name_of(j['agent'])} made a first try in {j['folder']}: commit {j['commit'][:10]}" if j.get("commit") else None)
 
 
 def aim(jobs, nid, ch):
@@ -304,7 +311,10 @@ def run_note(ad, s, jobs, nid, j):
                         p.wait(5)
         if cut == "dropped" or nid in dropped(ad):
             jobs.set(nid, cut=True)
-            return row(ad, nid, "DROPPED")
+            row(ad, nid, "DROPPED")
+            if nid not in dropped(ad):  # Undo came while the AI stopped
+                jobs.set(nid, cut=False, todo="run")
+            return None
         a = read_json(home / "answer.json")
         st, words = str(a.get("status")).upper(), str(a.get("text") or "").strip()
         git(files, "add", "-A")
@@ -314,7 +324,10 @@ def run_note(ad, s, jobs, nid, j):
         new = bool(git(folder, "diff", "--name-only", base, commit).stdout.strip())
         if new:
             git(folder, "update-ref", ref, commit)
-        if jobs.set(nid, base=base if new else "", commit=commit if new else "")["turn"] != j["turn"]:
+        now = jobs.set(nid, base=base if new else "", commit=commit if new else "")
+        if now.get("claude"):
+            return first_try(ad, nid, now)  # the person picked Claude and wrote again: Claude has it, and nobody else goes on
+        if now["turn"] != j["turn"]:
             return None  # the person wrote again: the AI goes on with this commit before anybody checks it
         if st == "ASK" and words:
             say(ad, nid, words if words.endswith("?") else words + "?")
@@ -341,7 +354,7 @@ def check(ad, s, jobs, nid, folder, base, commit, who):
             t = server.folder_worker(jobs.surfaces, s, ad, folder)
             got = server.send_on(s, t, [nid], f"{who} already made this change in a copy: commit {commit} of this repository (see it with: git diff {base} {commit}). You check it and put it in. Take only the difference between those two commits, and only what the note asks for, "
                            "and correct a small fault. If you cannot, or if it adds a script from another site, set the row to FAILED and say why in the thread. Then do your usual steps to the end")
-            if got.get("action") == "unreached":
+            if got.get("action") in ("unreached", "held"):
                 raise ToolError("its worker did not take the line")
             ad.record_forward([nid], t["project"], t["worker"])
             jobs.set(nid, claude=True)
@@ -360,7 +373,7 @@ def put_in(ad, jobs, nid, j):
     if git(folder, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False).returncode == 0:
         why = "the project is in the middle of a merge. End it first."
     elif git(folder, "merge-base", "--is-ancestor", j["base"], "HEAD", check=False).returncode:
-        why = "the project is on another branch than when the work started, so more than this change would go in."
+        why = "the project is on another branch, or its history changed, so more than this change would go in."
     else:
         r = git(folder, "merge", "--no-edit", commit, check=False)
         if r.returncode:
@@ -371,7 +384,7 @@ def put_in(ad, jobs, nid, j):
         row(ad, nid, "FAILED")
     else:
         ad.mark_done([nid], commit[:10], None, "Put in")
-        jobs.set(nid, base="", commit="")  # a later reply starts from the new state
+    jobs.set(nid, base="", commit="")  # a later reply starts from the project as it is then
 
 
 def work(surfaces, s, ad):

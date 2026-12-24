@@ -295,17 +295,51 @@ def checks(patch=None):
     n = len(d.runs())
     d.note("e5", "slow")
     d.note("e6", "write six")
+    d.reply("e6", "use navy")
     d.ring()
     time.sleep(1.5)
     d.pick("claude")
     d.idle()
     time.sleep(1)
     seen = json.loads((d.store / ".kit" / "collected.json").read_text())["ids"]
-    ok("a note that waits does not go to the old AI after the person picks Claude, and Claude can collect it", len(d.runs()) == n + 1 and "e5" in seen and "e6" not in seen and d.jobs()["e6"].get("claude"))
+    ok("a note that waits does not go to the old AI after the person picks Claude, and Claude can collect it", len(d.runs()) == n + 1 and "e5" in seen and "e6" not in seen and d.jobs()["e6"].get("claude") and "e6/" not in (d.store / ".kit" / "threads" / ".seen").read_text())
     d.reply("e5", "use navy")
     d.ring()
     d.idle()
     ok("a reply after that choice goes to Claude too, and the old card is gone", len(d.runs()) == n + 1 and d.jobs()["e5"].get("claude") and not cards("e5"))
+    d.pick()
+    d.note("e9", "slow")
+    d.ring()
+    time.sleep(1.5)
+    d.pick("claude")
+    d.reply("e9", "use navy")
+    d.ring()
+    d.idle()
+    time.sleep(1)
+    ok("a reply for Claude during the run of the old AI gives the note to Claude alone", not cards("e9") and d.said("e9") == [] and d.row("e9") == "WORKING")
+    d.pick()
+    d.note("e10", "write ten")
+    d.ring()
+    d.idle()
+    (d.p / "a.txt").write_text("mine\n")
+    g("commit", "-qam", "mine")
+    d.answer("Put it in")
+    d.ring()
+    d.idle()
+    first = d.row("e10")
+    d.reply("e10", "use navy")
+    d.ring()
+    d.idle()
+    d.answer("Put it in")
+    d.ring()
+    d.idle()
+    ok("after a conflict, a reply starts from the project as it is now", first == "FAILED" and d.runs()[-1]["text"] == "mine\n" and d.text() == "navy")
+    kh = copy_kit(CLAUDE, (SEND[0], SEND[1], SEND[2].replace("return {}", "return {'action': 'held'}")), *extra)
+    h = Bench(kh)
+    h.note("h1", "write two")
+    h.ring()
+    h.idle()
+    ok("when the Claude worker cannot take the change, a card asks the person", len(h.ask()) == 1 and h.row("h1") == "NEEDS YOU")
     q2 = d.t / "second"
     shutil.copytree(d.p, q2)
     d.pick()
@@ -316,7 +350,7 @@ def checks(patch=None):
     d.pick(folder=q2)
     d.idle()
     ok("a note that waits goes to the project that the person picked last", d.jobs()["e8"]["folder"] == str(q2) and "second" in cards("e8")[0][1]["text"])
-    for d in (b.t, c.t, d.t, k, kc):
+    for d in (b.t, c.t, d.t, h.t, k, kc, kh):
         shutil.rmtree(d, ignore_errors=True)
     return out
 
@@ -325,12 +359,12 @@ O = "mcp/other_ai.py"
 BREAKS = [
     ("the chosen AI gets", (O, 'j.get("commit") or base)', '"HEAD^{/nothing}")')),
     ("with no Claude on the computer, a card", (O, "    q = ad.ask(", "    git(folder, 'merge', commit)\n    q = ad.ask(")),
-    ("after the yes", (O, '"--no-edit", j["commit"]', '"--no-edit", "HEAD"')),
+    ("after the yes", (O, '"--no-edit", commit', '"--no-edit", "HEAD"')),
     ("the copy is gone", (O, "    finally:\n        clear()", "    finally:\n        pass")),
     ("after a no", (O, "if a == NO:", "if False:")),
     ("a question of the AI", (O, "for nid in ad.take_replies(", "for nid in [] and ad.take_replies(")),
     ("words in the place", (O, 'if j.get("words"):', "if False:")),
-    ("an answer in words", (O, 'elif not git(folder, "diff", "--name-only", base, commit).stdout.strip():', "elif False:")),
+    ("an answer in words", (O, 'elif not new:', "elif False:")),
     ("a change never writes over", (O, 'r = git(folder, "merge"', 'git(folder, "checkout", "-f"); r = git(folder, "merge"')),
     ("a note and a reply that come", (O, 'if d[nid].get("turn") == turn:', "if True:")),
     ("a deleted note", (O, 'cut = "dropped" if nid in dropped(ad) else', 'cut = "" if nid in dropped(ad) else')),
@@ -344,6 +378,10 @@ BREAKS = [
     ("Undo after a delete", (O, 'elif j.get("cut"):', "elif False:")),
     ("a yes goes in also", (O, "            bad = e", "            raise")),
     ("a note that waits does not go", (O, "                    ch = choice()", '                    ch = (j["agent"], j["folder"])')),
+    ("a note that waits does not go", (O, 'if not x.startswith(nid + "/")', "if True")),
+    ("a reply for Claude during", (O, 'if now.get("claude"):', "if False:")),
+    ("after a conflict", (O, '    jobs.set(nid, base="", commit="")  # a later', "    # a later")),
+    ("when the Claude worker cannot", (O, 'in ("unreached", "held")', 'in ("unreached",)')),
     ("a reply after that choice", (O, "        for nid in unread(ad, have):\n            to_claude(ad, jobs, nid)", '        for nid in ad.take_replies(sorted(have)):\n            jobs.set(nid, todo="run")')),
     ("a note that waits goes to", (O, "folder=ch[1], **({} if", 'folder=j["folder"], **({} if')),
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),
