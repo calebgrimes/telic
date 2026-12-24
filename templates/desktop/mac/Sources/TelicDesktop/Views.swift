@@ -593,7 +593,7 @@ struct SettingsView: View {
                         .accessibilityLabel("Pop up replies")
                 }
                 line
-                row("Picture of the part", "A small picture of the part goes with the note. It stays on this Mac. It needs Screen Recording.") {
+                row("Picture of the part", "A small picture of the part goes with the note, to the AI that does the work. It needs Screen Recording.") {
                     Toggle("", isOn: $s.picture).labelsHidden().toggleStyle(.switch).tint(Theme.accent).onChange(of: s.picture) { changed() }
                         .accessibilityLabel("Picture of the part")
                 }

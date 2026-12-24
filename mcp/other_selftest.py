@@ -3,6 +3,7 @@
   other_selftest.py           run the checks
   other_selftest.py --break   take out one guard at a time and show that its check then fails
 """
+import inspect
 import json
 import os
 import pathlib
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 KIT = pathlib.Path(__file__).resolve().parent.parent
 # The fake AI does what the note says: "write X", "ask", "words", "fail", "stop" or "slow".
@@ -22,6 +24,7 @@ said = lambda s, t: (home / "answer.json").write_text(json.dumps({"status": s, "
 if note == "slow": time.sleep(3); open(os.environ["AI_LOG"] + ".end", "a").write("x")
 if "The person: use navy" in b: (files / "a.txt").write_text("navy\n"); said("READY", "Navy now.")
 elif note.startswith("write") or note == "slow": (files / "a.txt").write_text(note + "\n"); said("READY", "I changed the text.")
+elif note == "touch git": (files / ".git").write_text("changed\n"); said("READY", "Done.")
 elif note == "ask": said("ASK", "Which blue?")
 elif note == "words": said("READY", "It is bold already.")
 elif note == "fail": said("FAILED", "This is not in the project.")
@@ -67,10 +70,11 @@ class Bench:
         self.notes = [n for n in self.notes if n["id"] != nid] + [{"id": nid, "text": text, "parts": [part], "created": "2026-12-24T10:00:00Z", "status": "sent", **kw}]
         (self.store / ".kit" / "notes.json").write_text(json.dumps({"surface": "desktop", "notes": self.notes}))
 
+    def code(self):
+        return f"import sys, json; sys.path[:0] = [{str(self.kit / 'mcp')!r}, {str(self.kit / 'scripts')!r}]; import doorbell, server; server.sys.argv = ['server.py'] + sys.argv[1:]; server.main()"
+
     def ring(self, *more):
-        # A stand-in for doorbell.find_claude and server.send_on: this computer has Claude, or not.
-        code = f"import sys, json; sys.path[:0] = [{str(self.kit / 'mcp')!r}, {str(self.kit / 'scripts')!r}]; import doorbell, server; server.sys.argv = ['server.py'] + sys.argv[1:]; server.main()"
-        r = subprocess.run([sys.executable, "-c", code, "--config", str(self.t / "surfaces.json"), "--wake", "desktop", *more], capture_output=True, text=True, env=self.env)
+        r = subprocess.run([sys.executable, "-c", self.code(), "--config", str(self.t / "surfaces.json"), "--wake", "desktop", *more], capture_output=True, text=True, env=self.env)
         return r.stdout.strip() + r.stderr.strip()[-600:]
 
     def idle(self, secs=25):
@@ -133,10 +137,7 @@ def copy_kit(*patches):
     return d
 
 
-def checks(patch=None, out=None):
-    out, extra = [] if out is None else out, [patch] if patch else []
-    ok = lambda name, good: out.append((name, bool(good)))
-    k, kc = copy_kit(NO_CLAUDE, *extra), copy_kit(CLAUDE, SEND, *extra)
+def one_note(ok, k, kc, kh):
     b = Bench(k)
     b.note("n1", "write two")
     r = b.ring()
@@ -212,6 +213,10 @@ def checks(patch=None, out=None):
     b.pick(folder=b.p.parent)
     r3 = b.ring()
     ok("a link that is not checked, and a folder that is not one git project, start nothing and keep the note", "not checked" in r1 and "not one project" in r2 and "not one project" in r3 and len(b.runs()) == n and "n11" not in b.jobs() and b.row("n11") == "")
+    return b.t
+
+
+def with_claude(ok, k, kc, kh):
     c = Bench(kc)
     c.note("m1", "write two")
     c.ring()
@@ -229,6 +234,10 @@ def checks(patch=None, out=None):
     c.ring()
     c.idle()
     ok("with Claude as the choice, another AI gets nothing", len(c.runs()) == 1)
+    return c.t
+
+
+def choice_changes(ok, k, kc, kh):
     d = Bench(k)
     g = lambda *a: d.sh("git", "-c", "user.name=t", "-c", "user.email=t@t", *a)
     cards = lambda nid: [(p, q) for p, q in d.ask() if q["point"] == nid and q.get("answer") is None]
@@ -335,12 +344,6 @@ def checks(patch=None, out=None):
     d.ring()
     d.idle()
     ok("after a conflict, a reply starts from the project as it is now", first == "FAILED" and d.runs()[-1]["text"] == "mine\n" and d.text() == "navy")
-    kh = copy_kit(CLAUDE, (SEND[0], SEND[1], SEND[2].replace("return {}", "return {'action': 'held'}")), *extra)
-    h = Bench(kh)
-    h.note("h1", "write two")
-    h.ring()
-    h.idle()
-    ok("when the Claude worker cannot take the change, a card asks the person", len(h.ask()) == 1 and h.row("h1") == "NEEDS YOU")
     q2 = d.t / "second"
     shutil.copytree(d.p, q2)
     d.pick()
@@ -351,9 +354,98 @@ def checks(patch=None, out=None):
     d.pick(folder=q2)
     d.idle()
     ok("a note that waits goes to the project that the person picked last", d.jobs()["e8"]["folder"] == str(q2) and "second" in cards("e8")[0][1]["text"])
-    for d in (b.t, c.t, d.t, h.t, k, kc, kh):
+    return d.t
+
+
+def careful_yes(ok, k, kc, kh):
+    s = Bench(k)
+    s.note("s0", "touch git")
+    s.ring()
+    s.idle()
+    ok("Telic takes nothing from a copy where the AI changed the .git file", s.row("s0") == "FAILED" and "own files" in "".join(s.said("s0")) and not s.ask())
+    s.note("s4", "write four")
+    s.ring()
+    s.idle()
+    s.sh("git", "checkout", "-q", "-b", "experiment")
+    s.answer("Put it in")
+    s.ring()
+    s.idle()
+    ok("a yes on a new branch of the same commit puts nothing in", s.row("s4") == "FAILED" and s.text() == "first" and "another branch" in "".join(s.said("s4")[-1:]))
+    s.note("s5", "write five")
+    s.ring()
+    s.idle()
+    s.answer("No, leave it out")
+    s.ring()
+    s.idle()
+    s.reply("s5", "try again")
+    s.ring()
+    s.idle()
+    ok("a reply after a no starts without the change that the person refused", s.runs()[-1]["text"] == "first\n")
+    s.answer("Put it in")
+    many = [subprocess.Popen([sys.executable, "-c", s.code(), "--config", str(s.t / "surfaces.json"), "--wake", "desktop"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=s.env) for _ in range(6)]
+    for x in many:
+        x.wait()
+    s.idle()
+    ok("rings that come together count one yes once", s.row("s5").startswith("DONE") and s.text() == "write five")
+    s.note("s6", "write six")
+    s.ring()
+    s.idle()
+    s.sh("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--amend", "-qm", "other words")
+    s.answer("Put it in")
+    s.ring()
+    s.idle()
+    ok("a yes after the history changed puts nothing in", s.row("s6") == "FAILED" and s.text() == "write five" and "history" in "".join(s.said("s6")[-1:]))
+    return s.t
+
+
+def broken_link(ok, k, kc, kh):
+    m = Bench(kc)
+    m.pick("claude")
+    m.note("c1", "for claude")
+    m.ring()
+    (m.store / ".kit" / "collected.json").write_text(json.dumps({"ids": ["c1"]}))
+    m.link(m.start + ["--new"], checked=m.start)
+    m.pick()
+    m.reply("c1", "please hurry")
+    first = m.ring()
+    m.note("c2", "write two")
+    r = m.ring()
+    ok("a broken link of the other AI does not hold a reply for Claude", first and first == r.split("\n")[0] and "not checked" not in r.split("\n")[0] and "c2" not in m.jobs())
+    return m.t
+
+
+def claude_held(ok, k, kc, kh):
+    h = Bench(kh)
+    h.note("h1", "write two")
+    h.ring()
+    h.idle()
+    ok("when the Claude worker cannot take the change, a card asks the person", len(h.ask()) == 1 and h.row("h1") == "NEEDS YOU")
+    return h.t
+
+
+PARTS = (one_note, with_claude, choice_changes, careful_yes, broken_link, claude_held)  # each has its own folders, so they run at the same time
+
+
+def checks(patch=None, name=""):
+    """name: only the part that holds this check. With a guard out, a later step can have nothing to work on, so an error there ends the part."""
+    extra = [patch] if patch else []
+    k, kc = copy_kit(NO_CLAUDE, *extra), copy_kit(CLAUDE, SEND, *extra)
+    kh = copy_kit(CLAUDE, (SEND[0], SEND[1], SEND[2].replace("return {}", "return {'action': 'held'}")), *extra)
+
+    def run(part):
+        out, t = [], None
+        try:
+            t = part(lambda n, good: out.append((n, bool(good))), k, kc, kh)
+        except (OSError, LookupError, subprocess.CalledProcessError) as e:
+            if not patch:
+                out.append((f"{part.__name__} ends without an error: {e!r}", False))
+        shutil.rmtree(t, ignore_errors=True) if t else None
+        return out
+    with ThreadPoolExecutor(3) as pool:
+        got = [x for r in pool.map(run, [p for p in PARTS if name in inspect.getsource(p)]) for x in r]
+    for d in (k, kc, kh):
         shutil.rmtree(d, ignore_errors=True)
-    return out
+    return got
 
 
 O = "mcp/other_ai.py"
@@ -374,12 +466,19 @@ BREAKS = [
     ("with Claude on the computer", (O, "    if doorbell.find_claude():\n        import server", "    if False:\n        import server")),
     ("a reply after that", (O, 'ad.record_forward([nid], t["project"], t["worker"])', "pass")),
     ("the person's own merge", (O, '"MERGE_HEAD", check=False).returncode == 0', '"MERGE_HEAD", check=False).returncode == 9')),
-    ("a change does not bring", (O, '"--is-ancestor", j["base"], "HEAD"', '"--is-ancestor", "HEAD", "HEAD"')),
+    ("a change does not bring", (O, '    elif on_branch(folder) != j.get("branch"):', "    elif False:")),
     ("a reply takes the old card", (O, '        (ad.askdir / f"{q}.json").unlink(missing_ok=True)', "        return")),
     ("Undo after a delete", (O, 'elif j.get("cut"):', "elif False:")),
     ("a yes goes in also", (O, "            bad = e", "            raise")),
     ("a note that waits does not go", (O, "                    ch = choice()", '                    ch = (j["agent"], j["folder"])')),
     ("a note that waits does not go", (O, 'if not x.startswith(nid + "/")', "if True")),
+    ("Telic takes nothing from a copy", (O, 'raise ToolError(f"{who} changed git', 'print(f"{who} changed git')),
+    ("a yes on a new branch", (O, '    elif on_branch(folder) != j.get("branch"):', "    elif False:")),
+    ("a yes after the history", (O, '"--is-ancestor", j["base"], "HEAD"', '"--is-ancestor", "HEAD", "HEAD"')),
+    ("a reply after a no", (O, 'todo="", base="", commit="")  # a later reply does not', 'todo="")  # a later reply does not')),
+    ("rings that come together", (O, '    with locked(ad.kit / "other.take"):\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}',
+     '    if 1:\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}\n    time.sleep(1)  # so that the rings meet')),
+    ("a broken link of the other", ("mcp/server.py", "if bad and not more:", "if bad:")),
     ("a reply for Claude during", (O, 'if now.get("claude"):', "if False:")),
     ("after a conflict", (O, '    jobs.set(nid, base="", commit="")  # a later', "    # a later")),
     ("when the Claude worker cannot", (O, 'in ("unreached", "held")', 'in ("unreached",)')),
@@ -391,15 +490,11 @@ BREAKS = [
 if __name__ == "__main__":
     bad = 0
     if "--break" in sys.argv:
-        for name, patch in BREAKS:
-            res = []
-            try:
-                checks(patch, res)
-            except (OSError, LookupError, subprocess.CalledProcessError):
-                pass  # with a guard out, a later step can have nothing to work on
-            hit = any(n.startswith(name) and not g for n, g in res)
-            bad += not hit
-            print(f"{'✔ PASS' if hit else '✖ FAIL'} without {patch[1][:60]!r}: \"{name}...\" fails")
+        with ThreadPoolExecutor(4) as pool:
+            for (name, patch), res in zip(BREAKS, pool.map(lambda b: checks(b[1], b[0]), BREAKS)):
+                hit = any(n.startswith(name) and not g for n, g in res)
+                bad += not hit
+                print(f"{'✔ PASS' if hit else '✖ FAIL'} without {patch[1][:60]!r}: \"{name}...\" fails", flush=True)
     else:
         for n, g in checks():
             bad += not g

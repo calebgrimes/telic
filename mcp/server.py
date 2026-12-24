@@ -477,14 +477,16 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.wake:
         try:
-            surfaces = load_surfaces(a.config)
+            surfaces, bad = load_surfaces(a.config), None
             s = find_surface(surfaces, a.wake)
             n = max(1, min(a.count, 1000))
             if s["adapter"] == "desktop":
                 ad = ADAPTERS["desktop"](s)
                 went = auto_forward(surfaces, s, ad, a.if_running)
                 if not a.if_running:
-                    took, more = other_ai.take(s, ad, a.config)
+                    took, more, bad = other_ai.take(s, ad, a.config)
+                    if bad and not more:
+                        raise bad
                     if (took or other_ai.choice()) and not more:
                         print(json.dumps({"action": "other-ai", "notes": took + went}))
                         return
@@ -499,6 +501,8 @@ def main(argv=None):
                 return
             line = f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes, then call answers: the person can have answered a question."
             print(json.dumps(call_tool(a.config, "wake", {"surface": s["id"], "message": line}), ensure_ascii=False))
+            if bad:  # Claude has its replies now. The new notes for the other AI still wait, and the person must know why
+                raise bad
         except ToolError as e:
             print(json.dumps({"error": str(e)}, ensure_ascii=False))
             sys.exit(1)
