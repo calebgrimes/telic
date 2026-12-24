@@ -10,7 +10,7 @@ namespace Telic
 {
     /// <summary>
     /// --shot-test &lt;dir&gt;: the scripted look, on the real windows and the real pointer, against the test store only.
-    /// It waits for the cards, hovers a picture, drags a card, opens the review list and the Settings window, and writes a picture of each to the folder.
+    /// It waits for the cards, hovers a picture, drags a card, opens the Requests panel and the Settings window, and writes a picture of each to the folder.
     /// It prints a PASS or FAIL line for each check and exits with 0 or 1.
     /// </summary>
     partial class Controller
@@ -67,7 +67,7 @@ namespace Telic
             if (shotStep == 1)
             {
                 ShotCheck("a card floats for the question and the done change", floating.Count >= 1);
-                ShotCheck("the progress reply waits in the review list (not floated)", reviewItems.Any(c => c.Kind == "agent" && c.Word == "WORKING") && !cards.Values.Any(c => c.Item.Kind == "agent" && c.Item.Word == "WORKING"));
+                ShotCheck("a progress reply waits in Requests (not floated)", Book.Requests.Any(r => r.Unread > 0 && r.State == RequestState.Working) && !cards.Values.Any(c => c.Item.Kind == "agent" && c.Item.Word != "DONE"));
                 var card = floating.FirstOrDefault(c => c.View.PictureSpot() != null);
                 if (card == null) { ShotCheck("a card with a picture", false); ShotEnd(); return; }
                 var spot = card.View.PictureSpot();
@@ -104,16 +104,16 @@ namespace Telic
                 ShotCheck("drag: the card moved 120,60 with the mouse (got " + (card.Location.X - before.X) + "," + (card.Location.Y - before.Y) + ")", card.Location.X - before.X == -120 && card.Location.Y - before.Y == 60);
                 PlaceCard(card);
                 ShotCheck("drag: a moved card stays where it was put", card.Location.X - before.X == -120);
-                ShowReview();
+                ShowRequests();
             }
             else if (shotStep == 4)
             {
-                ShotCheck("review list: it is open with " + reviewItems.Count + " change(s)", review != null && review.Visible && reviewItems.Count >= 1);
-                if (review != null && review.Visible) ShotOf(review.Bounds, Path.Combine(ShotTestDir, "review-list.png"));
+                ShotCheck("Requests: the panel is open with " + needs + " for you", PanelOpen && needs >= 1);
+                if (PanelOpen) ShotOf(panel.Bounds, Path.Combine(ShotTestDir, "requests.png"));
                 var all = Rectangle.Empty;
                 foreach (var c in cards.Values) all = all.IsEmpty ? c.Bounds : Rectangle.Union(all, c.Bounds);
                 if (!all.IsEmpty) ShotOf(all, Path.Combine(ShotTestDir, "cards.png"));
-                if (review != null) review.Hide();
+                if (PanelOpen) CloseRequests();
                 BeginPoint();
             }
             else if (shotStep == 5)

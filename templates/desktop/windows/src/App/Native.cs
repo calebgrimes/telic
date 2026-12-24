@@ -57,6 +57,12 @@ namespace Telic
         [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
         [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        // For --requests-check: keys to this program's own window, not to the desktop.
+        [DllImport("user32.dll")] public static extern IntPtr GetFocus();
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] public static extern bool GetKeyboardState(byte[] keys);
+        [DllImport("user32.dll")] public static extern bool SetKeyboardState(byte[] keys);
         [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);

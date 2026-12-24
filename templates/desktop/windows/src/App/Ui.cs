@@ -304,7 +304,7 @@ namespace Telic
             Ui.Tip(tb, "Write what should change. Enter makes a new line; Ctrl+Enter sends.");
             err = Ui.Say("", "", 12 * scale, true, Theme.Agent, scale);
             send = Ui.Primary("send", "Send  (Ctrl+Enter)", scale);
-            Ui.Tip(send, "Send the note (Ctrl+Enter). It waits in the notes list, then goes to Claude when Point ends.");
+            Ui.Tip(send, "Send the note (Ctrl+Enter). It waits in Requests, then goes to Claude when the wait ends.");
             cancel = Ui.Soft("cancel", "Cancel", scale);
             Ui.Tip(cancel, "Cancel this note (Esc). Nothing is sent.");
             body.Controls.AddRange(new Control[] { head, chips, tb, err, send, cancel });
@@ -331,10 +331,17 @@ namespace Telic
             Ui.Round(this, Ui.S(12, scale));
         }
 
-        void DoSend() { if (SendRequested != null) SendRequested(tb.Text); }
+        public void DoSend() { if (SendRequested != null) SendRequested(tb.Text); }
         public string Words { get { return tb.Text; } }
         /// <summary>The words beside the Point icon: "1 part: Save" or "3 parts".</summary>
         public void SetHead(string text) { head.Text = "Point   " + Ui.NoMark(text); }
+        /// <summary>The box changes the words of a waiting request: Save, not Send.</summary>
+        public void EditWords(string part, string words)
+        {
+            head.Ico = "edit"; head.Text = "Edit   " + part; Ui.Tip(head, "Change the words of this waiting request");
+            tb.Text = words; tb.Select(words.Length, 0);
+            send.Text = "Save  (Ctrl+Enter)"; Ui.Tip(send, "Save the words (Ctrl+Enter). The request keeps waiting."); Ui.Tip(cancel, "Leave the words as they were (Esc)");
+        }
         public void ShowError(string reason) { err.Ico = "cancel"; err.Text = Ui.NoMark(reason); }
         public void ClearError() { err.Ico = ""; err.Text = ""; }
         public void FocusWords() { tb.Focus(); }
@@ -373,7 +380,7 @@ namespace Telic
         }
     }
 
-    /// <summary>The chip: icon, word, count, seconds. Orange while the notes wait, blue when a change is done. Click it for the list.</summary>
+    /// <summary>The chip: icon, word, count, seconds. Orange while the notes wait, blue when a change is done. Click it for Requests.</summary>
     class ChipForm : ToolForm
     {
         public event Action Clicked;
@@ -404,78 +411,6 @@ namespace Telic
             Location = new Point(area.Right - Width - Ui.S(16, scale), area.Bottom - Height - Ui.S(16, scale));
             Ui.Round(this, Ui.S(10, scale));
             if (!Visible) Show(); else Raise();
-        }
-    }
-
-    /// <summary>The notes list: edit the words, delete one, delete all, send now.</summary>
-    class ListForm : Form
-    {
-        public class Row { public string Surface, NoteId, Label, Words; }
-        public event Action<Row, string> EditedWords;
-        public event Action<Row> DeletedOne;
-        public event Action DeletedAll;
-        public event Action SendNow;
-        readonly ListBox box; readonly TextBox tb; readonly Button all, now; List<Row> rows = new List<Row>(); readonly double scale;
-
-        public ListForm(double scale)
-        {
-            this.scale = scale;
-            Text = "Telic notes"; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.None; KeyPreview = true;
-            FormBorderStyle = FormBorderStyle.FixedToolWindow; Ui.Skin(this);
-            ClientSize = new Size(Ui.S(520, scale), Ui.S(340, scale));
-            int m = Ui.S(10, scale), iw = ClientSize.Width - 2 * m;
-            box = new ListBox { Font = Ui.F(13 * scale, false), IntegralHeight = false, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Ui.S(26, scale), BorderStyle = BorderStyle.FixedSingle };
-            Ui.Field(box); box.SetBounds(m, m, iw, Ui.S(170, scale));
-            box.DrawItem += DrawRow;
-            tb = new TextBox { Multiline = true, Font = Ui.F(14 * scale, false), ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle }; Ui.Field(tb);
-            tb.SetBounds(m, m + Ui.S(178, scale), iw, Ui.S(70, scale));
-            int y = m + Ui.S(256, scale), bw = (iw - 3 * m) / 4, bh = Ui.S(34, scale);
-            var save = Ui.Soft("done", "Save words", scale); save.SetBounds(m, y, bw, bh);
-            var del = Ui.Soft("delete", "Delete", scale); del.SetBounds(m + (bw + m), y, bw, bh);
-            all = Ui.Soft("delete", "Delete all", scale); all.ForeColor = Theme.Agent; all.SetBounds(m + 2 * (bw + m), y, bw, bh);
-            now = Ui.Primary("send", "Send now", scale); now.SetBounds(m + 3 * (bw + m), y, bw, bh);
-            Ui.Tip(box, "The notes that wait to go. Pick one to edit its words.");
-            Ui.Tip(tb, "The words of the picked note. Change them, then Save words.");
-            Ui.Tip(save, "Save the changed words. The note stays in the list.");
-            Ui.Tip(del, "Delete this note. It is not sent.");
-            Controls.AddRange(new Control[] { box, tb, save, del, all, now });
-            SetRows(rows);
-            box.SelectedIndexChanged += (s, e) => { var r = Current(); tb.Text = r == null ? "" : r.Words; };
-            save.Click += (s, e) => { var r = Current(); if (r != null && EditedWords != null) EditedWords(r, tb.Text); };
-            del.Click += (s, e) => { var r = Current(); if (r != null && DeletedOne != null) DeletedOne(r); };
-            all.Click += (s, e) => { if (DeletedAll != null) DeletedAll(); };
-            now.Click += (s, e) => { if (SendNow != null) SendNow(); };
-        }
-
-        /// <summary>One row: the waiting icon in orange, then the words of the note.</summary>
-        void DrawRow(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0 || e.Index >= rows.Count) return;
-            bool sel = (e.State & DrawItemState.Selected) != 0;
-            using (var b = new SolidBrush(sel ? Theme.Ghost : Theme.Field)) e.Graphics.FillRectangle(b, e.Bounds);
-            int px = Ui.S(16, scale), pad = Ui.S(6, scale);
-            IconArt.Draw(e.Graphics, "waiting", new RectangleF(e.Bounds.X + pad, e.Bounds.Y + (e.Bounds.Height - px) / 2f, px, px), Theme.Agent);
-            TextRenderer.DrawText(e.Graphics, rows[e.Index].Label, e.Font, new Rectangle(e.Bounds.X + 2 * pad + px, e.Bounds.Y, e.Bounds.Width - 2 * pad - px - pad, e.Bounds.Height), Theme.Ink,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-        }
-
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; e.Handled = true; if (Ui.OnEscape != null) Ui.OnEscape(this); return; }
-            base.OnKeyDown(e);
-        }
-
-        Row Current() { return box.SelectedIndex >= 0 && box.SelectedIndex < rows.Count ? rows[box.SelectedIndex] : null; }
-
-        public void SetRows(List<Row> r)
-        {
-            int sel = box.SelectedIndex; rows = r;
-            box.Items.Clear();
-            foreach (var x in r) box.Items.Add(x.Label);
-            if (sel >= 0 && sel < r.Count) box.SelectedIndex = sel;
-            string n = r.Count + (r.Count == 1 ? " note" : " notes");
-            Ui.Tip(now, r.Count == 0 ? "Send now: no notes are waiting" : "Send the " + n + " now, without the wait");
-            Ui.Tip(all, r.Count == 0 ? "Delete all: no notes are waiting" : "Delete the " + n + " that wait. Sent notes stay.");
         }
     }
 }

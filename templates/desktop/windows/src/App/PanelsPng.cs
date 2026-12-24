@@ -10,13 +10,12 @@ namespace Telic
 {
     /// <summary>
     /// --panels-png &lt;dir&gt;: draw every panel in the light look and in the dark look, with fixed example words, and write one PNG for each.
-    /// It reads no store and sends nothing. It needs a Windows desktop session (the windows are really created). The Mac build has the same switch.
+    /// The Requests pictures come from the real panel on a made-up store in a temporary folder. It reads no real file and sends nothing. It needs a Windows desktop session (the windows are really created). The Mac build has the same switch.
     /// </summary>
     partial class Controller
     {
         public int PanelsPng(string dir)
         {
-            settings = Settings.FromJson(null);     // no Start(): the Settings window reads the defaults
             Directory.CreateDirectory(dir);
             string pic = Path.Combine(Path.GetTempPath(), "telic-panels-fixture.png");
             using (var bmp = new Bitmap(220, 140))
@@ -38,11 +37,6 @@ namespace Telic
                     {
                         var chip = new ChipForm(); chip.Set(c[0], c[1], c[2] == "1", "Example chip"); Snap(chip, dir, "chip-" + c[0], mode); n++;
                     }
-                    var list = new ListForm(1.0);
-                    list.SetRows(new List<ListForm.Row> {
-                        new ListForm.Row { Surface = "desktop", NoteId = "a", Words = "Why does Save do nothing when the file is empty?", Label = "WAIT  [desktop]  Why does Save do nothing when the file is empty?" },
-                        new ListForm.Row { Surface = "desktop", NoteId = "b", Words = "Make this label larger.", Label = "WAIT  [desktop]  Make this label larger." } });
-                    Snap(list, dir, "notes-list", mode); n++;
                     var items = new List<CardItem> {
                         new CardItem { Key = "q", Kind = "question", Word = "", Part = "Save", App = "Notepad", You = "Why does this button do nothing?", Text = "Do you want an empty file to save as zero bytes, or to ask first?", Choices = new List<string> { "Zero bytes", "Ask first" } },
                         new CardItem { Key = "d", Kind = "done", Word = "DONE", Part = "Status bar", App = "Notepad", You = "Make this label larger.", Text = "The label is now 14 points. It is in the Status bar.", Shot = pic },
@@ -52,7 +46,7 @@ namespace Telic
                     {
                         var card = new CardForm(it, 1.0, 1.0, it.Key == "d" ? mic : null); card.Location = new Point(40, 40); Snap(card, dir, "card-" + it.Kind, mode); n++;
                     }
-                    var review = new ReviewForm(1.0, 1.0); review.SetItems(items, mic); review.Location = new Point(40, 40); Snap(review, dir, "review", mode); n++;
+                    n += RequestsPng(dir, mode, pic);
                     Snap(new SettingsForm(this), dir, "settings", mode); n++;
                 }
             }

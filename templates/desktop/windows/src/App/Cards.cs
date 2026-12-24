@@ -97,12 +97,12 @@ namespace Telic
     /// <summary>What one card says. A card is an agent message, a question, a done change, or a notice.</summary>
     class CardItem
     {
-        public string Key, Kind, Surface, NoteId, Word = "", Part = "", App = "", You = "", Text = "", Shot, Selector, Exe;
+        public string Key, Kind, Surface, NoteId = "", QuestionId, Word = "", Part = "", App = "", You = "", Text = "", Shot, Selector, Exe;
         public IList<string> Choices = new List<string>();
         public Rect? StoredPx;
         public bool PicOnly;     // a Spot or an Area has no path to find again: its app is enough
-        public List<string> SeenKeys = new List<string>();   // every memory key this card settles
-        public bool Floats { get { return CardRules.Floats(Kind, Word); } }
+        /// <summary>A question with no request: it can only be a card.</summary>
+        public bool Loose { get { return Kind == "question" && NoteId.Length == 0; } }
         public bool IsDone { get { return Kind == "done" || (Kind == "agent" && Word == "DONE"); } }
     }
 
@@ -219,7 +219,7 @@ namespace Telic
                 var close = item.IsDone ? Ui.Soft("done", "Got it", s) : Ui.Soft("cancel", "Close", s);
                 if (item.IsDone) close.ForeColor = Theme.Accent;
                 close.SetBounds(m, y, S(110), S(30)); Controls.Add(close); y += S(30) + S(2);
-                Ui.Tip(close, item.IsDone ? "Got it: mark as seen and close the card" : "Hide this card. It waits in Review.");
+                Ui.Tip(close, item.IsDone ? "Got it: mark as seen and close the card" : "Close this card. The conversation stays in Requests.");
                 close.Click += (a, e) => { if (Dismissed != null) Dismissed(item); };
             }
             Size = new Size(w, y + m);
@@ -294,76 +294,5 @@ namespace Telic
             }
             Bounds = r;
         }
-    }
-
-    /// <summary>The review list: one card at a time, near the top right of the screen, with the arrows to step through.</summary>
-    class ReviewForm : ToolForm
-    {
-        public event Action<CardItem, string> Replied, Answered;
-        public event Action<CardItem> Dismissed;
-        public event Action ListClosed;
-        List<CardItem> items = new List<CardItem>();
-        int index;
-        CardView view;
-        readonly Label count; readonly Button prev, next, close;
-        readonly double dpi, k; PointKey mic;
-        readonly int barH;
-        const int frame = 4;
-
-        public ReviewForm(double dpi, double k)
-        {
-            this.dpi = dpi; this.k = k; barH = Ui.S(34, dpi);
-            BackColor = Theme.Frame;
-            prev = Ui.GhostBtn("back", dpi, Theme.Ink, 28, 14); next = Ui.GhostBtn("next", dpi, Theme.Ink, 28, 14); close = Ui.GhostBtn("cancel", dpi, Theme.Mute, 28, 12);
-            prev.BackColor = Theme.Frame; next.BackColor = Theme.Frame; close.BackColor = Theme.Frame;
-            count = Ui.Lbl("", 13 * dpi, true, Theme.Ink); count.TextAlign = ContentAlignment.MiddleLeft;
-            Controls.AddRange(new Control[] { prev, next, close, count });
-            prev.Click += (a, e) => Step(-1); next.Click += (a, e) => Step(1); close.Click += (a, e) => { if (ListClosed != null) ListClosed(); };
-            Ui.Tip(prev, "Previous change"); Ui.Tip(next, "Next change");
-            Ui.Tip(close, "Close the review; the count stays in the tray menu");
-            Drag.Attach(this);
-        }
-
-        protected override bool ShowWithoutActivation { get { return false; } }
-        public int Count { get { return items.Count; } }
-        public CardView Current { get { return view; } }
-
-        public void SetItems(List<CardItem> list, PointKey micKey)
-        {
-            string was = index < items.Count ? items[index].Key : null;
-            items = list; mic = micKey; index = Math.Min(index, Math.Max(0, list.Count - 1));
-            int at = was == null ? -1 : list.FindIndex(i => i.Key == was);
-            if (at >= 0) index = at;
-            Rebuild();
-        }
-
-        void Step(int d) { if (items.Count == 0) return; index = (index + items.Count + d) % items.Count; Rebuild(); }
-
-        void Rebuild()
-        {
-            Zoom.Hide();
-            if (view != null) { Controls.Remove(view); view.Dispose(); view = null; }
-            if (items.Count == 0) { Hide(); return; }
-            var item = items[index];
-            view = new CardView(item, dpi, k, mic) { Top = barH };   // the frame color shows around it
-            view.Replied += (i, t) => { if (Replied != null) Replied(i, t); };
-            view.Answered += (i, t) => { if (Answered != null) Answered(i, t); };
-            view.Dismissed += i => { if (Dismissed != null) Dismissed(i); };
-            view.Left = frame;
-            Controls.Add(view);
-            int w = view.Width + 2 * frame, m = Ui.S(8, dpi), bw = Ui.S(30, dpi);
-            count.Text = "Review  " + (index + 1) + " / " + items.Count;
-            Ui.Tip(count, "Change " + (index + 1) + " of " + items.Count + " waiting for your review");
-            count.SetBounds(m, 0, w - 3 * bw - 2 * m, barH);
-            prev.SetBounds(w - 3 * bw - m, (barH - bw) / 2, bw, bw); next.SetBounds(w - 2 * bw - m, (barH - bw) / 2, bw, bw); close.SetBounds(w - bw - m, (barH - bw) / 2, bw, bw);
-            var old = Bounds;
-            ClientSize = new Size(w, barH + view.Height + frame);
-            Ui.Round(this, Ui.S(12, dpi));
-            var area = Screen.PrimaryScreen.WorkingArea;
-            if (!Visible || !Drag.Moved(this)) Location = new Point(area.Right - Width - Ui.S(12, dpi), area.Top + Ui.S(8, dpi));   // once dragged, it keeps its top left corner
-            else Location = old.Location;
-        }
-
-        protected override void OnFormClosed(FormClosedEventArgs e) { Zoom.Hide(); base.OnFormClosed(e); }
     }
 }
