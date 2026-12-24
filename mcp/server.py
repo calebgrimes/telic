@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -318,10 +319,24 @@ def send_on(s, t, ids, why, start=True):
     claude = doorbell.find_claude()
     if not claude and doorbell.agent_id(t) == "claude":
         raise ToolError("The claude command was not found on this computer.")
-    action, detail = doorbell.wake_worker(claude, t, line, doorbell.brief(t, 0, first=line), start)
+    late = {"late": {"surface": s, "ids": ids}} if s["adapter"] == "desktop" else {}  # a ring in its own process tells the note when it gives up
+    action, detail = doorbell.wake_worker(claude, {**t, **late}, line, doorbell.brief(t, 0, first=line), start)
     if action == "error":
         raise ToolError(f"{t['name']}: {detail}")
     return {"action": action, "worker": t["worker"], "worker_session": detail, "project": t["project"]}
+
+
+def not_heard(s, ids, worker, why):
+    """A line that waited for the owner of these notes did not go. The row and the thread say so, so the app shows it.
+    A note that ended or was deleted in the meantime stays as it is."""
+    ad = ADAPTERS["desktop"](s)
+    reason = "it waits on a question" if why == "held" else "it was busy for too long, or it could not be reached"
+    with ad.ledger_lock():
+        open_ids = {c[0] for _, c in ad.rows()[0] if len(c) > 2 and c[2].upper().startswith("WORKING")} - other_ai.dropped(ad)
+    for nid in ids:
+        if nid in open_ids:
+            other_ai.row(ad, nid, "FAILED")
+            ad.reply(nid, f"This note did not reach {worker}: {reason}. Reply here to try again.")
 
 
 def owner_of(surfaces, s, ad, rec):
@@ -368,6 +383,8 @@ def auto_forward(surfaces, s, ad, running=False, failed=None):
                 action = send_on(s, t, ids, why, start=not running and not stop_only)["action"]
                 bad = {"held": "it waits on a question", "unreached": "the message did not go through",
                        "not-running": "" if stop_only else "it stopped running"}.get(action)
+            except subprocess.TimeoutExpired:
+                bad = "the claude command did not answer in time"
             except (ToolError, OSError) as e:
                 bad = str(e)
             if not bad:
@@ -474,7 +491,7 @@ def handle(config, m):
                     "instructions": "The worker's half of the feedback loop. Call read_state first, then collect_notes. "
                                     "Ask the person only with ask, one question at a time. Report mark_done by note id. "
                                     "Call write_state last (30 lines or fewer). Talk back: call reply on a note when you start it, when you finish it "
-                                    "(say what changed), and when you are unsure. collect_notes and answers both give the person's replies (each once); answer them on the note. Read each note's history: back and forth on one part "
+                                    "(say what changed), and when you are unsure. collect_notes and answers both give the person's replies (each once); answer them on the note. If one of them has not_delivered, a handed-off note did not reach its worker: tell the person with reply on that note, or forward it again. Read each note's history: back and forth on one part "
                                     "means add a control; \"more X\" twice means ask whether to research it, then save notes in .kit/library/. "
                                     "A note handed to you names its surface: read it with read_note and answer on that surface. "
                                     "Read intent.md first; out-of-scope or big changes ask in the app before building."})

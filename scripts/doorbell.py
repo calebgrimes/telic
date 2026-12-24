@@ -573,6 +573,27 @@ def ring_apart(claude, s, line, start_brief, start):
     return True
 
 
+def ring_alone(claude, s, line, start_brief, start):
+    """What the process of ring_apart does. Nobody waits for its result, so a line that does not go is told: in the log,
+    and for a handed-off note (s["late"], from mcp/server.py send_on) on the note itself."""
+    try:
+        got = [wake_worker(claude, s, line, start_brief, start)]
+        got += wait_queued()
+    except Exception as e:  # any end without a send must be told
+        got = [("error", f"{type(e).__name__}")]
+    bad = next((r for r in got if r[0] in ("unreached", "held", "error")), None)
+    if not bad:
+        return
+    log = record_file(s).with_name("ring.log")
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {s['worker']} did not hear a line: {bad[0]}, {bad[1]}\n")
+    if s.get("late"):
+        sys.path.insert(0, str(HERE.parent / "mcp"))
+        import server
+        server.not_heard(s["late"]["surface"], s["late"]["ids"], s["worker"], bad[0])
+
+
 def resume_send(claude, s, w, line, start_brief, start=True):
     """Windows has no pty, so a worker cannot be typed into. A worker whose turn has ended gets the line as a new turn.
     A busy worker is left alone: one thread waits until its turn ends, then rings again. A program that ends after one
@@ -897,9 +918,7 @@ def main():
     ap.add_argument("--ring", action="store_true", help=argparse.SUPPRESS)  # ring_apart starts this
     a = ap.parse_args()
     if a.ring:
-        wake_worker(*json.load(sys.stdin.buffer))
-        wait_queued()
-        return
+        return ring_alone(*json.load(sys.stdin.buffer))
     if a.selftest and a.brk:
         targets = {"token": "a wrong token gets 403", "ip": "an IP not in the allow list gets 403",
                    "window": "a second ring inside the window does not start or send anything yet"}

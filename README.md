@@ -189,7 +189,7 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 
 | Spec | Telic Desktop for the Mac |
 |---|---|
-| Version | 0.35.1 when you build it from the repo. The download is 0.30.22: it has none of the newer features (no new Requests panel, no choice of the AI) |
+| Version | 0.35.2 when you build it from the repo. The download is 0.30.22: it has none of the newer features (no new Requests panel, no choice of the AI) |
 | Runs on | macOS 14 (Sonoma) or newer, Apple silicon and Intel. The Intel part was tested only through Rosetta on an Apple silicon Mac |
 | Signature | Signed with the project's own key, not notarized by Apple. macOS blocks the first open |
 | Size | About 6 MB, one menu bar app, no Dock icon |

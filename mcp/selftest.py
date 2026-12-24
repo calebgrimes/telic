@@ -180,6 +180,10 @@ BREAKS = {
                          "resume mode: with another AI picked, a busy owner of a handed-off note still gets the reply that waits"),
     "other AI, late line": ("server.other_ai.choice = lambda: None",
                             "resume mode: a note for another AI never goes to a Claude worker, also not through a line that waited"),
+    "own process tells": ("o = server.doorbell.wake_worker; server.doorbell.wake_worker = lambda c, s, *a: o(c, {k: v for k, v in s.items() if k != 'late'}, *a)",
+                          "resume mode: a handed-off note whose owner stays busy too long is FAILED with a message, also after the MCP server has ended"),
+    "hung owner": ("server.subprocess = __import__('types').SimpleNamespace(TimeoutExpired=KeyError)",
+                   "one owner that hangs does not lose the reply for the next owner"),
     "own process": ("server.doorbell.ring_apart = lambda *a: False",
                     "resume mode: a line that the wake tool queued still goes after the MCP server has ended"),
     "wake lock": ("server.doorbell.wake_lock = lambda s: __import__('contextlib').nullcontext()",
@@ -880,13 +884,16 @@ def second_ring_checks(check, patch=None):
         {"type": "assistant", "message": {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "Bash"}]}}) + "\n")
     owner = {"id": "abcd1234", "name": "app1 change (Telic)", "sessionId": "s-idle"}
 
-    def reply_on(notes, *rows, said=[{"id": "p1", "from": "person", "text": "Blue."}]):
+    def stage(notes, *rows, said=[{"id": "p1", "from": "person", "text": "Blue."}]):
         calls.unlink(missing_ok=True)
         (store / ".kit" / "threads" / ".seen").unlink(missing_ok=True)
         (store / ".kit" / "threads" / "n1.json").write_text(json.dumps({"note": "n1", "messages": said}))
         (store / ".kit" / "notes.json").write_text(json.dumps({"notes": [{"id": i, "status": "sent"} for i in notes]}))
         (store / ".kit" / "collected.json").write_text(json.dumps({"ids": ["n1"]}))
         agents.write_text(json.dumps(rows))
+
+    def reply_on(notes, *rows, **more):
+        stage(notes, *rows, **more)
         return subprocess.Popen(cmd[:-1] + ["test-desktop"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
 
     p = reply_on(["n1", "n2"], dict(owner, state="working", status="busy"), {"id": "dddd1234", "name": "Test desktop change", "state": "done", "status": "idle"})
@@ -907,6 +914,43 @@ def second_ring_checks(check, patch=None):
         rows = json.loads(agents.read_text())
         rows[0].update(state="done", status="idle")
         agents.write_text(json.dumps(rows))
+
+    # the MCP server queues a reply for a busy owner and ends; the process on its own gives up after 2 seconds
+    stage(["n1"], dict(owner, state="working", status="busy"))
+    (store / "changes.md").write_text("## Rows\n\n| ID | Request | Status | Where |\n|---|---|---|---|\n| n1 | Blue | WORKING | |\n", encoding="utf-8")
+    c = Client(cmd[:-2], dict(env, TELIC_RESUME_GIVE_UP="2"))
+    a, bad = c.call("answers", {"surface": "test-desktop"})
+    c.close()
+
+    def told():
+        return [m["text"] for m in json.loads((store / ".kit" / "threads" / "n1.json").read_text(encoding="utf-8"))["messages"] if m["from"] == "agent"]
+    for _ in range(75):
+        if told():
+            break
+        time.sleep(0.2)
+    said, ledger = told(), (store / "changes.md").read_text(encoding="utf-8")
+    log = store / "forwards" / "app1" / "ring.log"
+    check(BREAKS["own process tells"][1], lambda: not bad and "not_delivered" not in a and len(said) == 1 and "did not reach app1 change (Telic)" in said[0]
+          and "| FAILED |" in ledger and log.is_file())
+
+    # two owners, and the first one hangs
+    app2 = tmp / "deskproj" / "app2"
+    app2.mkdir(exist_ok=True)
+    (store / ".kit" / "forwards.json").write_text(json.dumps({"n1": {"project": str(app1.resolve()), "worker": "app1 change (Telic)"},
+                                                              "n3": {"project": str(app2.resolve()), "worker": "app2 change (Telic)"}}))
+    (store / ".kit" / "threads" / "n3.json").write_text(json.dumps({"note": "n3", "messages": [{"id": "p1", "from": "person", "text": "Green."}]}))
+    hang = ("d = server.doorbell; ow = d.wake_worker\n"
+            "def w(c, s, *a):\n    if s['worker'].startswith('app1'): raise d.subprocess.TimeoutExpired('claude', 120)\n    return ow(c, s, *a)\n"
+            "d.wake_worker = w\n")
+    stage(["n1", "n3"])
+    (store / ".kit" / "collected.json").write_text(json.dumps({"ids": ["n1", "n3"]}))
+    two = cmd[:-1] + ["test-desktop"]
+    two[2] = code.replace("server.main(", "exec(" + repr(hang) + "); server.main(")
+    rc14, out14 = end(subprocess.Popen(two, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8"))
+    bg14 = seen("--bg")
+    check(BREAKS["hung owner"][1], lambda: rc14 == 1 and "n1 did not reach" in out14.get("error", "") and [x[2] for x in bg14] == ["app2 change (Telic)"])
+    (store / ".kit" / "forwards.json").write_text(json.dumps({"n1": {"project": str(app1.resolve()), "worker": "app1 change (Telic)"}}))
+    (store / ".kit" / "threads" / "n3.json").unlink()
 
     pick = store.parent.parent / "settings.json"
     pick.write_text(json.dumps({"agent": "gemini", "agent_folder": str(app1)}))
