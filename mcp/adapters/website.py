@@ -218,12 +218,16 @@ class Website(Adapter):
         write_atomic(f, json.dumps({"note": note_id, "messages": (msgs + [new])[-THREAD_KEEP:]}, ensure_ascii=False, indent=1))
         return {"id": new["id"], "note_id": note_id, "messages": min(len(msgs) + 1, THREAD_KEEP), "shown": "the page or add-on reads .kit/threads/"}
 
+    held = frozenset()  # notes that are for another AI: Claude does not get their replies (mcp/other_ai.py)
+
     def replies(self):
         """The person's thread messages not read yet, once each, as {kind: "reply", note_id, text, at, id}. Unreadable files are skipped."""
         seen_f = self.threads / ".seen"
         seen = set(seen_f.read_text().split()) if seen_f.is_file() else set()
         new = []
         for f in sorted(self.threads.glob("*.json")) if self.threads.is_dir() else []:
+            if f.stem in self.held:
+                continue
             try:
                 msgs = json.loads(f.read_text())["messages"]
             except (OSError, ValueError, KeyError, TypeError):

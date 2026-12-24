@@ -92,7 +92,7 @@ def folder_ok(folder):
         raise ToolError(f"{p.name} is not one project with a git history, so another AI cannot get a safe copy of it. Choose another folder.")
     own = [x for x in git(p, "config", "--get-regexp", r"^filter\..*\.(clean|smudge|process)$", check=False).stdout.splitlines() if not x.partition(" ")[2].strip().startswith("git-lfs ")]
     if own:  # git runs this command on the files of the copy, and it can be a file there that the AI changed
-        raise ToolError(f"{p.name} has a git filter of its own ({own[0].split(' ')[0]}), so another AI cannot get a safe copy of it. Choose another folder.")
+        raise ToolError(f"The git settings for {p.name} have a filter ({own[0].split(' ')[0]}), so another AI cannot get a safe copy of it.")
     if git(p, "ls-tree", "--name-only", "HEAD", check=False).stdout.strip() == "":
         raise ToolError(f"{p.name} has no files in a git commit, so another AI cannot get a safe copy of it. Choose another folder.")
     return p.resolve()
@@ -243,6 +243,8 @@ def _take(s, ad, config):
         subprocess.Popen([sys.executable, str(HERE / "other_ai.py"), "--run", s["id"], *(["--config", str(config)] if config else [])],
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, **flags)
     left = ad.new_notes()
+    if ch:
+        ad.held = {str(x["id"]) for x in left} | set(have)
     return n, bool((left and not bad) or ad.replies_waiting() or answers_waiting(ad, mine)), bad if left else None
 
 

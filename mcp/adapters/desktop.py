@@ -213,7 +213,7 @@ class Desktop(Blender):
         seen_f = self.threads / ".seen"
         seen = set(seen_f.read_text().split()) if seen_f.is_file() else set()
         for f in sorted(self.threads.glob("*.json")) if self.threads.is_dir() else []:
-            if f.stem in gone:
+            if f.stem in gone or f.stem in self.held:
                 continue
             try:
                 msgs = json.loads(f.read_text())["messages"]
