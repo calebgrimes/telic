@@ -174,6 +174,9 @@ class Desktop(Blender):
             fw[i] = {"project": project, "worker": worker, "at": now_iso()}
         write_atomic(self.kit / "forwards.json", json.dumps(fw, ensure_ascii=False, indent=1))
 
+    def drop_forward(self, nid):
+        write_atomic(self.kit / "forwards.json", json.dumps({i: r for i, r in self.forwards().items() if i != nid}, ensure_ascii=False, indent=1))
+
     def claim(self, ids):
         """Take notes the dispatcher has not collected (a learned route sends them on): mark them collected and add their
         WORKING rows, so collect_notes does not return them again. Returns the ids taken."""

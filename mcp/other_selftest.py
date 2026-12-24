@@ -432,6 +432,29 @@ def claude_held(ok, k, kc, kh):
     h.ring()
     h.idle()
     ok("when the Claude worker cannot take the change, a card asks the person", len(h.ask()) == 1 and h.row("h1") == "NEEDS YOU")
+    log = pathlib.Path(h.env["AI_LOG"] + ".claude")
+    told = lambda: [json.loads(l) for l in log.read_text().splitlines()] if log.is_file() else []
+    for end, nid in (("sent", "h2"), ("held", "h3")):
+        h.note(nid, "write three")
+        n, runs = len(told()), len(h.runs())
+        h.env.update(WAIT_S="3", WAIT_END=end)
+        h.ring()
+        for _ in range(100):
+            if len(told()) > n:
+                break
+            time.sleep(0.1)
+        h.reply(nid, "use navy")
+        h.env.update(WAIT_S="0", WAIT_END="sent")
+        h.ring()
+        h.idle()
+        if end == "sent":
+            ok("a reply while the change waits for a busy Claude worker goes to that worker", len(told()) == n + 2 and "replied" in told()[-1][2] and len(h.runs()) == runs + 1 and h.row(nid) == "WORKING")
+        else:
+            ok("when that worker never takes the change, the reply goes to the other AI", len(h.runs()) == runs + 2 and "use navy" in h.runs()[-1]["brief"] and nid not in json.loads((h.store / ".kit" / "forwards.json").read_text()))
+    b = [h.t / "tool.CMD", "{brief}"]
+    h.link([str(x) for x in b])
+    h.note("h4", "write four")
+    ok("a link to a .cmd file starts nothing", "not safe" in h.ring() and "h4" not in h.jobs())
     e = Bench(k)
     e.note("e1", "write two")
     e.ring()
@@ -455,7 +478,7 @@ def checks(patch=None, name=""):
     """name: only the part that holds this check. With a guard out, a later step can have nothing to work on, so an error there ends the part."""
     extra = [patch] if patch else []
     k, kc = copy_kit(NO_CLAUDE, *extra), copy_kit(CLAUDE, SEND, *extra)
-    WAIT = ("scripts/doorbell.py", "def wait_queued():", "def wait_queued():\n    return [('held', 'x')]\n\n\ndef wait_queued_real():")
+    WAIT = ("scripts/doorbell.py", "def wait_queued():", "def wait_queued():\n    time.sleep(float(os.environ.get('WAIT_S', 0)))\n    return [(os.environ.get('WAIT_END', 'held'), 'x')]\n\n\ndef wait_queued_real():")
     kh = copy_kit(CLAUDE, WAIT, (SEND[0], SEND[1], SEND[2].replace("'sent'", "'queued'")), *extra)
 
     def run(part):
@@ -490,7 +513,7 @@ BREAKS = [
     ("a link that is not checked", (O, 'or c.get("cmd") != json.dumps(start, separators=(",", ":"), ensure_ascii=False)', "")),
     ("a link that is not checked", (O, "if top.returncode or", "if False and")),
     ("with Claude on the computer", (O, "    if doorbell.find_claude():\n        import server", "    if False:\n        import server")),
-    ("a reply after that", (O, 'ad.record_forward([nid], t["project"], t["worker"])', "pass")),
+    ("a reply after that", (O, 'ad.record_forward([nid], t["project"], t["worker"])\n            jobs', "jobs")),
     ("the person's own merge", (O, '"MERGE_HEAD", check=False).returncode == 0', '"MERGE_HEAD", check=False).returncode == 9')),
     ("a change does not bring", (O, '    elif on_branch(folder) != j.get("branch"):', "    elif False:")),
     ("a reply takes the old card", (O, '        (ad.askdir / f"{q}.json").unlink(missing_ok=True)', "        return")),
@@ -513,6 +536,9 @@ BREAKS = [
     ("after a conflict", (O, '    jobs.set(nid, base="", commit="")  # a later', "    # a later")),
     ("when the Claude worker cannot", (O, 'in ("unreached", "held", "error")', 'in ("unreached",)')),
     ("when the Claude worker cannot", (O, 'if got.get("action") == "queued":', "if False:")),
+    ("a reply while the change waits", (O, 'ad.record_forward([nid], t["project"], t["worker"])  # now', "pass  # now")),
+    ("when that worker never", (O, "or said() > before:", "or False:")),
+    ("a link to a .cmd", (O, 'if start[0].lower().endswith((".cmd", ".bat")):', "if False:")),
     ("a reply after that choice", (O, "        for nid in unread(ad, have):", "        for nid in []:")),
     ("a note that waits goes to", (O, "folder=ch[1], **({} if", 'folder=j["folder"], **({} if')),
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),

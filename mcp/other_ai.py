@@ -68,6 +68,8 @@ def start_of(agent):
     ok = isinstance(start, list) and len(start) > 1 and all(isinstance(x, str) and x for x in start) and os.path.isabs(start[0]) and any("{brief}" in x for x in start)
     if not ok or not isinstance(c, dict) or c.get("why") or c.get("cmd") != json.dumps(start, separators=(",", ":"), ensure_ascii=False):
         raise ToolError(f"{name_of(agent)} is not linked, or its link is not checked. Open Settings in Telic Desktop and click the AI at the top.")
+    if start[0].lower().endswith((".cmd", ".bat")):  # Windows runs it through cmd.exe, which can run a part of the note as a command
+        raise ToolError(f"The link of {name_of(agent)} starts a .cmd or .bat file, and that is not safe. Link its .exe file.")
     return start
 
 
@@ -239,7 +241,8 @@ def _take(s, ad, config):
             bad = e
     if any(j.get("todo") for j in jobs.all().values()):  # also with a bad link: a yes needs no AI
         log = open(ad.kit / "other.log", "ab")
-        flags = {"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}  # detached
+        # On Windows: no console window, also not for git and the AI, which take the console of this process
+        flags = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
         subprocess.Popen([sys.executable, str(HERE / "other_ai.py"), "--run", s["id"], *(["--config", str(config)] if config else [])],
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, **flags)
     left = ad.new_notes()
@@ -308,7 +311,7 @@ def run_note(ad, s, jobs, nid, j):
             if cut:
                 for sig in (15, 9):  # an AI that does not listen must not hold the next notes
                     with contextlib.suppress(OSError):
-                        os.killpg(p.pid, sig) if os.name != "nt" else p.kill()
+                        os.killpg(p.pid, sig) if os.name != "nt" else subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
                     with contextlib.suppress(subprocess.TimeoutExpired):
                         p.wait(5)
         if cut == "dropped" or nid in dropped(ad):
@@ -364,6 +367,8 @@ def check(ad, s, jobs, nid, folder, base, commit, who, turn):
     """Nobody's change goes in without a second look: Claude, or the person."""
     if doorbell.find_claude():
         import server
+        said = lambda: sum(1 for m in read_json(ad.threads / f"{nid}.json").get("messages") or [] if isinstance(m, dict) and m.get("from") == "person")
+        before = said()
         if not jobs.give(ad, nid, turn):
             return  # the person wrote again just now: the AI goes on
         try:
@@ -371,6 +376,7 @@ def check(ad, s, jobs, nid, folder, base, commit, who, turn):
             got = server.send_on(s, t, [nid], f"{who} already made this change in a copy: commit {commit} of this repository (see it with: git diff {base} {commit}). You check it and put it in. Take only the difference between those two commits, and only what the note asks for, "
                            "and correct a small fault. If you cannot, or if it adds a script from another site, set the row to FAILED and say why in the thread. Then do your usual steps to the end")
             if got.get("action") == "queued":  # a busy worker (Windows): this process must stay until the line is sent
+                ad.record_forward([nid], t["project"], t["worker"])  # now, so a reply in that time goes to this worker too
                 got = {"action": doorbell.wait_queued()[-1][0]}
             if got.get("action") in ("unreached", "held", "error"):
                 raise ToolError("its worker did not take the line")
@@ -381,7 +387,8 @@ def check(ad, s, jobs, nid, folder, base, commit, who, turn):
             print("Claude did not get it:", e, flush=True)
             with locked(ad.kit / "other.take"):
                 jobs.set(nid, claude=False, giving=False)
-                if ad.take_replies([nid]):  # a reply came for Claude in that time
+                ad.drop_forward(nid)
+                if ad.take_replies([nid]) or said() > before:  # a reply came for Claude in that time
                     jobs.set(nid, todo="run")
                     return
     changed = git(folder, "diff", "--name-only", base, commit).stdout.split("\n")[:-1]
