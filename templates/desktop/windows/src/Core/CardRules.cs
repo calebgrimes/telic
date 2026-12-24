@@ -3,12 +3,15 @@ using System.Collections.Generic;
 
 namespace Telic
 {
-    /// <summary>Which answers pop up as a card (Mac 0.30.13): a question, a finished change, a notice. A progress reply goes quietly to the review list.</summary>
+    /// <summary>Which answers pop up as a card (Mac 0.30.13): a question, a finished change, a notice. A progress reply waits in Requests.</summary>
     public static class CardRules
     {
         /// <param name="kind">agent, question, done or notice</param>
         /// <param name="word">the state word of the note: DONE, WORKING, SENT</param>
-        public static bool Floats(string kind, string word) { return kind != "agent" || word == "DONE"; }
+        public static bool Floats(string kind, string word) { return Floats(kind, word, true); }
+        /// <param name="pops">Settings, Pop up replies: off, nothing pops up, only the count changes (a notice of the app itself still shows)</param>
+        public static bool Floats(string kind, string word, bool pops) { return (pops || kind == "notice") && Pops(kind, word); }
+        static bool Pops(string kind, string word) { return kind != "agent" || word == "DONE"; }
     }
 
     /// <summary>The text size of the cards: the system size, or 3 or 6 points more. Saved in settings.json as card_text.</summary>

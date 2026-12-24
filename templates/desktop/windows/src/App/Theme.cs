@@ -59,8 +59,6 @@ namespace Telic
         public static Color Ghost { get { return Dark ? Over(Color.White, 0.09, Surface) : Over(Color.Black, 0.06, Surface); } }
         /// <summary>The hairline around a panel.</summary>
         public static Color Edge { get { return Dark ? Over(Color.White, 0.12, Surface) : Over(Color.Black, 0.10, Surface); } }
-        /// <summary>The frame around a card in the review list.</summary>
-        public static Color Frame { get { return Pick(Rgb(226, 229, 235), Rgb(22, 22, 24)); } }
     }
 
     /// <summary>Telic's own icons, drawn from templates/desktop/icons.json (embedded at build time) with round caps and joins on the 24 grid.</summary>
@@ -144,7 +142,7 @@ namespace Telic
     /// <summary>An icon and a word side by side (a state badge, a head, a status line). The icon is the first signal, the word the second.</summary>
     class IconText : Control
     {
-        public string Ico = ""; public Color Tint = Color.Empty; public int IconPx = 14; public bool RightAlign, Center;
+        public string Ico = ""; public Color Tint = Color.Empty; public int IconPx = 14; public bool Center;
         public IconText()
         {
             SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
@@ -155,10 +153,10 @@ namespace Telic
         {
             var g = e.Graphics; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             bool icon = Ico.Length > 0; int gap = icon ? Math.Max(4, IconPx / 3) : 0, iw = icon ? IconPx : 0;
-            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
-            int tw = Text.Length == 0 ? 0 : TextRenderer.MeasureText(g, Text, Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            int tw = Text.Length == 0 ? 0 : TextRenderer.MeasureText(g, Text, Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
             int room = Math.Max(0, Width - iw - gap), shown = Math.Min(tw, room), total = iw + (shown > 0 ? gap : 0) + shown;
-            int x = RightAlign ? Width - total : Center ? (Width - total) / 2 : 0;
+            int x = Center ? (Width - total) / 2 : 0;
             if (icon) IconArt.Draw(g, Ico, new RectangleF(x, (Height - IconPx) / 2f, IconPx, IconPx), Tint.IsEmpty ? ForeColor : Tint);
             if (shown > 0) TextRenderer.DrawText(g, Text, Font, new Rectangle(x + iw + gap, 0, shown, Height), ForeColor, flags);
         }

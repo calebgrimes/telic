@@ -82,7 +82,7 @@ namespace Telic
     }
 
     /// <summary>
-    /// The Point key the Telic pages share: "kit.pointKey" in %USERPROFILE%\.telic\settings.json. The pages keep each value as
+    /// The settings that the Telic pages share. The Point key is "kit.pointKey" in %USERPROFILE%\.telic\settings.json. The pages keep each value as
     /// JSON text, so the key is a JSON string inside a string ("\"Ctrl+Alt+K\""). A missing file, bad JSON or an empty value gives null.
     /// </summary>
     public static class SharedSettings
@@ -95,12 +95,36 @@ namespace Telic
             return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".telic", "settings.json");
         }
 
+        /// <summary>One value as a page stores it: plain text. Null when it is not there or the file cannot be read.</summary>
+        static string Value(string key, string path)
+        {
+            try { return Json.Str(Json.Parse(Store.Read(path) ?? ""), key); } catch (Exception) { return null; }
+        }
+
+        /// <summary>Write one value. Every other key of the file stays. A damaged file throws and is not changed.</summary>
+        static void Set(string key, string value, string path)
+        {
+            var d = Store.ReadObject(path);
+            d[key] = value;
+            Store.WriteAtomic(path, Json.Write(d));
+        }
+
+        /// <summary>Send after: "" is Normal (this app's own wait), "0" is only a press on Send, the others are seconds. An unknown value is Normal.</summary>
+        public static readonly string[] SendAfterChoices = { "", "5", "15", "30", "60", "0" };
+        public static string SendAfter(string path) { string v = Value("kit.sendAfter", path) ?? ""; return Array.IndexOf(SendAfterChoices, v) >= 0 ? v : ""; }
+        public static void SetSendAfter(string path, string v) { Set("kit.sendAfter", v, path); }
+        /// <summary>The wait in seconds; null means that only a press on Send sends.</summary>
+        public static int? WaitSeconds(string choice, int own) { return choice == "" ? own : choice == "0" ? (int?)null : int.Parse(choice); }
+
+        /// <summary>Pop up replies: on, unless a Telic page or this app turned it off ("0").</summary>
+        public static bool PopReplies(string path) { return Value("kit.popReplies", path) != "0"; }
+        public static void SetPopReplies(string path, bool on) { Set("kit.popReplies", on ? "1" : "0", path); }
+
         public static string PointKey(string path)
         {
             try
             {
-                var o = Json.Obj(Json.Parse(System.IO.File.ReadAllText(path)));
-                string raw = o == null ? null : Json.Str(o, "kit.pointKey");
+                string raw = Value("kit.pointKey", path);
                 if (raw == null) return null;
                 string v = Json.Parse(raw) as string;
                 return v == null || v.Trim().Length == 0 ? null : v;
@@ -111,9 +135,7 @@ namespace Telic
         /// <summary>Write the shared key as JSON text. Null or empty means the default. Every other key of the file stays. A damaged file throws and is not changed.</summary>
         public static void SetPointKey(string path, string text)
         {
-            var d = Store.ReadObject(path);
-            d["kit.pointKey"] = Json.Write(text ?? "");
-            Store.WriteAtomic(path, Json.Write(d));
+            Set("kit.pointKey", Json.Write(text ?? ""), path);
         }
 
         /// <summary>The shared key first, so a page and the overlay use one key. Then the overlay's own point_key.</summary>

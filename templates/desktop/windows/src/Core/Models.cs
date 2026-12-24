@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -26,7 +27,7 @@ namespace Telic
             return one.Length <= n ? one : one.Substring(0, n - 1) + "\u2026";
         }
 
-        public static string Now() { return DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"); }
+        public static string Now() { return Clock.Iso(DateTime.UtcNow); }
 
         public static string NewId() { return Guid.NewGuid().ToString("D").ToLowerInvariant(); }
 
@@ -52,7 +53,33 @@ namespace Telic
 
     public static class Clock
     {
-        public static string Iso(DateTime d) { return d.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"); }
+        public static string Iso(DateTime d) { return d.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture); }
+
+        /// <summary>Reads the form above, and the one with parts of a second that a page writes. Null when it is neither.</summary>
+        public static DateTime? Date(string s)
+        {
+            DateTime d;
+            return s != null && DateTime.TryParseExact(s, new[] { "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK" }, CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out d) ? d : (DateTime?)null;
+        }
+
+        /// <summary>The age on a row: "now", "6 min", "2 h", then the day.</summary>
+        public static string Ago(string s, DateTime now)
+        {
+            var d = Date(s);
+            if (d == null) return "";
+            double n = (now - d.Value).TotalSeconds;
+            return n < 60 ? "now" : n < 3600 ? (int)(n / 60) + " min" : n < 86400 ? (int)(n / 3600) + " h" : d.Value.ToLocalTime().ToString("MMM d");
+        }
+
+        /// <summary>The time in a conversation: "4:49 PM", with the day when it is not from the last 20 hours.</summary>
+        public static string Time(string s, DateTime now)
+        {
+            var d = Date(s);
+            if (d == null) return "";
+            string t = d.Value.ToLocalTime().ToString("t");
+            return (now - d.Value).TotalSeconds < 72000 ? t : t + ", " + d.Value.ToLocalTime().ToString("MMM d");
+        }
     }
 
     /// <summary>settings.json: what the person can set. A missing file or a missing key gives the default.</summary>
@@ -110,22 +137,27 @@ namespace Telic
     /// <summary>The wait before the batch goes. Pure: the app calls Tick once a second.</summary>
     public class Wait
     {
-        public enum Kind { Idle, Paused, Counting, Fire }
+        public enum Kind { Idle, Paused, Manual, Counting, Fire }
         public class State
         {
             public Kind Kind; public int Seconds;
             public override string ToString() { return Kind == Kind.Counting ? "Counting(" + Seconds + ")" : Kind.ToString(); }
         }
-        public readonly int Seconds;
+        /// <summary>Null: the notes go only when the person presses Send.</summary>
+        public int? Seconds { get; private set; }
         DateTime? deadline;
-        public Wait(int seconds) { Seconds = seconds; }
+        public Wait(int? seconds) { Seconds = seconds; }
 
-        public void Restart(DateTime now) { deadline = now.AddSeconds(Seconds); }
+        public void Restart(DateTime now) { deadline = Seconds == null ? (DateTime?)null : now.AddSeconds(Seconds.Value); }
+
+        /// <summary>A new Send after choice counts at once: the full new wait starts.</summary>
+        public void Change(int? s, DateTime now) { if (s != Seconds) { Seconds = s; Restart(now); } }
 
         public State Tick(DateTime now, int count, bool busy)
         {
             if (count == 0) { deadline = null; return new State { Kind = Kind.Idle }; }
             if (busy) { deadline = null; return new State { Kind = Kind.Paused }; }
+            if (Seconds == null) return new State { Kind = Kind.Manual };
             if (deadline == null) Restart(now);
             double left = (deadline.Value - now).TotalSeconds;
             if (left <= 0) { deadline = null; return new State { Kind = Kind.Fire }; }
