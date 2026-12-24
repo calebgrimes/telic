@@ -80,7 +80,7 @@ namespace Telic
         public static void Field(Control c)
         {
             c.BackColor = Theme.Field; c.ForeColor = Theme.Ink;
-            if (Theme.Dark) c.HandleCreated += (s, e) => Native.DarkControl(c.Handle);
+            c.HandleCreated += (s, e) => Native.ControlLook(c.Handle, Theme.Dark);
         }
 
         /// <summary>The words that follow a leading mark such as a check or a cross. The icon now carries the mark.</summary>
@@ -95,7 +95,7 @@ namespace Telic
         static Button Make(string ico, string text, Color back, Color fore, Color over, double scale, int px)
         {
             var b = new TelicButton();
-            b.Text = text; b.BackColor = back; b.ForeColor = fore; b.FlatStyle = FlatStyle.Flat; b.UseVisualStyleBackColor = false; b.TabStop = true;
+            b.Text = text; b.BackColor = back; b.ForeColor = fore; b.FlatStyle = FlatStyle.Flat; b.UseVisualStyleBackColor = false; b.UseMnemonic = false; b.TabStop = true;
             b.FlatAppearance.BorderSize = 0; b.FlatAppearance.MouseOverBackColor = over; b.FlatAppearance.MouseDownBackColor = over;
             b.Font = F(13 * scale, true);
             if (ico.Length > 0)
@@ -125,7 +125,7 @@ namespace Telic
         public static Label Lbl(string text, double px, bool bold, Color fore)
         {
             var l = new Label();
-            l.Text = text; l.Font = F(px, bold); l.ForeColor = fore; l.AutoSize = false; l.BackColor = Color.Transparent;
+            l.Text = text; l.Font = F(px, bold); l.ForeColor = fore; l.AutoSize = false; l.UseMnemonic = false; l.BackColor = Color.Transparent;
             return l;
         }
 

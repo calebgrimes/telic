@@ -676,7 +676,7 @@ namespace Telic
                 chip.Set(ico, t, true, "The wait before the notes go. Click to open Requests: edit, delete or send them now.");
             }
             else if (needs > 0) chip.Set("asks", "FOR YOU  " + needs, false, "Claude asks you, or has a new reply or result. Click to open Requests.");
-            else if (working > 0) chip.Set("working", "WORKING  " + working, true, "Claude has these. Click to open Requests.");
+            else if (working > 0) chip.Set("working", "WORKING  " + working, false, "Claude has these. Click to open Requests.");
             else if (chip.Visible) chip.Hide();
         }
 
@@ -713,8 +713,9 @@ namespace Telic
         }
 
         /// <summary>A card shows at its part only when the part can be found on the screen now (an area or a spot: when its app runs). Else it waits in Requests, For you.</summary>
-        static bool OnScreen(CardItem c)
+        bool OnScreen(CardItem c)
         {
+            if (Quiet) return true;                      // the check: its parts are made up
             if (c.Selector == null) return c.Loose;      // a question with no request has no other place
             if (Hit.Resolve(c.Selector) != null) return true;
             if (!c.PicOnly || string.IsNullOrEmpty(c.Exe)) return false;
@@ -726,6 +727,11 @@ namespace Telic
             bool first = firstRead;
             // Only a question and a finished change float; a progress reply waits in Requests, For you. Pop up replies off: nothing floats, but a question with no request has no other place.
             var due = DueItems().Where(c => !parked.Contains(c.Key) && (c.Loose || CardRules.Floats(c.Kind, c.Word, PopReplies))).ToList();
+            // A card with a half-typed reply keeps its place until the person sends it or leaves it: a newer one would take the keyboard away.
+            foreach (var c in cards.Values.Where(c => c.Typing && !due.Exists(d => d.Key == c.Item.Key) && Book.Find(c.Item.Surface + "/" + c.Item.NoteId) != null).ToList())
+            {
+                due.RemoveAll(d => d.Surface == c.Item.Surface && d.NoteId == c.Item.NoteId); due.Add(c.Item);
+            }
             foreach (var c in due)
             {
                 if (cards.ContainsKey(c.Key)) continue;
@@ -737,6 +743,7 @@ namespace Telic
             var live = new HashSet<string>(due.Select(c => c.Key));
             foreach (var k in new List<string>(cards.Keys))
                 if (!live.Contains(k)) CloseCard(k);          // answered, read or gone
+            foreach (var c in cards.Values) c.View.Follow();
             if (tickCount % 5 == 0) foreach (var c in cards.Values) PlaceCard(c);
         }
 
@@ -755,8 +762,6 @@ namespace Telic
         {
             var c = MakeForm(item);
             c.Dismissed += x => Dismiss(x.Item);
-            c.Replied += (x, words) => Reply(x.Item, words);
-            c.Answered += (x, words) => Answer(x.Item, words);
             cards[item.Key] = c;
             PlaceCard(c);
             c.Show();
@@ -766,7 +771,9 @@ namespace Telic
 
         CardForm MakeForm(CardItem item)
         {
-            var c = new CardForm(item, Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea), CardK(), MicKey());
+            // The conversation of the request has the same draft. A question with no request has its own; that key has no slash, so it is never taken for a request that is gone.
+            var draft = item.Kind == "notice" ? null : DraftOf(item.Loose ? item.Key.Replace('/', ' ') : item.Surface + "/" + item.NoteId);
+            var c = new CardForm(item, draft, Quiet ? 1 : Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea), CardK(), MicKey(), words => CardReply(item, words));
             c.StoredPx = item.StoredPx;
             return c;
         }
@@ -785,17 +792,14 @@ namespace Telic
             CloseCard(i.Key); RefreshAll();
         }
 
-        void Reply(CardItem i, string words)
+        /// <summary>The words of a card: the answer to its question, or a reply. Returns why they were not saved, or null; then the words stay on the card.</summary>
+        string CardReply(CardItem i, string words)
         {
             string id = i.Surface + "/" + i.NoteId;
-            try { Book.Reply(id, words, null, DateTime.UtcNow); } catch (Exception ex) { Say("\u2716 reply not saved: " + ex.Message, true, 10); return; }
+            try { if (i.Kind == "question") Book.Answer(i.Surface, i.QuestionId, words, DateTime.UtcNow); else Book.Reply(id, words, null, DateTime.UtcNow); }
+            catch (Exception ex) { return "Not saved: " + ex.Message; }
             RingWorkers(id); CloseCard(i.Key); RefreshAll();
-        }
-
-        void Answer(CardItem i, string words)
-        {
-            try { Book.Answer(i.Surface, i.QuestionId, words, DateTime.UtcNow); } catch (Exception ex) { Say("\u2716 answer not saved: " + ex.Message, true, 10); return; }
-            CloseCard(i.Key); RefreshAll();
+            return null;
         }
 
         /// <summary>Esc: it leaves point mode and closes the panel that has the keyboard. A card waits in Requests: nothing is lost. The Requests panel has its own keys.</summary>
@@ -813,6 +817,7 @@ namespace Telic
         /// <summary>Find the part again by its selector. If that fails, draw from the stored box on the stored display.</summary>
         void PlaceCard(CardForm c)
         {
+            if (Quiet) { c.Location = new Point(-10000, -10000); return; }
             if (Drag.Moved(c)) return;     // the person put it there: it stays
             Rect? r = c.Item.Selector == null ? null : Hit.Resolve(c.Item.Selector);
             if (r == null) r = c.StoredPx;

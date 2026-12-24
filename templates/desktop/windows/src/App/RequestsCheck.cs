@@ -58,6 +58,11 @@ namespace Telic
         public Store DemoStore { get { return store; } }
         public CommentForm DemoComment { get { return comment; } }
         public void DemoLook() { Look(); }
+        /// <summary>The cards as the app shows them, off the screen, in the order of their kinds.</summary>
+        public List<CardForm> DemoCards() { PollCards(); return cards.Values.OrderBy(c => c.Item.Kind).ToList(); }
+        /// <summary>Close every window of this store: one that is still open when the program ends can fail in the last moment.</summary>
+        public void DemoClose() { foreach (var k in cards.Keys.ToList()) CloseCard(k); if (comment != null) comment.Dispose(); if (panel != null) panel.Dispose(); }
+        public void DemoKeys() { Ui.OnEscape = EscapeFrom; }
         public void DemoNewBox() { NewComment(new Rectangle(0, 0, 10, 10)); }
 
         /// <summary>The Requests panel and its conversations, with the names of the Mac pictures. Returns how many.</summary>
@@ -123,10 +128,10 @@ namespace Telic
         public static int Run(bool breakIt)
         {
             string root = Path.Combine(Path.GetTempPath(), "telic-requests-" + Guid.NewGuid().ToString("N")); int fails = 0;
-            Theme.Force = false;
+            Theme.Force = false; Controller c = null;
             try
             {
-                var c = Controller.DemoDesk(root, null); c.ShowRequests(); var p = c.Panel;
+                c = Controller.DemoDesk(root, null); c.ShowRequests(); var p = c.Panel;
                 Action<string, bool> check = (what, ok) => { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) fails++; };
                 Action<Keys> key = k =>
                 {
@@ -186,7 +191,7 @@ namespace Telic
                 check("the keyboard is still in the panel after Send", p.ContainsFocus && c.DemoStore.Queue("desktop").Count == 0); key(Keys.Escape); check("Escape closes the list", !p.Visible);
 
                 // a second store: the words of the person change or go only when the person means it
-                Action<string, double> desk = (name, scale) => { p.Dispose(); c = Controller.DemoDesk(Path.Combine(root, name), null); c.QuietScale = scale; c.ShowRequests(); p = c.Panel; Application.DoEvents(); };
+                Action<string, double> desk = (name, scale) => { c.DemoClose(); c = Controller.DemoDesk(Path.Combine(root, name), null); c.QuietScale = scale; c.ShowRequests(); p = c.Panel; Application.DoEvents(); };
                 Action<string> tabTo = spot => { for (int i = 0; i < 60 && p.FocusKey != spot && !breakIt; i++) key(Keys.Tab); };
                 desk("two", 1); string w1 = c.DemoId("Make the search"), w2 = c.DemoId("Bigger dates"), fail = c.DemoId("Use my"); dark = c.DemoId("Dark mode");
                 key(Keys.Down); check("a screen reader hears the row of the arrow keys", ((p.AccessibilityObject.GetFocused() ?? p.AccessibilityObject).Name ?? "").StartsWith("Make the search")); key(Keys.Tab);
@@ -205,11 +210,24 @@ namespace Telic
                     desk("scale" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture), scale); total = c.DemoId("The total"); c.OpenTalk(total); send = p.SpotBox("reply"); back = p.SpotBox("list"); size = p.Size; type(new string('x', 1001)); key(Keys.Enter);
                     check("at " + scale * 100 + " percent they do not move too", (c.DraftOf(total).Error ?? "").Contains("1,000") && p.Size == size && p.SpotBox("reply") == send && p.SpotBox("list") == back && size.Width == (int)(392 * scale));
                 }
+                // the cards: the same draft as the conversation, and no word is lost
+                desk("cards", 1); total = c.DemoId("The total"); legend = c.DemoId("Put the legend"); dark = c.DemoId("Dark mode"); p.Hide();
+                Store.WriteAtomic(c.DemoStore.ThreadPath("desktop", dark.Split('/')[1]), Json.Write(Json.Dict("messages", new List<object> { Json.Dict("id", "new", "from", "agent", "text", "Half of it is dark now.", "at", Clock.Iso(DateTime.UtcNow)) }))); c.RefreshAll();
+                Func<string, CardForm> card = id => c.DemoCards().Find(x => x.Item.Surface + "/" + x.Item.NoteId == id);
+                check("only a question and a result float, not a progress reply", c.Book.Find(dark).Unread == 1 && card(dark) == null && card(legend) != null && card(total) != null && c.DemoCards().Count == 2);
+                card(total).View.Part("Reply").Focus(); type("half typed"); check("the words on a card are the words of its request", c.DraftOf(total).Text == "half typed");
+                c.Book.MarkRead(total); check("a card with a half-typed reply stays open", card(total) != null && !breakIt);
+                c.DemoKeys(); key(Keys.Escape); check("Escape closes the card, and the words stay with the request", card(total) == null && c.DraftOf(total).Text == "half typed");
+                c.PopReplies = false; check("Pop up replies off stops the cards", c.DemoCards().Count == 0); c.PopReplies = true;
+                c.ShowRequests(); c.OpenTalk(total); check("the conversation has the words of the card", p.FieldText == "half typed"); c.BackToList(); p.Hide();
+                card(legend).View.Part("Reply").Focus(); type(new string('x', 501)); key(Keys.Enter);
+                check("an answer that is not saved stays on the card, with the reason", card(legend) != null && card(legend).View.Part("Reply").Text.Length == 501 && (c.DraftOf(legend).Error ?? "").Contains("500"));
+                card(legend).View.Part("Answer Next to the map").Focus(); key(Keys.Enter); check("a choice answers the question and closes the card", c.DemoStore.Questions("desktop")[0].Answer == "Next to the map" && card(legend) == null);
+                desk("hide", 1); legend = c.DemoId("Put the legend"); p.Hide(); card(legend).View.Part("Hide").Focus(); key(Keys.Enter); check("the hide button leaves the question in Requests", card(legend) == null && c.Book.Find(legend).State == RequestState.Asks);
                 using (var low = new RequestsForm(c, 1.5, 728)) check("the panel is not higher than a small screen", low.Height <= 728 && !breakIt);
-                p.Dispose();
             }
             catch (Exception e) { Console.WriteLine("FAIL " + e.Message + "\n" + e.StackTrace); fails++; }
-            finally { Theme.Force = null; try { Directory.Delete(root, true); } catch (Exception) { } }
+            finally { if (c != null) c.DemoClose(); Theme.Force = null; Ui.OnEscape = null; try { Directory.Delete(root, true); } catch (Exception) { } }
             Console.WriteLine(fails == 0 ? "REQUESTS CHECK PASS" : "REQUESTS CHECK FAIL (" + fails + ")");
             return fails == 0 ? 0 : 1;
         }
