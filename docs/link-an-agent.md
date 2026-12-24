@@ -28,5 +28,5 @@ A person points at a part of a page with Telic and leaves a note. Telic then sta
   - An app: a copy of its `index.html` in `~/telic/ai-work/app-<name>/`.
   - Site Review: a git worktree of the site's last commit in `~/telic/ai-work/site-<name>/files`. The AI can read every file of that commit. A site whose files are not in a git commit keeps Claude.
 - A page with its own worker, such as a game with its own app, uses only Claude.
-  - Telic Desktop: you pick one project, and the AI gets a git worktree of its last commit in `~/telic/ai-work/desktop-<surface>/`. A folder that is not the top of one git project is refused, so a folder with many projects cannot go out. The AI also gets the note, its picture and the replies. With no Claude on the computer, a card asks you before a change goes in. The Mac app has the screen; the Windows app does not have it yet.
+  - Telic Desktop: you pick one project, and the AI gets a git worktree of its last commit in `~/telic/ai-work/desktop-<surface>/`. A folder that is not the top of one git project is refused, so a folder with many projects cannot go out. The AI also gets the note, its picture and the replies. With no Claude on the computer, a card asks you before a change goes in. The Mac app and the Windows app both have the screen.
 - For the MCP server, see `agent.start` in [mcp/README.md](../mcp/README.md).
