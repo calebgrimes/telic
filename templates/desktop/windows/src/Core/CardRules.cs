@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Telic
 {
-    /// <summary>Which answers pop up as a card (Mac 0.30.13): a question, a finished change, a notice. A progress reply goes quietly to the review list.</summary>
+    /// <summary>Which answers pop up as a card (Mac 0.30.13): a question, a finished change, a notice. A progress reply waits in Requests.</summary>
     public static class CardRules
     {
         /// <param name="kind">agent, question, done or notice</param>
