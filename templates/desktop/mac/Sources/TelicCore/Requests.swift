@@ -147,10 +147,7 @@ public final class RequestBook {
     }
     /// The person picked a choice of a question. The worker can have gone on without it, so it hears of a late one.
     public func choose(_ r: Request, _ q: Store.Question, _ choice: String, now: Date) throws {
-        let late = question(r)?.id != q.id
-        try store.answer(r.surface, question: q.id, text: choice, now: now)
-        if late { rings[r.surface] = true }
-        refresh(now: now)
+        try answer(r.surface, question: q.id, choice, now: now)
     }
     /// Open questions with no request to show them on: they can only be a card.
     public var looseQuestions: [(surface: String, question: Store.Question)] {
@@ -457,7 +454,10 @@ public final class RequestBook {
     }
     /// The answer to a question that has no request.
     public func answer(_ surface: String, question: String, _ text: String, now: Date) throws {
+        // A result came first (also while the person typed on the card): the worker does not wait for this answer, so it is rung.
+        let late = shelves[surface].map { s in s.questions.contains { q in q.id == question && owner(q, s).map { !asks(q, $0.id, s) } == true } } == true
         try store.answer(surface, question: question, text: text, now: now)
+        if late { rings[surface] = true }
         refresh(now: now)
     }
 
@@ -541,6 +541,7 @@ public final class RequestBook {
             for i in t.items where i.tell && (has?.contains(i.id) != false || rows[i.id] != nil) {
                 if let r = rows[i.id], r.end != nil, Self.row(r, ends[i.id]) != i.row { continue }
                 stay.insert(i.id)
+                if store.thread(name, note: i.id).last?.text == Self.stopLine { continue }     // a save below failed after it was sent: say it once
                 do { try store.addPersonMessage(name, note: i.id, text: Self.stopLine); rings[name] = rings[name] ?? false }
                 catch { trouble = "Deleted here, but Claude did not hear it: \(error.localizedDescription)" }
             }

@@ -37,39 +37,34 @@ namespace Telic
     partial class Controller
     {
         readonly Store store;
-        Settings settings;
+        Settings settings = new Settings();
         Routes routes;
         PointKey key;
-        Wait wait;
+        Wait wait = new Wait(20);
         readonly HotkeyWindow hot = new HotkeyWindow();
         readonly Control sync = new Control();
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         NotifyIcon tray;
         ChipForm chip;
-        ListForm list;
         CommentForm comment;
         readonly List<OverlayForm> overlays = new List<OverlayForm>();
         public OverlayForm HintOverlay;
         public readonly List<Picked> PickedParts = new List<Picked>();
         List<Display> displays = new List<Display>();
         bool pointing;
-        bool autoBlocked;
         string status; bool statusError; DateTime statusUntil = DateTime.MinValue;
-        List<string> seen;
         bool firstRead = true;
         int tickCount;
         readonly HashSet<string> adminShown = new HashSet<string>();   // the administrator card shows once for each app
         string keyProblem;
         readonly Dictionary<string, CardForm> cards = new Dictionary<string, CardForm>();
-        readonly HashSet<string> parked = new HashSet<string>();      // cards the person pushed away with Esc: they wait in the review list
+        readonly HashSet<string> parked = new HashSet<string>();      // cards the person pushed away with Esc, and questions that were hidden: they wait in Requests
         readonly HashSet<string> evaluated = new HashSet<string>();   // cards whose place on the screen was looked up once
         readonly HashSet<string> notified = new HashSet<string>();
-        List<CardItem> reviewItems = new List<CardItem>();
-        ReviewForm review;
-        ToolStripMenuItem reviewMenu;
+        ToolStripMenuItem requestsMenu;
         DateTime routesStamp = DateTime.MinValue;
 
-        public Controller(Store s) { store = s; }
+        public Controller(Store s) { store = s; Book = new RequestBook(s, DateTime.UtcNow); }
 
         public bool NoWake { get { return Environment.GetEnvironmentVariable("TELIC_NO_WAKE") == "1"; } }
 
@@ -80,8 +75,7 @@ namespace Telic
             settings = Settings.FromJson(ReadOrNull(store.SettingsPath));
             Theme.Setting = AppearanceRule.Normalize(settings.Appearance); shownDark = Theme.Dark;
             routes = Routes.FromJson(ReadOrNull(store.RoutesPath));
-            wait = new Wait(settings.Wait);
-            seen = store.AppState();
+            ReadShared(); wait = new Wait(WaitFor());
             sync.CreateControl(); var h = sync.Handle;
             hot.Pressed += TogglePoint;
             Ui.OnEscape = EscapeFrom;
@@ -94,7 +88,7 @@ namespace Telic
                 return 3;
             }
             Log.Write("store " + store.Root);
-            chip = new ChipForm(); chip.Clicked += ShowList;
+            chip = new ChipForm(); chip.Clicked += ToggleRequests;
             if (keyProblem != null) Say(keyProblem, true, 20);
             tray = new NotifyIcon();
             tray.Icon = IconArt.TrayIcon(); tray.Text = TrayText(); tray.Visible = true;
@@ -116,16 +110,14 @@ namespace Telic
                 menu.Items.Add(it); return it;
             };
             add("pick", "Point (" + (key == null ? "no key" : key.Text) + ")", "Turn point mode on or off. Click a part on the screen, or drag an area.", TogglePoint);
-            reviewMenu = add("done", ReviewText(reviewItems.Count), "Open the changes that wait for your review", ShowReview);
-            reviewMenu.Visible = reviewItems.Count > 0;
-            add("notes", "Notes", "The notes that wait to go: edit, delete or send them now", ShowList);
+            requestsMenu = add("notes", RequestsText(), "Every request: what waits, what Claude has, what needs you, and what is done", ShowRequests);
             add("settings", "Settings\u2026", "Open Settings: the Point key, the wait, the look, dictation", ShowSettings);
             add("cancel", "Quit", "Quit Telic Desktop", Quit);
             var old = tray.ContextMenuStrip; tray.ContextMenuStrip = menu;
             if (old != null) old.Dispose();
         }
 
-        static string ReviewText(int n) { return n == 0 ? "Review changes" : "Review " + n + (n == 1 ? " change" : " changes"); }
+        string RequestsText() { return needs == 0 ? "Requests" : "Requests (" + needs + " for you)"; }
 
         bool shownDark;
         /// <summary>The look changed (the Appearance setting, or the Windows app mode under System): the panels are built again in the new look.</summary>
@@ -134,8 +126,8 @@ namespace Telic
             shownDark = Theme.Dark;
             RedrawCards();
             if (chip != null) { chip.Close(); chip.Dispose(); }
-            chip = new ChipForm(); chip.Clicked += ShowList;
-            if (list != null) { bool was = list.Visible; list.Close(); list.Dispose(); list = null; if (was) ShowList(); }
+            chip = new ChipForm(); chip.Clicked += ToggleRequests;
+            if (panel != null) panel.Retheme();
             if (tray != null) BuildMenu();
             if (setForm != null && !setForm.IsDisposed) { setForm.Close(); ShowSettings(); }
         }
@@ -143,11 +135,11 @@ namespace Telic
         public bool OpenSettingsAtStart;
         public string ShotTestDir;      // --shot-test: run the scripted look at the cards and the Settings window (see ShotTest.cs)
 
-        /// <summary>The tray tip is 63 characters at most: the key, and the count of changes that wait in the review list.</summary>
+        /// <summary>The tray tip is 63 characters at most: the key, and the count of the requests that need the person.</summary>
         string TrayText()
         {
             string t = "Telic Desktop (" + (key == null ? "no key" : key.Text) + ")";
-            if (reviewItems.Count > 0) t += " \u00B7 " + reviewItems.Count + " to review";
+            if (needs > 0) t += " \u00B7 " + needs + " for you";
             return t;
         }
 
@@ -156,7 +148,12 @@ namespace Telic
         bool recording;
 
         public bool Recording { get { return recording; } }
-        public int WaitSeconds { get { return settings.Wait; } }
+        public int NormalWait { get { return settings.Wait; } }
+        // The shared settings of the Telic pages, read once a second.
+        public string SendAfter = "";
+        public bool PopReplies = true;
+        void ReadShared() { string f = SharedSettings.Path(); SendAfter = SharedSettings.SendAfter(f); PopReplies = SharedSettings.PopReplies(f); }
+        int? WaitFor() { return SharedSettings.WaitSeconds(SendAfter, settings.Wait); }
         public bool PictureOn { get { return settings.Picture; } }
         public bool ExcerptOn { get { return settings.TextExcerpt; } }
         public string Appearance { get { return AppearanceRule.Normalize(settings.Appearance); } }
@@ -217,15 +214,28 @@ namespace Telic
             return null;
         }
 
-        public string SaveSettings(int waitSeconds, bool picture, bool excerpt, string cardText, string engine, string appearance)
+        /// <summary>Save the two shared settings, when the person changed them. Returns null, or the reason they were not saved.</summary>
+        public string SaveShared(string sendAfter, bool pops)
         {
-            settings.DebounceSeconds = Settings.ClampWait(waitSeconds); settings.Picture = picture; settings.TextExcerpt = excerpt;
+            string f = SharedSettings.Path();
+            try
+            {
+                if (sendAfter != SendAfter) SharedSettings.SetSendAfter(f, sendAfter);
+                if (pops != PopReplies) SharedSettings.SetPopReplies(f, pops);
+                return null;
+            }
+            catch (Exception ex) { return "Not saved: " + ex.Message; }
+            finally { ReadShared(); if (wait != null) wait.Change(WaitFor(), DateTime.UtcNow); }
+        }
+
+        public string SaveSettings(bool picture, bool excerpt, string cardText, string engine, string appearance)
+        {
+            settings.Picture = picture; settings.TextExcerpt = excerpt;
             bool redraw = CardTextSize.Normalize(cardText) != CardText || (engine.Length == 0 ? null : engine) != settings.DictationEngine;
             settings.Appearance = AppearanceRule.Normalize(appearance); Theme.Setting = settings.Appearance;   // the next tick builds the panels again in the new look
             settings.CardText = CardTextSize.Normalize(cardText); settings.DictationEngine = engine.Length == 0 ? null : engine;
             try { settings.Save(store.SettingsPath); }
             catch (Exception ex) { return "Not saved: " + ex.Message; }
-            finally { wait = new Wait(settings.Wait); }
             if (redraw) RedrawCards();
             return null;
         }
@@ -245,7 +255,7 @@ namespace Telic
         {
             foreach (var c in new List<CardForm>(cards.Values)) { c.Close(); c.Dispose(); }
             cards.Clear(); evaluated.Clear();
-            if (review != null) { review.Close(); review.Dispose(); review = null; }
+            if (panel != null) { panel.SyncField(); panel.Redraw(); }     // the mic button of the reply field
         }
 
         PointKey keyWanted;
@@ -295,7 +305,7 @@ namespace Telic
             if (setForm != null) setForm.Close();     // before the key is let go: closing ends a key recording
             hot.Unregister();
             foreach (var c in new List<CardForm>(cards.Values)) c.Close();
-            if (review != null) review.Close();
+            if (panel != null) panel.Dispose();
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
             Application.Exit();
         }
@@ -305,6 +315,7 @@ namespace Telic
 
         void BeginPoint()
         {
+            if (editing != null) { comment.Activate(); return; }     // the words in the box are not saved yet
             displays = Native.Displays();
             pointing = true;
             foreach (var d in displays)
@@ -319,8 +330,8 @@ namespace Telic
 
         public void EndPoint(string why)
         {
-            if (!pointing && overlays.Count == 0) return;
-            pointing = false;
+            if (!pointing && overlays.Count == 0 && comment == null) return;
+            pointing = false; editing = null;
             foreach (var o in overlays) { o.Close(); o.Dispose(); }
             overlays.Clear(); HintOverlay = null;
             if (comment != null) { comment.Close(); comment.Dispose(); comment = null; }
@@ -335,7 +346,7 @@ namespace Telic
             PickedParts.Clear();
         }
 
-        bool Busy() { return pointing || (comment != null && comment.Visible) || (list != null && list.Visible); }
+        bool Busy() { return pointing || (comment != null && comment.Visible) || PanelOpen; }
 
         void ClickThrough(bool on) { foreach (var o in overlays) o.SetClickThrough(on); }
 
@@ -469,16 +480,21 @@ namespace Telic
             if (PickedParts.Count == 0) return;
             if (comment == null)
             {
-                comment = new CommentForm(Ui.ScaleAtRect(new Rectangle((int)PickedParts[0].Px.X, (int)PickedParts[0].Px.Y, 10, 10)));
-                comment.SendRequested += SendNote;
-                comment.Cancelled += () => EndPoint("cancel");
-                comment.PickRemoved += RemovePick;
+                NewComment(new Rectangle((int)PickedParts[0].Px.X, (int)PickedParts[0].Px.Y, 10, 10));
                 comment.Show();
             }
             ShowPicks();
             comment.ClearError();
             Native.SetWindowPos(comment.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002);
             comment.Activate(); comment.FocusWords();
+        }
+
+        void NewComment(Rectangle at)
+        {
+            comment = new CommentForm(Ui.ScaleAtRect(at));
+            comment.SendRequested += words => { if (editing != null) SaveEdit(words); else SendNote(words); };
+            comment.Cancelled += () => EndPoint("cancel");
+            comment.PickRemoved += RemovePick;
         }
 
         /// <summary>The head, the chips and the place of the comment box follow the picks.</summary>
@@ -551,13 +567,8 @@ namespace Telic
             note["parts"] = parts;
             var problems = Limits.Problems(note);
             if (problems.Count > 0) { comment.ShowError(problems[0]); return; }    // the words stay in the box
-            try
-            {
-                var q = store.Queue(surface); q.Add(note);
-                store.SaveQueue(surface, q);
-            }
+            try { Book.Add(note, surface); }
             catch (Exception ex) { comment.ShowError("could not save the note: " + ex.Message); return; }
-            autoBlocked = false;
             string saved = parts.Count == 1 ? "1 part" : parts.Count + " parts";
             EndPoint("sent");
             Say(missing > 0 ? "WAIT  note saved (no picture)" : "WAIT  note saved, " + saved, false, 4);
@@ -573,17 +584,15 @@ namespace Telic
             try
             {
                 if (Theme.Dark != shownDark) Rethink();
-                ApplyKey(false);
+                ApplyKey(false); ReadShared();
+                wait.Change(WaitFor(), DateTime.UtcNow);       // a Telic page changed Settings > Send after
                 var rs = File.GetLastWriteTimeUtc(store.RoutesPath);
                 if (rs != routesStamp) ReadRoutes(rs);   // a new route line works within a second
-                int queued = 0;
-                var surfaces = store.Surfaces();
-                foreach (var s in surfaces) queued += store.Queue(s).Count;
-                var w = wait.Tick(DateTime.UtcNow, queued, Busy() || autoBlocked);
-                if (w.Kind == Wait.Kind.Fire) SendAll();
-                PollCards(surfaces);
-                UpdateChip(surfaces, queued, w);
-                if (list != null && list.Visible && tickCount % 2 == 0) FillList();
+                var w = wait.Tick(DateTime.UtcNow, Book.Held ? 0 : Book.Requests.Count(r => r.Queued), Busy());      // after a failed send nothing goes by itself
+                if (w.Kind == Wait.Kind.Fire) Send(null);
+                if (PanelOpen) Look(); else Book.Tidy(DateTime.UtcNow, drafts.Where(d => d.Value.Typed).Select(d => d.Key).ToList());
+                RefreshAll();
+                UpdateChip(w);
             }
             catch (Exception ex) { Log.Write("tick error: " + ex.Message); Say("\u2716 " + ex.Message, true, 8); }
         }
@@ -602,25 +611,13 @@ namespace Telic
         }
         bool routesBad;
 
-        void SendAll()
+        /// <summary>Send the waiting requests, or only these; the others keep waiting. Returns what went wrong, or null.</summary>
+        string Send(ICollection<string> ids)
         {
-            foreach (var s in store.Surfaces())
-            {
-                if (store.Queue(s).Count == 0) continue;
-                try
-                {
-                    var problems = new List<string>();
-                    int sent = store.Send(s, problems);
-                    if (problems.Count > 0) { Say("\u2716 not sent: " + problems[0], true, 10); autoBlocked = true; }
-                    if (sent > 0) { Log.Write("sent " + sent + " to " + s); Wake(s, sent); }
-                }
-                catch (Exception ex)
-                {
-                    autoBlocked = true;     // a failed send keeps the notes and does not try again by itself
-                    Say("\u2716 send failed: " + ex.Message, true, 15);
-                    Log.Write("send failed: " + ex.Message);
-                }
-            }
+            string problem;
+            foreach (var kv in Book.Send(ids, DateTime.UtcNow, out problem)) { Log.Write("sent " + kv.Value + " to " + kv.Key); Wake(kv.Key, kv.Value, false, null); }
+            if (problem != null) { Say("\u2716 not sent: " + problem, true, 10); Log.Write("send failed: " + problem); }
+            return problem;
         }
 
         string FindKit()
@@ -634,18 +631,21 @@ namespace Telic
         }
 
         /// <summary>python &lt;kit&gt;/mcp/server.py --wake &lt;surface&gt; --count &lt;n&gt;. A count only, never note text.</summary>
-        void Wake(string surface, int count)
+        /// <param name="stop">only a stop message waits, so a worker that does not run stays off</param>
+        /// <param name="failed">called with the reason when the worker did not hear it, or null</param>
+        void Wake(string surface, int count, bool stop, Action<string> failed)
         {
-            if (NoWake) { Log.Write("wake off (TELIC_NO_WAKE=1)"); return; }
+            if (Quiet) QuietRings++;
+            if (NoWake || Quiet) { Log.Write("wake off (TELIC_NO_WAKE=1)"); return; }
             string kit = FindKit();
-            if (kit == null) { Say("\u2716 not rung: the kit folder was not found (set kit_dir in settings.json)", true, 15); return; }
+            if (kit == null) { Say("\u2716 not rung: the kit folder was not found (set kit_dir in settings.json)", true, 15); if (failed != null) failed("no kit folder"); return; }
             string script = Path.Combine(kit, "mcp", "server.py");
             var t = new Thread(() =>
             {
                 string reason = null;
                 try
                 {
-                    var psi = new ProcessStartInfo("python", "\"" + script + "\" --wake " + surface + " --count " + count);
+                    var psi = new ProcessStartInfo("python", "\"" + script + "\" --wake " + surface + " --count " + count + (stop ? " --if-running" : ""));
                     psi.EnvironmentVariables["PYTHONUTF8"] = "1";   // piped output must not use the legacy code page
                     psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardError = true; psi.RedirectStandardOutput = true;
                     using (var p = Process.Start(psi))
@@ -656,215 +656,101 @@ namespace Telic
                     }
                 }
                 catch (Exception ex) { reason = ex.Message; }
-                if (reason != null) sync.BeginInvoke((Action)(() => { Say("\u2716 not rung: " + reason + ". The notes wait in .kit/notes.json.", true, 20); Log.Write("wake failed: " + reason); }));
+                if (reason != null) sync.BeginInvoke((Action)(() => { Say("\u2716 not rung: " + reason + ". The notes wait in .kit/notes.json.", true, 20); Log.Write("wake failed: " + reason); if (failed != null) failed(reason); }));
                 else Log.Write("wake ok " + surface + " " + count);
             });
             t.IsBackground = true; t.Start();
         }
 
-        // ---- the chip and the list ----
-        void UpdateChip(List<string> surfaces, int queued, Wait.State w)
+        // ---- the chip ----
+        void UpdateChip(Wait.State w)
         {
-            if (DateTime.UtcNow < statusUntil && status != null) { chip.Set(statusError ? "cancel" : "waiting", status, statusError, "Click for the notes list"); return; }
+            if (DateTime.UtcNow < statusUntil && status != null) { chip.Set(statusError ? "cancel" : "waiting", status, statusError, "Click to open Requests"); return; }
+            int queued = Book.Requests.Count(r => r.Queued), working = Book.Requests.Count(r => RequestList.Holds(RequestTab.Working, r));
             if (queued > 0)
             {
                 string t, ico = "waiting";
                 string count = queued + (queued == 1 ? " note" : " notes");
-                if (autoBlocked) { ico = "cancel"; t = "NOT SENT  " + count + " kept"; }
+                if (Book.Held) { ico = "failed"; t = "NOT SENT  " + count + " kept"; }
                 else if (w.Kind == Wait.Kind.Counting) t = "WAIT  " + count + "  \u00B7  " + w.Seconds + " s";
-                else t = "WAIT  " + count + "  \u00B7  paused";
-                chip.Set(ico, t, true, "The wait before the notes go. Click to edit, delete or send now.");
-                return;
+                else t = "WAIT  " + count + (w.Kind == Wait.Kind.Manual ? "  \u00B7  press Send" : "  \u00B7  paused");
+                chip.Set(ico, t, true, "The wait before the notes go. Click to open Requests: edit, delete or send them now.");
             }
-            int sentN = 0, working = 0, done = 0;
-            foreach (var s in surfaces)
-            {
-                var rows = store.Ledger(s);
-                foreach (var n in store.Sent(s))
-                {
-                    string id = Json.Str(n, "id"); LedgerRow row; rows.TryGetValue(id, out row);
-                    string st = Store.StateWord(false, row);
-                    if (st == "DONE") { if (!seen.Contains("done:" + id)) done++; }
-                    else if (st == "WORKING") working++;
-                    else if (st == "SENT") sentN++;
-                }
-            }
-            if (done > 0) chip.Set("done", "DONE  " + done, false, "Finished notes");
-            else if (working > 0) chip.Set("working", "WORKING  " + working, true, "The worker is on these notes");
-            else if (sentN > 0) chip.Set("send", "SENT  " + sentN, true, "Sent, waiting for the worker");
+            else if (needs > 0) chip.Set("asks", "FOR YOU  " + needs, false, "Claude asks you, or has a new reply or result. Click to open Requests.");
+            else if (working > 0) chip.Set("working", "WORKING  " + working, false, "Claude has these. Click to open Requests.");
             else if (chip.Visible) chip.Hide();
         }
 
-        void ShowList()
-        {
-            if (list == null || list.IsDisposed)
-            {
-                list = new ListForm(Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea));
-                list.EditedWords += (r, words) =>
-                {
-                    try
-                    {
-                        var q = store.Queue(r.Surface);
-                        foreach (var n in q) if (Json.Str(n, "id") == r.NoteId) n["text"] = words.Trim();
-                        foreach (var n in q) { var p = Limits.Problems(n); if (p.Count > 0 && Json.Str(n, "id") == r.NoteId) { Say("\u2716 " + p[0], true, 8); return; } }
-                        store.SaveQueue(r.Surface, q); FillList();
-                    }
-                    catch (Exception ex) { Say("\u2716 could not save: " + ex.Message, true, 8); }
-                };
-                list.DeletedOne += r =>
-                {
-                    try { var q = store.Queue(r.Surface); q.RemoveAll(n => Json.Str(n, "id") == r.NoteId); store.SaveQueue(r.Surface, q); FillList(); }
-                    catch (Exception ex) { Say("\u2716 could not delete: " + ex.Message, true, 8); }
-                };
-                list.DeletedAll += () =>
-                {
-                    try { foreach (var s in store.Surfaces()) if (store.Queue(s).Count > 0) store.SaveQueue(s, new List<Dictionary<string, object>>()); FillList(); }
-                    catch (Exception ex) { Say("\u2716 could not delete: " + ex.Message, true, 8); }
-                };
-                list.SendNow += () => { autoBlocked = false; SendAll(); FillList(); };
-            }
-            FillList();
-            list.Show(); list.Activate();
-        }
-
-        void FillList()
-        {
-            var rows = new List<ListForm.Row>();
-            foreach (var s in store.Surfaces())
-                foreach (var n in store.Queue(s))
-                {
-                    string words = Json.Str(n, "text") ?? "";
-                    rows.Add(new ListForm.Row { Surface = s, NoteId = Json.Str(n, "id"), Words = words, Label = "WAIT  [" + s + "]  " + Limits.Trim(words, 70) });
-                }
-            list.SetRows(rows);
-        }
-
         // ---- the answer: cards ----
-        /// <summary>The first part of each sent note, by note id and by part id.</summary>
-        Dictionary<string, Dictionary<string, object>> NoteParts(string surface, out Dictionary<string, Dictionary<string, object>> byPartId, out Dictionary<string, Dictionary<string, object>> notes)
+        /// <summary>The card of a request: its picture, name, app, your words, and where to find the part again.</summary>
+        CardItem MakeItem(string key, string kind, Request r, string text)
         {
-            var byNote = new Dictionary<string, Dictionary<string, object>>();
-            byPartId = new Dictionary<string, Dictionary<string, object>>();
-            notes = new Dictionary<string, Dictionary<string, object>>();
-            foreach (var n in store.Sent(surface))
-            {
-                var parts = n.ContainsKey("parts") ? Json.Arr(n["parts"]) : null;
-                if (parts == null || parts.Count == 0) continue;
-                byNote[Json.Str(n, "id")] = Json.Obj(parts[0]);
-                notes[Json.Str(n, "id")] = n;
-                foreach (var p in parts) { var d = Json.Obj(p); if (d != null) byPartId[Json.Str(d, "id")] = d; }
-            }
-            return byNote;
-        }
-
-        /// <summary>The card for a note part: its picture, name, app, your words, and where to find the part again.</summary>
-        CardItem MakeItem(string key, string kind, string surface, string id, Dictionary<string, object> part, Dictionary<string, object> note, string text, IList<string> choices, string word)
-        {
-            var c = new CardItem { Key = key, Kind = kind, Surface = surface, NoteId = id, Text = text, Word = word, Choices = choices ?? new List<string>() };
-            c.SeenKeys.Add(key);
-            if (note != null) c.You = Json.Str(note, "text") ?? "";
-            if (part != null)
-            {
-                c.Part = Json.Str(part, "name") ?? ""; c.Selector = Json.Str(part, "selector"); c.StoredPx = StoredPx(part);
-                var st = part.ContainsKey("state") ? Json.Obj(part["state"]) : null;
-                if (st != null)
-                {
-                    c.App = Json.Str(st, "app") ?? ""; c.Exe = Json.Str(st, "bundle_id");
-                    string role = Json.Str(st, "role"); c.PicOnly = role == "Spot" || role == "Area";
-                    string pic = Json.Str(st, "picture");
-                    if (!string.IsNullOrEmpty(pic)) c.Shot = Path.Combine(store.Dir(surface), pic.Replace('/', Path.DirectorySeparatorChar));
-                }
-            }
+            var part = r.FirstPart; var st = part != null && part.ContainsKey("state") ? Json.Obj(part["state"]) : null;
+            var c = new CardItem { Key = key, Kind = kind, Surface = r.Surface, NoteId = r.NoteId, Text = text, Word = r.State == RequestState.Done ? "DONE" : "", You = r.Text, Shot = ShotOf(r) };
+            if (part != null) { c.Part = Json.Str(part, "name") ?? ""; c.Selector = Json.Str(part, "selector"); c.StoredPx = StoredPx(part); }
+            if (st != null) { c.App = Json.Str(st, "app") ?? ""; c.Exe = Json.Str(st, "bundle_id"); string role = Json.Str(st, "role"); c.PicOnly = role == "Spot" || role == "Area"; }
             return c;
         }
 
-        /// <summary>Every card that is due now: an agent message the person has not seen, a done change, an open question.</summary>
-        List<CardItem> DueItems(List<string> surfaces)
+        /// <summary>Every card that is due now: a new reply, a finished change, an open question. Not for the conversation that is open in the panel.</summary>
+        List<CardItem> DueItems()
         {
             var all = new List<CardItem>();
-            foreach (var s in surfaces)
+            foreach (var r in Book.Requests.Where(r => !r.Queued && !r.Cleared && !(PanelOpen && panel.OpenId == r.Id)))
             {
-                Dictionary<string, Dictionary<string, object>> byPart, notes;
-                var byNote = NoteParts(s, out byPart, out notes);
-                var rows = store.Ledger(s);
-                foreach (var kv in byNote)
+                var said = Book.Messages(r).LastOrDefault(m => m.From == "agent");
+                if (r.State == RequestState.Done && !Book.ResultSeen(r))                 // the done card says it: no second card for the same words
                 {
-                    string noteId = kv.Key;
-                    LedgerRow row; rows.TryGetValue(noteId, out row);
-                    string word = Store.StateWord(false, row);
-                    var agent = store.Thread(s, noteId).Where(m => m.From == "agent").ToList();
-                    var last = agent.Count > 0 ? agent[agent.Count - 1] : null;
-                    string doneKey = "done:" + noteId;
-                    bool doneCard = word == "DONE" && !seen.Contains(doneKey);
-                    // A finished change shows one card, not two (its done card and its last message).
-                    if (last != null && !doneCard && !seen.Contains("msg:" + last.Id))
-                        all.Add(MakeItem("msg:" + last.Id, "agent", s, noteId, kv.Value, notes[noteId], last.Text, null, word));
-                    if (doneCard)
-                    {
-                        var c = MakeItem(doneKey, "done", s, noteId, kv.Value, notes[noteId], row.Summary.Length > 0 ? row.Summary : (last != null ? last.Text : "The change is made."), null, word);
-                        if (last != null) c.SeenKeys.Add("msg:" + last.Id);
-                        all.Add(c);
-                    }
+                    var row = Book.Row(r); string sum = row == null ? "" : row.Summary;
+                    all.Add(MakeItem("d:" + r.Id, "done", r, sum.Length > 0 ? sum : said != null ? said.Text : "The change is made."));
                 }
-                foreach (var q in store.OpenQuestions(s))
-                {
-                    Dictionary<string, object> part = null;
-                    if (q.Point != null && !byNote.TryGetValue(q.Point, out part)) byPart.TryGetValue(q.Point, out part);
-                    string noteId = null;
-                    if (q.Point != null && notes.ContainsKey(q.Point)) noteId = q.Point;
-                    all.Add(MakeItem("q:" + s + ":" + q.Id, "question", s, q.Id, part, noteId == null ? null : notes[noteId], q.Text, q.Choices, ""));
-                }
+                else if (r.Unread > 0) all.Add(MakeItem("m:" + r.Id + "/" + said.Id, "agent", r, said.Text));
+                var q = Book.Question(r);
+                if (q != null) { var c = MakeItem("q:" + r.Surface + "/" + q.Id, "question", r, q.Text); c.QuestionId = q.Id; c.Choices = q.Choices; all.Add(c); }
             }
+            foreach (var kv in Book.LooseQuestions)
+                all.Add(new CardItem { Key = "q:" + kv.Key + "/" + kv.Value.Id, Kind = "question", Surface = kv.Key, QuestionId = kv.Value.Id, Text = kv.Value.Text, Choices = kv.Value.Choices });
             return all;
         }
 
-        /// <summary>A card shows at its part only when the part can be found on the screen now (an area or a spot: when its app runs). Else it waits in the review list.</summary>
-        static bool OnScreen(CardItem c)
+        /// <summary>A card shows at its part only when the part can be found on the screen now (an area or a spot: when its app runs). Else it waits in Requests, For you.</summary>
+        bool OnScreen(CardItem c)
         {
-            if (c.Selector == null) return false;
+            if (Quiet) return true;                      // the check: its parts are made up
+            if (c.Selector == null) return c.Loose;      // a question with no request has no other place
             if (Hit.Resolve(c.Selector) != null) return true;
             if (!c.PicOnly || string.IsNullOrEmpty(c.Exe)) return false;
             try { return Process.GetProcessesByName(Path.GetFileNameWithoutExtension(c.Exe)).Length > 0; } catch (Exception) { return false; }
         }
 
-        void PollCards(List<string> surfaces)
+        void PollCards()
         {
-            bool first = firstRead; firstRead = false;
-            var all = DueItems(surfaces);
-            if (first && !File.Exists(store.AppStatePath))    // no memory file yet: old answers are history, not news. Questions stay.
+            bool first = firstRead;
+            // Only a question and a finished change float; a progress reply waits in Requests, For you. Pop up replies off: nothing floats, but a question with no request has no other place.
+            var due = DueItems().Where(c => !parked.Contains(c.Key) && (c.Loose || CardRules.Floats(c.Kind, c.Word, PopReplies))).ToList();
+            // A card with a half-typed reply keeps its place until the person sends it or leaves it: a newer one would take the keyboard away.
+            foreach (var c in cards.Values.Where(c => c.Typing && !due.Exists(d => d.Key == c.Item.Key) && Book.Find(c.Item.Surface + "/" + c.Item.NoteId) != null).ToList())
             {
-                foreach (var c in all) if (c.Kind != "question") foreach (var k in c.SeenKeys) if (!seen.Contains(k)) seen.Add(k);
-                try { store.SaveAppState(seen); } catch (Exception ex) { Say("\u2716 could not save app-state.json: " + ex.Message, true, 8); }
-                all.RemoveAll(c => c.Kind != "question");
+                due.RemoveAll(d => d.Surface == c.Item.Surface && d.NoteId == c.Item.NoteId); due.Add(c.Item);
             }
-            var live = new HashSet<string>(all.Select(c => c.Key));
-            var waiting = new List<CardItem>();
-            foreach (var c in all)
+            foreach (var c in due)
             {
                 if (cards.ContainsKey(c.Key)) continue;
-                // only a question and a finished change float; a progress reply goes quietly to the review list
-                bool floats = c.Floats && !parked.Contains(c.Key) && (evaluated.Contains(c.Key) && tickCount % 5 != 0 ? false : OnScreen(c));
+                bool floats = evaluated.Contains(c.Key) && tickCount % 5 != 0 ? false : OnScreen(c);
                 evaluated.Add(c.Key);
                 if (floats) NewCard(c, first);
-                else
-                {
-                    waiting.Add(c);
-                    if (c.Floats && !first && tray != null && notified.Add(c.Key)) Notify(c);
-                }
+                else if (!first && tray != null && notified.Add(c.Key)) Notify(c);
             }
+            var live = new HashSet<string>(due.Select(c => c.Key));
             foreach (var k in new List<string>(cards.Keys))
-                if (!live.Contains(k)) { var c = cards[k]; cards.Remove(k); c.Close(); c.Dispose(); }   // answered or gone
+                if (!live.Contains(k)) CloseCard(k);          // answered, read or gone
+            foreach (var c in cards.Values) c.View.Follow();
             if (tickCount % 5 == 0) foreach (var c in cards.Values) PlaceCard(c);
-            if (!reviewItems.Select(c => c.Key).SequenceEqual(waiting.Select(c => c.Key)))
-            {
-                reviewItems = waiting;
-                if (review != null) review.SetItems(reviewItems, MicKey());
-                if (tray != null) tray.Text = TrayText();
-                if (reviewMenu != null) { reviewMenu.Visible = waiting.Count > 0; reviewMenu.Text = ReviewText(waiting.Count); }
-            }
         }
 
-        PointKey MicKey() { return settings.MicReady ? PointKey.Parse(settings.DictationKey) : null; }
+        void CloseCard(string key) { CardForm c; if (cards.TryGetValue(key, out c)) { cards.Remove(key); c.Close(); c.Dispose(); } }
+
+        public PointKey MicKey() { return settings.MicReady ? PointKey.Parse(settings.DictationKey) : null; }
 
         double CardK() { return CardTextSize.Scale(settings.CardText, SystemFonts.MessageBoxFont.SizeInPoints); }
 
@@ -877,17 +763,18 @@ namespace Telic
         {
             var c = MakeForm(item);
             c.Dismissed += x => Dismiss(x.Item);
-            c.Replied += (x, words) => Reply(x.Item, words);
-            c.Answered += (x, words) => Answer(x.Item, words);
             cards[item.Key] = c;
             PlaceCard(c);
             c.Show();
+            if (item.Kind == "done") Book.Showed(item.Surface + "/" + item.NoteId);
             if (!quiet && tray != null && notified.Add(item.Key)) Notify(item);
         }
 
         CardForm MakeForm(CardItem item)
         {
-            var c = new CardForm(item, Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea), CardK(), MicKey());
+            // The conversation of the request has the same draft. A question with no request has its own; that key has no slash, so it is never taken for a request that is gone.
+            var draft = item.Kind == "notice" ? null : DraftOf(item.Loose ? item.Key.Replace('/', ' ') : item.Surface + "/" + item.NoteId);
+            var c = new CardForm(item, draft, Quiet ? 1 : Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea), CardK(), MicKey(), words => CardReply(item, words));
             c.StoredPx = item.StoredPx;
             return c;
         }
@@ -902,60 +789,42 @@ namespace Telic
 
         void Dismiss(CardItem i)
         {
-            foreach (var k in i.SeenKeys) MarkSeen(k);
-            Settled(i);
+            if (i.Kind == "question") parked.Add(i.Key); else Book.MarkRead(i.Surface + "/" + i.NoteId);
+            CloseCard(i.Key); RefreshAll();
         }
 
-        void Reply(CardItem i, string words)
+        /// <summary>The words of a card: the answer to its question, or a reply. Returns why they were not saved, or null; then the words stay on the card.</summary>
+        string CardReply(CardItem i, string words)
         {
-            try { store.AddPersonMessage(i.Surface, i.NoteId, words); foreach (var k in i.SeenKeys) MarkSeen(k); Settled(i); Wake(i.Surface, 1); }
-            catch (Exception ex) { Say("\u2716 reply not saved: " + ex.Message, true, 10); }
-        }
-
-        void Answer(CardItem i, string words)
-        {
-            try { store.Answer(i.Surface, i.NoteId, words); Settled(i); }
-            catch (Exception ex) { Say("\u2716 answer not saved: " + ex.Message, true, 10); }
-        }
-
-        /// <summary>A card was seen or answered: its window goes, and the lists are read again at once.</summary>
-        void Settled(CardItem i)
-        {
-            CardForm c;
-            if (cards.TryGetValue(i.Key, out c)) { cards.Remove(i.Key); c.Close(); c.Dispose(); }
-            try { PollCards(store.Surfaces()); } catch (Exception ex) { Say("\u2716 " + ex.Message, true, 8); }
-        }
-
-        void ShowReview()
-        {
-            if (reviewItems.Count == 0) return;
-            if (review == null || review.IsDisposed)
+            string id = i.Surface + "/" + i.NoteId;
+            try
             {
-                review = new ReviewForm(Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea), CardK());
-                review.Dismissed += Dismiss; review.Replied += Reply; review.Answered += Answer;
-                review.ListClosed += () => review.Hide();
+                var r = i.Kind == "question" ? Book.Find(id) : null;
+                if (r != null) Book.Choose(r, new Question { Id = i.QuestionId }, words, DateTime.UtcNow);      // it also rings when the request ended while the person typed
+                else if (i.Kind == "question") Book.Answer(i.Surface, i.QuestionId, words, DateTime.UtcNow);
+                else Book.Reply(id, words, null, DateTime.UtcNow);
             }
-            review.SetItems(reviewItems, MicKey());
-            review.Show(); review.Activate();
+            catch (Exception ex) { return "Not saved: " + ex.Message; }
+            RingWorkers(id); CloseCard(i.Key); RefreshAll();
+            return null;
         }
 
-        /// <summary>Esc: it leaves point mode and closes the panel that has the keyboard. A card goes to the review list: nothing is lost.</summary>
+        /// <summary>Esc: it leaves point mode and closes the panel that has the keyboard. A card waits in Requests: nothing is lost. The Requests panel has its own keys.</summary>
         void EscapeFrom(Form f)
         {
-            if (pointing || comment != null) EndPoint("Esc");
+            if (pointing || f is CommentForm) EndPoint("Esc");
             var c = f as CardForm;
             if (c != null)
             {
                 if (c.Item.Kind == "notice") { c.Close(); c.Dispose(); return; }
-                parked.Add(c.Item.Key); cards.Remove(c.Item.Key); c.Close(); c.Dispose();
-                try { PollCards(store.Surfaces()); } catch (Exception ex) { Say("\u2716 " + ex.Message, true, 8); }
+                parked.Add(c.Item.Key); CloseCard(c.Item.Key);
             }
-            else if (f is ReviewForm || f is ListForm) f.Hide();
         }
 
         /// <summary>Find the part again by its selector. If that fails, draw from the stored box on the stored display.</summary>
         void PlaceCard(CardForm c)
         {
+            if (Quiet) { c.Location = new Point(-10000, -10000); return; }
             if (Drag.Moved(c)) return;     // the person put it there: it stays
             Rect? r = c.Item.Selector == null ? null : Hit.Resolve(c.Item.Selector);
             if (r == null) r = c.StoredPx;
@@ -973,12 +842,6 @@ namespace Telic
                 return Place.PixelRect(D(box["x"]), D(box["y"]), D(box["w"]), D(box["h"]), D(org["x"]), D(org["y"]), D(disp["scale"]));
             }
             catch (Exception) { return null; }
-        }
-
-        void MarkSeen(string key)
-        {
-            if (!seen.Contains(key)) seen.Add(key);
-            try { store.SaveAppState(seen); } catch (Exception ex) { Say("\u2716 could not save app-state.json: " + ex.Message, true, 8); }
         }
 
         // ---- headless helper for --pick ----

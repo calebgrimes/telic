@@ -85,3 +85,22 @@ private extension Desk {
     #expect(d.store.questions(d.sf)[0].answer == "A")
     #expect(d.book.takeRings() == ["desktop"])
 }
+
+@Test func aFailedSaveDoesNotRepeatTheStop() throws {
+    let d = Desk(), n = d.sent(), dir = d.store.dir(d.sf).path, stops = { d.store.thread(d.sf, note: n.id).filter { $0.text == RequestBook.stopLine }.count }
+    d.row(n, "WORKING"); try d.book.delete([d.key(n)], now: d.now)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir)      // the thread can be written, requests.json can not
+    d.wait(30); d.wait(1); d.wait(1)
+    #expect(stops() == 1 && d.book.trouble != nil)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir)
+    d.wait(1); #expect(stops() == 1)
+}
+
+@Test func anAnswerTypedOnACardWhileTheRequestEndsRingsTheWorker() throws {
+    for ended in [false, true] {
+        let d = Desk(), n = d.sent(); d.wait(10); d.asks(n.id); d.wait(10)
+        if ended { d.row(n, "DONE", "Made") }
+        _ = d.book.takeRings(); try d.book.answer(d.sf, question: "q-1", "The left one", now: d.now)
+        #expect(d.store.questions(d.sf)[0].answer == "The left one" && d.book.takeRings() == (ended ? ["desktop"] : []))
+    }
+}

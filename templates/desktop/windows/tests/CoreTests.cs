@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace Telic
 {
     /// <summary>
-    /// The ported cases of the Mac tests (GeometryTests, PathRouteKeyTests, StoreTests) for the Windows core.
+    /// The ported cases of the Mac tests (GeometryTests, PathRouteKeyTests, StoreTests, RequestsTests, JudgeTests, JudgeTwoTests, JudgeThreeTests) for the Windows core.
     /// Usage: TelicTests.exe [repo root]. Exit code 0 when every case passes, 1 when one fails.
     /// </summary>
     public static class CoreTests
@@ -36,7 +37,7 @@ namespace Telic
         {
             try { Console.OutputEncoding = new System.Text.UTF8Encoding(false); } catch (Exception) { }
             if (args.Length > 0) repoRoot = args[0];
-            Paths(); Parts(); Routing(); Keys(); Waiting(); Geometry(); StoreCases(); Overlay(); Look();
+            Paths(); Parts(); Routing(); Keys(); Waiting(); Geometry(); StoreCases(); Overlay(); Look(); RequestCases();
             Console.WriteLine((fail == 0 ? "\u2714 " : "\u2716 ") + pass + " passed, " + fail + " failed");
             return fail == 0 ? 0 : 1;
         }
@@ -197,7 +198,7 @@ namespace Telic
                 Check("shared key: an invalid key is refused, the default Alt+C is used (as the Mac does)", PointKey.Parse(badKey) == null && PointKey.Default().Text == "Alt+C");
             }
             finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
-            SettingsWindowCases();
+            SettingsWindowCases(); SharedCases();
             Same("settings: debounce is clamped",Settings.FromJson("{\"debounce_seconds\": 9000}").Wait, 600);
             Same("settings: default wait is 20", Settings.FromJson("").Wait, 20);
             var st = Settings.FromJson("{\"picture\": false, \"text_excerpt\": false, \"debounce_seconds\": 1, \"point_key\": \"Ctrl+F2\"}");
@@ -244,6 +245,33 @@ namespace Telic
             Same("window: pressed Ctrl+Alt+K", PointKey.FromPress(true, true, false, "K").Text, "Ctrl+Alt+K");
             Check("window: a plain letter or Shift alone is refused", PointKey.FromPress(false, false, false, "P") == null && PointKey.FromPress(false, false, true, "P") == null);
             Same("window: F5 alone is allowed", PointKey.FromPress(false, false, false, "F5").Text, "F5");
+        }
+
+        // ---- Send after and Pop up replies: plain text in the file that the Telic pages share ----
+        static void SharedCases()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "telic-shared-" + Guid.NewGuid().ToString("N")), f = Path.Combine(dir, "settings.json");
+            Directory.CreateDirectory(dir);
+            try
+            {
+                Check("shared: no file is Normal and on", SharedSettings.SendAfter(f) == "" && SharedSettings.PopReplies(f));
+                File.WriteAllText(f, "{\"kit.sendAfter\": \"30\", \"kit.popReplies\": \"0\", \"kit.labels\": \"true\"}");
+                Check("shared: the plain text that a page writes", SharedSettings.SendAfter(f) == "30" && !SharedSettings.PopReplies(f));
+                SharedSettings.SetSendAfter(f, "0"); SharedSettings.SetPopReplies(f, true); var o = Json.Obj(Json.Parse(File.ReadAllText(f)));
+                Check("shared: it is written as plain text, and the other keys stay", Json.Str(o, "kit.sendAfter") == "0" && Json.Str(o, "kit.popReplies") == "1" && Json.Str(o, "kit.labels") == "true");
+                File.WriteAllText(f, "{\"kit.sendAfter\": \"7\"}"); Same("shared: an unknown wait is Normal", SharedSettings.SendAfter(f), "");
+                File.WriteAllText(f, "not json"); Check("shared: a damaged file is Normal and on, and is not written over", SharedSettings.SendAfter(f) == "" && SharedSettings.PopReplies(f) && Fails(() => SharedSettings.SetSendAfter(f, "5")) && File.ReadAllText(f) == "not json");
+            }
+            finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
+            Check("shared: Normal is the own wait, 0 is only a press on Send", SharedSettings.WaitSeconds("", 20) == 20 && SharedSettings.WaitSeconds("5", 20) == 5 && SharedSettings.WaitSeconds("0", 20) == null);
+            Same("shared: the same choices as the Mac", string.Join(",", SharedSettings.SendAfterChoices), ",5,15,30,60,0");
+            var w = new Wait(null); var t = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
+            Same("wait: only a press on Send", w.Tick(t, 1, false).ToString(), "Manual"); Same("wait: also a day later", w.Tick(t.AddDays(1), 1, false).ToString(), "Manual");
+            w.Change(5, t); Same("wait: a new choice counts at once", w.Tick(t.AddSeconds(1), 1, false).ToString(), "Counting(4)");
+            w.Change(5, t.AddSeconds(3)); Same("wait: the same choice does not start it again", w.Tick(t.AddSeconds(3), 1, false).ToString(), "Counting(2)");
+            w.Change(null, t); Same("wait: back to a press on Send", w.Tick(t.AddSeconds(9), 1, false).ToString(), "Manual");
+            foreach (var k in new[] { "question", "done", "agent" }) Check("cards: Pop up replies off, no " + k + " card", !CardRules.Floats(k, "DONE", false));
+            Check("cards: a notice of the app itself still shows", CardRules.Floats("notice", "", false));
         }
 
         // ---- the wait ----
@@ -611,6 +639,510 @@ namespace Telic
                 Check("settings: an unknown appearance is ignored", Settings.FromJson("{\"appearance\":\"sepia\"}").Appearance == "");
             }
             finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
+        }
+
+        // ---- the Requests panel: RequestsTests, JudgeTests, JudgeTwoTests and JudgeThreeTests of the Mac ----
+        /// <summary>A store with one surface, the worker's side of its files, and a clock that the test moves.</summary>
+        class Desk : IDisposable
+        {
+            public readonly Store Store = new Store(TempRoot());
+            public const string Sf = "desktop";
+            public DateTime Now = new DateTime(2027, 1, 15, 8, 0, 0, DateTimeKind.Utc);
+            RequestBook book;
+            readonly List<string[]> rows = new List<string[]>();
+            static int tick;
+
+            public Desk() { Store.SaveAppState(new List<string>()); }      // not the first run: answers are news
+            public void Dispose() { try { Directory.Delete(Store.Root, true); } catch (Exception) { } }
+            public RequestBook Book { get { return book ?? (book = new RequestBook(Store, Now)); } }
+            public RequestBook Again() { return new RequestBook(Store, Now); }   // the app starts again
+            public static string Id(Dictionary<string, object> n) { return Json.Str(n, "id"); }
+            public string Key(Dictionary<string, object> n) { return Sf + "/" + Id(n); }
+            public string[] Keys(params Dictionary<string, object>[] n) { return n.Select(Key).ToArray(); }
+            /// <summary>Each write gets its own time, so that a file of the same size is never taken for an old one.</summary>
+            public void Write(string path, string text) { Store.WriteAtomic(path, text); File.SetLastWriteTimeUtc(path, new DateTime(2027, 1, 1).AddSeconds(++tick)); }
+            public void Write(string path, object o) { Write(path, Json.Write(o)); }
+            public Dictionary<string, object> Note(string text = "Make it bigger", double at = 0) { var n = SampleNote(text, Sf); n["created"] = Clock.Iso(Now.AddSeconds(at)); return n; }
+            public void Add(params Dictionary<string, object>[] l) { foreach (var n in l) Book.Add(n, Sf); }
+            public SortedDictionary<string, int> Send(params string[] ids) { string why; return Book.Send(ids.Length == 0 ? null : ids, Now, out why); }
+            /// <summary>A request that the worker collected.</summary>
+            public Dictionary<string, object> Sent(string text = "Make it bigger") { var n = Note(text); Add(n); Send(Key(n)); Collect(n); Row(n, "WORKING"); return n; }
+            HashSet<string> Taken() { var d = Store.ReadJson(Store.CollectedPath(Sf)); return new HashSet<string>(d == null ? new string[0] : Json.Arr(d["ids"]).Cast<string>()); }
+            public void Collect(Dictionary<string, object> n) { var l = Taken(); l.Add(Id(n)); Write(Store.CollectedPath(Sf), Json.Dict("ids", l.ToList())); }
+            static string Table(IEnumerable<string[]> l) { return "## Rows\n| # | Request | Status | Where |\n|---|---|---|---|\n" + string.Join("\n", l.Select(r => "| " + r[0] + " | x | " + r[1] + " | " + r[2] + " |").ToArray()); }
+            public void Row(Dictionary<string, object> n, string status, string sum = "")
+            {
+                if (status.StartsWith("DONE")) End(n);
+                rows.RemoveAll(r => r[0] == Id(n)); rows.Add(new[] { Id(n), status, sum });
+                Write(Store.LedgerPath(Sf), Table(rows)); Stamp(); Look();
+            }
+            /// <summary>changes.md changed at the time of this test clock.</summary>
+            public void Stamp() { File.SetLastWriteTimeUtc(Store.LedgerPath(Sf), Now); }
+            /// <summary>What the server's mark_done adds (mcp/adapters/desktop.py): the time and the count of the ends.</summary>
+            public void End(Dictionary<string, object> n)
+            {
+                var e = Store.Ends(Sf); NoteEnd was; e[Id(n)] = new NoteEnd { At = Clock.Iso(Now), Count = (e.TryGetValue(Id(n), out was) ? was.Count : 0) + 1 };
+                Write(Store.EndsPath(Sf), e.ToDictionary(kv => kv.Key, kv => (object)Json.Dict("at", kv.Value.At, "count", kv.Value.Count)));
+            }
+            /// <summary>The app is closed: the row changes and nobody looks. As mark_done does, DONE counts an end.</summary>
+            public void Quiet(Dictionary<string, object> n, string status, string sum) { if (status == "DONE") End(n); Write(Store.LedgerPath(Sf), Table(new[] { new[] { Id(n), status, sum } })); }
+            /// <summary>The worker edits changes.md itself: no mark_done, so no entry in ends.json.</summary>
+            public void Hand(Dictionary<string, object> n, string status, string sum = "x", bool look = true) { Write(Store.LedgerPath(Sf), Table(new[] { new[] { Id(n), status, sum } })); Stamp(); if (look) Look(); }
+            public void Says(Dictionary<string, object> n, string text, bool look = true)
+            {
+                string path = Store.ThreadPath(Sf, Id(n)); var d = Store.ReadJson(path); var ms = d == null ? new List<object>() : Json.Arr(d["messages"]);
+                ms.Add(Json.Dict("id", "a" + ms.Count, "from", "agent", "text", text, "at", Clock.Iso(Now)));
+                Write(path, Json.Dict("note", Id(n), "messages", ms)); if (look) Look();
+            }
+            public void Asks(string point, string text = "Which one?", bool look = true)
+            {
+                Write(Path.Combine(Store.AskDir(Sf), "q-1.json"), Json.Dict("id", "q-1", "text", text, "point", point, "choices", new List<object> { "A", "B" }, "created", Clock.Iso(Now)));
+                if (look) Look();
+            }
+            public void Look() { Book.Refresh(Now); }
+            public void Wait(double s) { Now = Now.AddSeconds(s); Look(); }
+            public Request At(Dictionary<string, object> n) { return Book.Find(Key(n)); }
+            public RequestState? State(Dictionary<string, object> n) { var r = At(n); return r == null ? (RequestState?)null : r.State; }
+            public void Tidy(params string[] drafts) { Book.Tidy(Now, drafts); }
+            public void Saw(params Dictionary<string, object>[] l) { Book.Saw(Book.Sighted(Keys(l))); }
+            public RequestList List(RequestTab t, params string[] picked) { return new RequestList(Book.Requests, t, picked); }
+            public int ForYou() { return List(RequestTab.Needs).Rows.Count; }
+            public string Rings() { return string.Join(",", Book.TakeRings().ToArray()); }
+            public string Thread(Dictionary<string, object> n) { return string.Join("|", Store.Thread(Sf, Id(n)).Select(m => m.Text).ToArray()); }
+            /// <summary>The ids that a worker would get from collect_notes now (mcp/adapters/website.py, _collect).</summary>
+            public string Collectable() { var had = Taken(); return string.Join(",", Store.Sent(Sf).Where(n => Json.Str(n, "status") == "sent" && !had.Contains(Id(n))).Select(Id).ToArray()); }
+        }
+
+        static bool Fails(Action f) { try { f(); return false; } catch (Exception) { return true; } }
+
+        /// <summary>One ported test: its own desk, and a check that stops at the first fault with its reason.</summary>
+        static void Case(string name, Action<Desk, Action<bool, string>> f)
+        {
+            using (var d = new Desk())
+            {
+                string bad = "";
+                try { f(d, (ok, what) => { if (!ok) bad += " [" + what + "]"; }); } catch (Exception e) { bad += " " + e.GetType().Name + ": " + e.Message + " " + e.StackTrace.Split('\n')[0].Trim(); }
+                Check("requests: " + name + bad, bad.Length == 0);
+            }
+        }
+
+        static void RequestCases()
+        {
+            // tabs, counts, replies
+            Case("each request is in its tab", (d, ok) =>
+            {
+                var wait = d.Note("waits"); d.Add(wait);
+                Dictionary<string, object> work = d.Sent("works"), ask = d.Sent("asks"), done = d.Sent("done"), fail = d.Sent("fails"), away = d.Sent("away");
+                d.Says(work, "I started."); d.Row(ask, "NEEDS the person"); d.Row(done, "DONE", "Bigger now"); d.Row(fail, "FAILED"); d.Row(away, "DONE");
+                d.Book.Clear(d.Keys(away), d.Now);
+                Func<RequestTab, string> ids = t => string.Join(" ", d.List(t).Rows.Select(r => r.Text).OrderBy(x => x).ToArray());
+                ok(ids(RequestTab.All) == "asks done fails waits works", "all"); ok(ids(RequestTab.Needs) == "asks done fails works", "for you: " + ids(RequestTab.Needs));
+                ok(ids(RequestTab.Waiting) == "waits", "waiting"); ok(ids(RequestTab.Working) == "asks works", "working"); ok(ids(RequestTab.Finished) == "done fails", "finished"); ok(ids(RequestTab.Cleared) == "away", "cleared");
+                var l = d.List(RequestTab.All, d.Book.Requests.Select(r => r.Id).ToArray());
+                ok(string.Join(" ", RequestList.Tabs.Select(t => l.Counts[t].ToString()).ToArray()) == "5 4 1 2 2 1", "counts");
+                ok(l.Sendable.Count == 1 && l.Clearable.Count == 2 && l.Restorable.Count == 1 && l.All == true, "what the buttons act on");
+                ok(d.List(RequestTab.All, d.Key(wait)).All == null, "some are picked");
+            });
+            Case("unread counts only the replies after the last one seen", (d, ok) =>
+            {
+                var n = d.Sent(); d.Says(n, "one"); d.Says(n, "two"); ok(d.At(n).Unread == 2, "two");
+                d.Book.MarkRead(d.Key(n)); ok(d.At(n).Unread == 0, "read"); d.Says(n, "three"); ok(d.At(n).Unread == 1, "one more");
+                using (var e = new Desk())      // the version before stored only the newest message that the person saw: the older ones are not news
+                {
+                    var m = e.Sent(); e.Says(m, "one"); e.Says(m, "two"); e.Store.SaveAppState(new List<string> { "m:" + e.Key(m) + "/a1" });
+                    ok(e.Again().Find(e.Key(m)).Unread == 0, "an old memory");
+                }
+            });
+            Case("a reply opens a finished or cleared request again", (d, ok) =>
+            {
+                var n = d.Sent(); d.Says(n, "Bigger now."); d.Row(n, "DONE", "Bigger now");
+                d.Book.MarkRead(d.Key(n)); ok(d.Book.ResultSeen(d.At(n)), "seen");
+                d.Book.Clear(d.Keys(n), d.Now); ok(d.At(n).Cleared, "cleared"); d.Rings();
+                d.Book.Reply(d.Key(n), "Not right yet", null, d.Now);
+                ok(!d.At(n).Cleared && d.State(n) == RequestState.Working, "open again"); ok(d.Rings() == "desktop", "rung"); ok(d.Thread(n).EndsWith("|Not right yet"), "saved");
+                d.Wait(5); ok(d.State(n) == RequestState.Working, "the old DONE row is not a new result");
+                d.Says(n, "It is as big as it can be."); ok(d.State(n) == RequestState.Answered, "answered");
+                d.Row(n, "WORKING"); ok(d.State(n) == RequestState.Working, "taken up again");
+                d.Row(n, "DONE", "Bigger now"); ok(d.State(n) == RequestState.Done && !d.Book.ResultSeen(d.At(n)), "the same words count again, and its card shows again");
+            });
+            Case("an open question shows in its conversation, and the reply answers it", (d, ok) =>
+            {
+                Dictionary<string, object> n = d.Sent("Move it"), other = d.Sent("Other"); d.Asks(Desk.Id(n));
+                ok(d.State(n) == RequestState.Asks && d.State(other) == RequestState.Working, "asks"); ok(d.Book.Talk(d.At(n), d.Now).Exists(l => l.Text == "Which one?"), "in the talk");
+                d.Book.Reply(d.Key(n), "B", "q-1", d.Now);
+                ok(d.Store.Questions(Desk.Sf)[0].Answer == "B" && d.Thread(n) == "", "the answer is in the question");
+                var t = d.Book.Talk(d.At(n), d.Now); ok(d.State(n) == RequestState.Working && t[t.Count - 2].Text == "Which one?" && t[t.Count - 1].Text == "B", "the talk ends with it");
+            });
+            Case("a question with no part stays with the request of its time", (d, ok) =>
+            {
+                var n = d.Sent("first"); d.Wait(10); d.Asks(""); ok(d.State(n) == RequestState.Asks, "asks");
+                d.Wait(10); var later = d.Sent("later"); ok(d.State(n) == RequestState.Asks && d.State(later) == RequestState.Working, "a later one does not take it");
+                using (var e = new Desk()) { var m = e.Sent(); e.Row(m, "DONE"); e.Book.Clear(e.Keys(m), e.Now); e.Wait(5); e.Asks(Desk.Id(m)); ok(!e.At(m).Cleared && e.State(m) == RequestState.Asks, "it brings its request back from Cleared"); }
+            });
+            Case("the conversation is in time order", (d, ok) =>
+            {
+                var n = d.Sent("Make it bigger"); d.Wait(60); d.Says(n, "I start."); d.Wait(60); d.Row(n, "DONE", "One size larger"); d.Wait(60); d.Says(n, "Look right?");
+                var t = d.Book.Talk(d.At(n), d.Now);
+                ok(string.Join(" ", t.Select(l => l.Who.ToString()).ToArray()) == "You Sent Agent End Agent Agent" && t[3].EndState == RequestState.Done, "who");
+                ok(t[2].Text == "I start." && t[3].Text.StartsWith("Done ") && t[4].Text == "One size larger" && t[5].Text == "Look right?", "words");
+            });
+
+            // send picked, delete, undo
+            Case("send picked leaves the rest where no worker looks", (d, ok) =>
+            {
+                Dictionary<string, object> a = d.Note("a"), b = d.Note("b"), c = d.Note("c"); d.Add(a, b, c);
+                string why; var went = d.Book.Send(d.Keys(b), d.Now, out why);
+                ok(went.Count == 1 && went["desktop"] == 1 && why == null, "one went"); ok(d.Collectable() == Desk.Id(b), "only b can be collected");
+                ok(d.State(a) == RequestState.Waiting && d.State(c) == RequestState.Waiting && d.State(b) == RequestState.Working, "states");
+                ok(d.Store.Queue(Desk.Sf).Select(Desk.Id).SequenceEqual(new[] { Desk.Id(a), Desk.Id(c) }), "the queue");
+            });
+            Case("a send that fails is held, and nothing is lost", (d, ok) =>
+            {
+                var n = d.Note(); d.Add(n); d.Write(d.Store.NotesPath(Desk.Sf), "{broken");
+                string why; var went = d.Book.Send(null, d.Now, out why);
+                ok(went.Count == 0 && why != null && why.Contains("damaged") && d.Book.Held && d.State(n) == RequestState.Held, "held: " + why);
+                ok(File.ReadAllText(d.Store.NotesPath(Desk.Sf)) == "{broken", "not written over"); ok(d.Store.Queue(Desk.Sf).Count == 1, "still in the queue");
+                d.Add(d.Note("next")); ok(!d.Book.Held, "a new note ends the hold");
+            });
+            Case("delete stops the worker only after Undo, and the request never comes back", (d, ok) =>
+            {
+                Dictionary<string, object> n = d.Sent(), keep = d.Sent("keep"); d.Book.Delete(d.Keys(n), d.Now);
+                ok(d.At(n) == null && d.At(keep) != null && d.Book.Undo.Text == "Deleted 1", "gone");
+                d.Wait(9); ok(d.Thread(n) == "" && d.Rings() == "" && d.Book.Undo != null, "nothing goes while Undo is open");
+                d.Wait(2); ok(d.Thread(n) == RequestBook.StopLine, "the stop message"); ok(d.Rings() == "desktop" && d.Book.Undo == null, "rung");
+                ok(Json.Str(d.Store.Sent(Desk.Sf).Find(x => Desk.Id(x) == Desk.Id(n)), "status") == "dropped", "still there for read_note");
+                d.Says(n, "Stopped."); d.Row(n, "DROPPED"); d.Asks(Desk.Id(n));
+                ok(d.At(n) == null && d.Book.LooseQuestions.Count == 0 && d.State(keep) == RequestState.Working, "it stays away");
+                ok(d.Again().Requests.Select(r => r.Id).SequenceEqual(d.Keys(keep)), "also after a restart");
+            });
+            Case("Undo brings back every deleted request, and no stop goes", (d, ok) =>
+            {
+                Dictionary<string, object> n = d.Sent(), w = d.Note("waits"), f = d.Sent("done"); d.Add(w); d.Row(f, "DONE");
+                Func<string> all = () => string.Join(";", d.Book.Requests.Select(r => Json.Write(r.Note) + r.State + r.Cleared + r.Unread + r.News).ToArray()); string before = all();
+                d.Book.Delete(d.Keys(n, w, f), d.Now); ok(d.Book.Requests.Count == 0 && d.Store.Queue(Desk.Sf).Count == 0, "gone");
+                d.Wait(5); d.Book.UndoLast(); ok(all() == before && d.Store.Queue(Desk.Sf).Count == 1 && Json.Write(d.Store.Queue(Desk.Sf)[0]) == Json.Write(w), "as it was");
+                d.Wait(60); ok(d.State(n) == RequestState.Working && d.Thread(n) == "" && d.Rings() == "", "no stop");
+            });
+            Case("a deleted request that no worker has is gone at once for the worker", (d, ok) =>
+            {
+                var n = d.Note(); d.Add(n); d.Send(); ok(d.Collectable() == Desk.Id(n), "it can be collected");
+                d.Book.Delete(d.Keys(n), d.Now); ok(d.Collectable() == "", "not even while Undo is open");
+                d.Wait(11); ok(d.Store.Sent(Desk.Sf).Count == 0 && d.Thread(n) == "" && d.Rings() == "", "removed");
+            });
+            Case("a delete from before a restart is finished", (d, ok) =>
+            {
+                Dictionary<string, object> n = d.Sent(), w = d.Note("waits"); d.Add(w); d.Book.Delete(d.Keys(n, w), d.Now);
+                var b = new RequestBook(d.Store, d.Now.AddSeconds(3)); ok(b.Requests.Count == 0 && d.Thread(n) == "", "still waiting");
+                b.Refresh(d.Now.AddSeconds(12)); ok(d.Thread(n) == RequestBook.StopLine && b.TakeRings().Count == 1, "finished");
+            });
+            Case("deleted pictures stay until Undo is over", (d, ok) =>
+            {
+                var n = d.Note(); ((Dictionary<string, object>)RequestBook.PartsOf(n)[0]["state"])["picture"] = "shots/" + Desk.Id(n) + "-0.png";
+                string png = d.Store.ShotPath(Desk.Sf, Desk.Id(n) + "-0.png"); Store.WriteAtomicBytes(png, new byte[] { 1 });
+                d.Add(n); d.Book.Delete(d.Keys(n), d.Now); ok(File.Exists(png), "kept"); d.Wait(11); ok(!File.Exists(png), "gone");
+            });
+
+            // clear, and the move to Cleared by itself
+            Case("clear keeps the conversation and takes only finished ones", (d, ok) =>
+            {
+                Dictionary<string, object> a = d.Sent("a"), b = d.Sent("b"), c = d.Sent("c"); d.Says(a, "Made."); d.Row(a, "DONE"); d.Row(b, "FAILED");
+                d.Book.Clear(d.List(RequestTab.All).Finished.Select(r => r.Id).Concat(d.Keys(c)).ToList(), d.Now);
+                ok(d.At(a).Cleared && d.At(b).Cleared && !d.At(c).Cleared, "only finished"); ok(d.At(a).Unread == 0 && d.Book.Talk(d.At(a), d.Now).Exists(l => l.Text == "Made."), "the words are there");
+                d.Book.UndoLast(); ok(!d.At(a).Cleared && d.State(a) == RequestState.Done && !d.At(b).Cleared, "undone");
+            });
+            Case("a seen Done request clears by itself after two minutes", (d, ok) =>
+            {
+                Dictionary<string, object> n = d.Sent(), blind = d.Sent("not seen"); d.Row(n, "DONE"); d.Row(blind, "DONE"); d.Saw(n);
+                d.Wait(119); d.Tidy(); ok(!d.At(n).Cleared, "119 seconds"); d.Wait(2); d.Tidy(); ok(d.At(n).Cleared && !d.At(blind).Cleared, "121 seconds, only the seen one");
+            });
+            Case("a reply read after the end counts as seen, and one read before does not", (d, ok) =>
+            {
+                Dictionary<string, object> after = d.Sent(), before = d.Sent(); d.Says(before, "I start."); d.Book.MarkRead(d.Key(before)); d.Row(before, "DONE");
+                d.Row(after, "DONE"); d.Says(after, "Made."); d.Book.MarkRead(d.Key(after)); d.Wait(121); d.Tidy(); ok(d.At(after).Cleared && !d.At(before).Cleared, "");
+            });
+            Case("only Done clears by itself", (d, ok) =>
+            {
+                Dictionary<string, object> fail = d.Sent(), drop = d.Sent(), ask = d.Sent(), answer = d.Sent(), back = d.Sent(), typed = d.Sent(), unread = d.Sent();
+                d.Row(fail, "FAILED"); d.Row(drop, "DROPPED"); d.Row(ask, "NEEDS it"); foreach (var n in new[] { answer, back, typed, unread }) d.Row(n, "DONE");
+                d.Book.Reply(d.Key(answer), "Why?", null, d.Now); d.Says(answer, "Because."); d.Book.Clear(d.Keys(back), d.Now); d.Book.BringBack(d.Keys(back));
+                var all = new[] { fail, drop, ask, answer, back, typed, unread }; d.Saw(all); foreach (var n in all) d.Book.MarkRead(d.Key(n));
+                d.Says(unread, "One more thing."); d.Wait(500); d.Tidy(d.Key(typed)); for (int i = 0; i < all.Length; i++) ok(!d.At(all[i]).Cleared, "number " + i);
+            });
+            Case("a late reply keeps a request or brings it back", (d, ok) =>
+            {
+                var n = d.Sent(); d.Row(n, "DONE"); d.Saw(n); d.Wait(121); d.Says(n, "Wait, one more thing.", false);      // after the last look, right before the move
+                d.Tidy(); ok(!d.At(n).Cleared && d.At(n).Unread == 1, "kept"); d.Book.MarkRead(d.Key(n)); d.Wait(121); d.Tidy(); ok(d.At(n).Cleared, "then it goes");
+                d.Wait(7200); ok(d.At(n).Cleared, "and stays"); d.Says(n, "Now it is live."); ok(!d.At(n).Cleared && d.At(n).Unread == 1, "back");
+                var m = d.Sent(); d.Row(m, "DONE"); d.Book.Clear(d.Keys(m), d.Now); d.Wait(5); d.Says(m, "Late."); ok(d.At(m).Cleared && d.At(m).Unread == 1, "one that the person cleared stays there");
+            });
+            Case("a thread that cannot be read keeps the request", (d, ok) =>
+            {
+                var n = d.Sent(); d.Says(n, "Made."); d.Row(n, "DONE"); d.Book.MarkRead(d.Key(n)); d.Wait(121); d.Write(d.Store.ThreadPath(Desk.Sf, Desk.Id(n)), "{broken");
+                d.Tidy(); ok(!d.At(n).Cleared && d.Book.Unreadable(d.At(n)) != null, "");
+            });
+            Check("requests: a row is seen only inside the list's window", Sight.Visible(0, 56, 372) && Sight.Visible(350, 406, 372) && !Sight.Visible(372, 428, 372) && !Sight.Visible(366, 422, 372) && !Sight.Visible(-60, -4, 372) && !Sight.Visible(10, 10, 372));
+
+            // a reply that is not saved, and old data
+            Case("a reply that is not saved gives the reason and changes nothing", (d, ok) =>
+            {
+                var n = d.Sent(); d.Row(n, "DONE"); d.Write(d.Store.ThreadPath(Desk.Sf, Desk.Id(n)), "{broken");
+                ok(Fails(() => d.Book.Reply(d.Key(n), "Not right", null, d.Now)), "refused"); ok(d.State(n) == RequestState.Done && d.Rings() == "", "nothing changed");
+                File.Delete(d.Store.ThreadPath(Desk.Sf, Desk.Id(n))); ok(Fails(() => d.Book.Reply(d.Key(n), new string('x', 1001), null, d.Now)) && d.Thread(n) == "", "1,001 characters");
+                d.Book.Reply(d.Key(n), new string('x', 1000), null, d.Now); ok(d.Thread(n).Length == 1000, "1,000 characters go");
+            });
+            OlderVersion();
+            Case("a damaged file goes aside and is not overwritten", (d, ok) =>
+            {
+                d.Write(d.Store.QueuePath(Desk.Sf), "{broken"); var b = d.Again(); string t = b.TakeTrouble();
+                ok(t != null && t.Contains("queue.json was damaged") && b.TakeTrouble() == null, "it says so once: " + t); b.Add(d.Note("new"), Desk.Sf);
+                var kept = Directory.GetFiles(d.Store.Dir(Desk.Sf), "queue.damaged-*"); ok(kept.Length == 1 && File.ReadAllText(kept[0]) == "{broken", "kept");
+            });
+            Case("the marks live outside the notes file", (d, ok) =>
+            {
+                var n = d.Sent(); d.Row(n, "DONE"); d.Book.Clear(d.Keys(n), d.Now); var known = new[] { "id", "text", "parts", "created", "size", "status" };
+                ok(d.Store.Sent(Desk.Sf)[0].Keys.All(k => known.Contains(k)), "no field that note.schema.json does not name"); ok(d.Again().Find(d.Key(n)).Cleared, "they survive a restart");
+            });
+            Case("on the first run old answers are not news", (d, ok) =>
+            {
+                File.Delete(d.Store.AppStatePath); var n = d.Note("old"); n["status"] = "sent"; d.Store.SaveSent(Desk.Sf, new List<Dictionary<string, object>> { n }); d.Says(n, "Made.", false);
+                ok(d.Again().Requests[0].Unread == 0 && d.Store.AppState().Contains("m:" + d.Key(n) + "/a0"), "");
+            });
+
+            // the first cold review of the Mac panel (JudgeTests)
+            Case("a reply on a done card is not an answer to its question", (d, ok) =>
+            {
+                var n = d.Sent(); d.Row(n, "DONE", "Bigger"); d.Asks(Desk.Id(n), "Delete the old file?"); d.Book.Reply(d.Key(n), "Make the title blue too", null, d.Now);
+                ok(d.Thread(n) == "Make the title blue too" && d.Store.Questions(Desk.Sf)[0].Answer == null && d.Rings() == "desktop", "");
+            });
+            Case("a second DONE with the same row is a result", (d, ok) =>
+            {
+                var n = d.Sent(); d.Row(n, "DONE", "Bigger"); d.Book.Reply(d.Key(n), "More", null, d.Now); d.Wait(60); d.Row(n, "WORKING", "Bigger"); d.Wait(60); d.Row(n, "DONE", "Bigger");
+                ok(d.State(n) == RequestState.Done, "now"); d.Wait(86400); ok(d.State(n) == RequestState.Done, "a day later");
+            });
+            Case("a cleared Answered request comes back with its result", (d, ok) =>
+            {
+                var n = d.Sent(); d.Row(n, "DONE", "Bigger"); d.Book.Reply(d.Key(n), "More", null, d.Now); d.Wait(5); d.Says(n, "On it."); ok(d.State(n) == RequestState.Answered, "answered");
+                d.Book.Clear(d.Keys(n), d.Now); ok(d.At(n).Cleared, "cleared"); d.Wait(60); d.Says(n, "It broke, see this."); d.Row(n, "DONE", "Bigger again"); ok(!d.At(n).Cleared && d.ForYou() == 1, "back");
+            });
+            Case("a delete of an Answered request stops the worker", (d, ok) =>
+            {
+                var n = d.Sent(); d.Row(n, "DONE", "Bigger"); d.Book.Reply(d.Key(n), "More", null, d.Now); d.Wait(5); d.Says(n, "On it."); d.Rings();
+                d.Book.Delete(d.Keys(n), d.Now); d.Wait(11); ok(d.Rings() == "desktop" && d.Thread(n).EndsWith(RequestBook.StopLine), "");
+            });
+            Case("a Done with no reply is For you", (d, ok) => { var n = d.Sent(); d.Row(n, "DONE", "Bigger"); ok(d.Again().Requests.Count(r => RequestList.Holds(RequestTab.Needs, r)) == 1, ""); });
+            Case("Undo rings the worker again", (d, ok) =>
+            {
+                var n = d.Note(); d.Add(n); d.Send(); d.Book.Delete(d.Keys(n), d.Now); d.Wait(4); ok(d.Collectable() == "", "the worker that was rung finds nothing");
+                d.Book.UndoLast(); d.Wait(1); ok(d.Collectable() == Desk.Id(n) && d.Rings() == "desktop", "");
+            });
+            Case("no stop goes when it ended while Undo was open", (d, ok) => { var n = d.Sent(); d.Book.Delete(d.Keys(n), d.Now); d.Wait(4); d.Row(n, "DONE", "Bigger"); d.Wait(7); ok(d.Rings() == "", ""); });
+            Case("Undo of Clear finished keeps the unread mark", (d, ok) =>
+            {
+                var n = d.Sent(); d.Says(n, "I left one part open: tell me the name."); d.Row(n, "DONE", "Bigger"); ok(d.At(n).Unread == 1, "unread");
+                d.Book.Clear(d.List(RequestTab.All).Finished.Select(r => r.Id).ToList(), d.Now); d.Book.UndoLast(); ok(d.At(n).Unread == 1, "again");
+            });
+            Case("an old request with an unread reply stays in the list", (d, ok) =>
+            {
+                var notes = Enumerable.Range(0, 31).Select(i => { var n = d.Note("n" + i, i); n["status"] = "sent"; return n; }).ToList(); d.Store.SaveSent(Desk.Sf, notes);
+                d.Says(notes[0], "Unread words", false); d.Hand(notes[0], "DONE", "", false); var r = d.Again().Requests.Find(x => x.Text == "n0"); ok(r.Unread == 1 && !r.Cleared, "");
+            });
+            Case("a DONE (assumed) replaces its old question", (d, ok) =>
+            {
+                var n = d.Sent(); d.Asks(Desk.Id(n)); d.Wait(300); d.Row(n, "DONE (assumed: A)", "Bigger"); ok(d.State(n) == RequestState.Done && d.List(RequestTab.All).Finished.Count == 1, "done");
+                d.Book.Reply(d.Key(n), "Not right, use B", null, d.Now); ok(d.Thread(n) == "Not right, use B" && d.Rings() == "desktop" && d.State(n) == RequestState.Working, "open again");
+            });
+            foreach (bool message in new[] { true, false })
+                Case("a cleared Answered request comes back for " + (message ? "a message" : "a changed row"), (d, ok) =>
+                {
+                    var n = d.Sent(); d.Row(n, "DONE", "Bigger"); d.Book.Reply(d.Key(n), "More", null, d.Now); d.Wait(5); d.Says(n, "It is at its limit."); ok(d.List(RequestTab.All).Finished.Count == 0, "Clear finished leaves it");
+                    d.Book.Clear(d.Keys(n), d.Now); d.Wait(60); ok(d.At(n).Cleared, "cleared"); if (message) d.Says(n, "Wait."); else d.Row(n, "WORKING"); ok(!d.At(n).Cleared, "back");
+                });
+            Case("only a stop never starts a worker", (d, ok) =>
+            {
+                Dictionary<string, object> n = d.Sent(), m = d.Sent(); d.Rings(); d.Book.Delete(d.Keys(n), d.Now); d.Wait(11); ok(d.Book.StopRings.SetEquals(new[] { "desktop" }), "a stop");
+                d.Book.Reply(d.Key(m), "And this", null, d.Now); ok(d.Book.StopRings.Count == 0 && d.Rings() == "desktop", "with a reply it may start");
+            });
+            Case("Clear finished takes unread ones, and Undo gives the mark back", (d, ok) =>
+            {
+                var n = d.Sent(); d.Says(n, "Look."); d.Row(n, "FAILED"); var l = d.List(RequestTab.All).Finished; ok(l.Count == 1, "one");
+                d.Book.Clear(l.Select(r => r.Id).ToList(), d.Now); ok(d.At(n).Cleared && d.At(n).Unread == 0, "cleared"); d.Book.UndoLast(); ok(!d.At(n).Cleared && d.At(n).Unread == 1, "back");
+            });
+            Case("a result is news until its card or row was on the screen", (d, ok) =>
+            {
+                Dictionary<string, object> card = d.Sent(), row = d.Sent(), fail = d.Sent(); d.Row(card, "DONE"); d.Row(row, "DONE"); d.Row(fail, "FAILED");
+                ok(d.ForYou() == 3, "3"); d.Book.Showed(d.Key(card)); ok(d.ForYou() == 2, "2"); d.Saw(row, fail); ok(d.ForYou() == 0, "0");
+                d.Wait(121); d.Tidy(); ok(d.At(row).Cleared && !d.At(card).Cleared, "a card on the screen is not read yet");
+            });
+            Case("a read error sets nothing aside and is tried again", (d, ok) =>
+            {
+                d.Store.SaveQueue(Desk.Sf, new List<Dictionary<string, object>> { d.Note("waits") }); RequestBook b;
+                using (new FileStream(d.Store.QueuePath(Desk.Sf), FileMode.Open, FileAccess.Read, FileShare.None))      // another program holds the file
+                {
+                    b = d.Again(); ok(b.Requests.Count == 0 && b.Notice == null && b.TakeTrouble() != null, "it says so"); ok(Fails(() => b.Add(d.Note("new"), Desk.Sf)), "a new note is refused");
+                }
+                b.Refresh(d.Now); ok(b.Requests.Count == 1 && b.Requests[0].Text == "waits", "then it is read");
+            });
+            Case("a damaged file keeps its notice until the person closes it", (d, ok) =>
+            {
+                d.Write(d.Store.QueuePath(Desk.Sf), "{broken"); d.Write(d.Store.AppStatePath, "["); var b = d.Again();
+                ok(b.Notice != null && b.Notice.Contains("queue.damaged-") && b.Notice.Contains("app-state.damaged-"), "both: " + b.Notice);
+                var c = d.Again(); ok(c.Notice == b.Notice, "after a restart"); c.CloseNotice(); ok(d.Again().Notice == null, "closed");
+            });
+
+            // the second cold review (JudgeTwoTests): the app is closed while the worker works
+            Case("a question after a DONE, while the app was closed", (d, ok) =>
+            {
+                var n = d.Sent(); d.Now = d.Now.AddSeconds(60); d.Quiet(n, "DONE", "Bigger"); d.Now = d.Now.AddSeconds(60); d.Asks(Desk.Id(n), "Also the footer?", false); d.Now = d.Now.AddSeconds(600);
+                var b = d.Again(); var r = b.Find(d.Key(n)); ok(b.Question(r) != null && r.State == RequestState.Asks && b.LooseQuestions.Count == 0, "");
+            });
+            Case("a question in the same second as the DONE", (d, ok) => { var n = d.Sent(); d.Now = d.Now.AddSeconds(60); d.Quiet(n, "DONE", "Bigger"); d.Asks(Desk.Id(n), "Also the footer?", false); d.Wait(1); ok(d.State(n) == RequestState.Asks, ""); });
+            Case("the same DONE row again, while the app was closed", (d, ok) =>
+            {
+                var n = d.Sent(); d.Row(n, "DONE", "Bigger"); d.Book.Reply(d.Key(n), "More", null, d.Now); d.Quiet(n, "WORKING", "Bigger"); d.Now = d.Now.AddSeconds(60); d.Quiet(n, "DONE", "Bigger"); d.Now = d.Now.AddSeconds(60);
+                ok(d.Again().Find(d.Key(n)).State == RequestState.Done, "");
+            });
+            Case("a row seen while it worked is not a seen result", (d, ok) =>
+            {
+                var n = d.Sent(); var sighted = d.Book.Sighted(d.Keys(n)); d.Wait(5); d.Row(n, "DONE", "Bigger"); d.Book.Saw(sighted); ok(d.At(n).News, "news"); d.Wait(121); d.Tidy(); ok(!d.At(n).Cleared, "it stays");
+            });
+            Case("with an older kit the newer of result and question shows", (d, ok) =>
+            {
+                var n = d.Sent(); d.Asks(Desk.Id(n)); d.Wait(60); d.Hand(n, "DONE"); ok(!File.Exists(d.Store.EndsPath(Desk.Sf)) && d.State(n) == RequestState.Done, "the result");
+                d.Wait(60); d.Asks(Desk.Id(n)); ok(d.State(n) == RequestState.Asks, "the question"); d.Book.Reply(d.Key(n), "A", "q-1", d.Now); ok(d.State(n) == RequestState.Done, "answered");
+            });
+            Case("a second end after the row was on the screen is not seen", (d, ok) => { var n = d.Sent(); d.Row(n, "DONE", "Bigger"); var s = d.Book.Sighted(d.Keys(n)); d.Wait(5); d.Row(n, "DONE", "Bigger"); d.Book.Saw(s); ok(d.At(n).News, ""); });
+            Case("old Failed requests are not new at the first start", (d, ok) =>
+            {
+                var n = d.Note("old"); n["status"] = "sent"; d.Store.SaveSent(Desk.Sf, new List<Dictionary<string, object>> { n }); d.Hand(n, "FAILED", "", false);
+                var r = d.Again().Requests[0]; ok(r.State == RequestState.Failed && !r.News && !r.Cleared, "");
+            });
+
+            // the third cold review (JudgeThreeTests)
+            Case("a result set by hand replaces an old question", (d, ok) =>
+            {
+                var n = d.Sent(); d.Asks(Desk.Id(n)); d.Wait(300); ok(d.State(n) == RequestState.Asks, "asks"); d.Hand(n, "FAILED", "No access"); d.Wait(5); ok(d.State(n) == RequestState.Failed, "failed"); d.Rings();
+                var q = d.Book.Question(d.At(n)); d.Book.Reply(d.Key(n), "Try the other folder", q == null ? null : q.Id, d.Now); ok(d.Rings() == "desktop", "rung");
+            });
+            Case("Undo of Clear leaves a request that a reply opened", (d, ok) =>
+            {
+                Dictionary<string, object> n = d.Sent(), m = d.Sent(); d.Row(n, "DONE", "Bigger"); d.Row(m, "DONE", "x"); d.Book.Clear(d.Keys(n, m), d.Now); d.Wait(3);
+                d.Book.Reply(d.Key(n), "Not right", null, d.Now); d.Book.UndoLast(); d.Wait(1); ok(d.State(n) == RequestState.Working && d.State(m) == RequestState.Done && !d.At(m).Cleared, "");
+            });
+            Case("a question after a result shows when the app starts later", (d, ok) =>
+            {
+                var n = d.Sent(); d.Now = d.Now.AddSeconds(60); d.Hand(n, "FAILED", "x", false); d.Now = d.Now.AddSeconds(60); d.Asks(Desk.Id(n), "Which?", false); d.Now = d.Now.AddSeconds(600);
+                ok(d.Again().Find(d.Key(n)).State == RequestState.Asks, "");
+            });
+            Case("an old question stays closed after a reply", (d, ok) =>
+            {
+                var n = d.Sent(); d.Asks(Desk.Id(n), "Which?", false); d.Wait(300); d.Hand(n, "FAILED"); ok(d.State(n) == RequestState.Failed, "failed"); d.Wait(5);
+                d.Book.Reply(d.Key(n), "Try the other folder", null, d.Now); ok(d.State(n) == RequestState.Working, "working"); d.Rings(); d.Wait(5);
+                var q = d.Book.Question(d.At(n)); d.Book.Reply(d.Key(n), "And be quick", q == null ? null : q.Id, d.Now); ok(d.Rings() == "desktop", "rung");
+            });
+            Case("the first start knows which question is old", (d, ok) =>
+            {
+                var n = d.Note(); n["status"] = "sent"; d.Store.SaveSent(Desk.Sf, new List<Dictionary<string, object>> { n }); d.Asks(Desk.Id(n), "Which?", false);
+                d.Now = d.Now.AddSeconds(300); d.End(n); d.Hand(n, "DONE (assumed: A)", "x", false); d.Now = d.Now.AddSeconds(60); ok(d.Again().Requests[0].State == RequestState.Done, "");
+            });
+            Case("Undo of Clear keeps an answered reply read", (d, ok) =>
+            {
+                Dictionary<string, object> n = d.Sent(), m = d.Sent(); d.Says(n, "Made."); d.Says(m, "Made."); d.Row(n, "DONE", "x"); d.Row(m, "DONE", "x"); d.Book.Clear(d.Keys(n, m), d.Now); d.Wait(2);
+                d.Book.Reply(d.Key(n), "Not right", null, d.Now); d.Book.UndoLast(); d.Wait(1); ok(d.At(n).Unread == 0 && d.At(m).Unread == 1, "");
+            });
+            foreach (bool read in new[] { false, true })
+                Case("the first start with a reply that " + (read ? "a worker read" : "no worker read opens the request"), (d, ok) =>
+                {
+                    var n = d.Note(); n["status"] = "sent"; d.Store.SaveSent(Desk.Sf, new List<Dictionary<string, object>> { n }); d.Hand(n, "DONE", "x", false); d.Says(n, "Made.", false);
+                    d.Store.AddPersonMessage(Desk.Sf, Desk.Id(n), "Not right", d.Now); var ms = d.Store.Thread(Desk.Sf, Desk.Id(n));
+                    d.Store.SaveAppState(new List<string> { "d:" + d.Key(n), "m:" + d.Key(n) + "/" + ms[0].Id }); if (read) d.Write(d.Store.HeardPath(Desk.Sf), Desk.Id(n) + "/" + ms[1].Id + "\n");
+                    d.Now = d.Now.AddSeconds(600); var b = d.Again(); ok(b.Requests[0].State == (read ? RequestState.Done : RequestState.Working), "state " + b.Requests[0].State);
+                    ok(b.TakeRings().Count == (read ? 0 : 1), "ring"); b.Tidy(d.Now, new string[0]); ok(b.Requests[0].Cleared == read, "cleared");
+                });
+            Case("a question that a result closed can still be answered", (d, ok) =>
+            {
+                var n = d.Sent(); d.Wait(10); d.Asks(Desk.Id(n), "Send these notes to app1 from now on?"); d.Wait(120); d.Row(n, "DONE", "Made"); ok(d.State(n) == RequestState.Done && d.Book.LooseQuestions.Count == 0, "no card");
+                var q = d.Book.OpenQuestion(d.At(n)); ok(q != null && d.Book.Question(d.At(n)) == null, "typed words are a reply, not an answer to it"); d.Rings(); d.Book.Choose(d.At(n), q, "A", d.Now);
+                ok(d.Book.OpenQuestion(d.At(n)) == null && d.State(n) == RequestState.Done && d.Store.Questions(Desk.Sf)[0].Answer == "A" && d.Rings() == "desktop", "answered");
+            });
+
+            // Windows only
+            Case("the memory of the Windows app before this one still counts", (d, ok) =>
+            {
+                Dictionary<string, object> seen = d.Note("seen"), news = d.Note("news"); foreach (var n in new[] { seen, news }) n["status"] = "sent"; d.Store.SaveSent(Desk.Sf, new List<Dictionary<string, object>> { seen, news });
+                d.Says(seen, "Made.", false); d.Quiet(seen, "DONE", "x"); d.Store.SaveAppState(new List<string> { "done:" + Desk.Id(seen), "msg:a0" });
+                var b = d.Again(); var r = b.Find(d.Key(seen)); ok(r.State == RequestState.Done && r.Unread == 0 && !r.News && b.ResultSeen(r), "a card that was closed there is not news");
+                var kept = d.Store.AppState(); ok(kept.Contains("d:" + d.Key(seen)) && kept.Contains("m:" + d.Key(seen) + "/a0"), "it is saved in the form of the Mac");
+                ok(!kept.Exists(k => k.StartsWith("d:" + d.Key(news))), "nothing is added for a request that was not seen"); var c = d.Again().Find(d.Key(seen)); ok(c.Unread == 0 && !c.News, "the next start reads the same");
+            });
+            Case("the stop message goes once, also when the notes cannot be saved", (d, ok) =>
+            {
+                var n = d.Sent(); d.Book.Delete(d.Keys(n), d.Now); d.Now = d.Now.AddSeconds(12);
+                using (new FileStream(d.Store.RequestsPath(Desk.Sf), FileMode.Open, FileAccess.Read, FileShare.Read)) { d.Look(); d.Look(); d.Look(); ok(d.Book.TakeTrouble() != null, "it says so"); ok(d.Thread(n) == RequestBook.StopLine, "three looks, one message"); }
+                d.Look(); ok(d.Thread(n) == RequestBook.StopLine && d.Book.Requests.Count == 0, "once: " + d.Store.Thread(Desk.Sf, Desk.Id(n)).Count);
+            });
+            Case("a stop message waits for a file that the server has open", (d, ok) =>
+            {
+                var n = d.Sent(); d.Says(n, "On it."); d.Book.Delete(d.Keys(n), d.Now); d.Now = d.Now.AddSeconds(12);
+                var held = new FileStream(d.Store.ThreadPath(Desk.Sf, Desk.Id(n)), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);      // it can be read, not replaced
+                var t = new System.Threading.Thread(() => { System.Threading.Thread.Sleep(100); held.Dispose(); }); t.Start(); d.Look(); t.Join();
+                ok(d.Thread(n) == "On it.|" + RequestBook.StopLine && d.Rings() == "desktop", "it arrives: " + d.Thread(n));
+            });
+            Case("a message that waits for the file keeps what the server wrote meanwhile", (d, ok) =>
+            {
+                var n = d.Sent(); d.Says(n, "On it."); string path = d.Store.ThreadPath(Desk.Sf, Desk.Id(n));
+                var more = Json.Obj(Json.Parse(File.ReadAllText(path))); Json.Arr(more["messages"]).Add(Json.Dict("id", "a9", "from", "agent", "text", "Half done.", "at", Clock.Iso(d.Now))); var bytes = Limits.Bytes(Json.Write(more));
+                var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                var t = new System.Threading.Thread(() => { System.Threading.Thread.Sleep(25); held.Write(bytes, 0, bytes.Length); held.SetLength(bytes.Length); held.Dispose(); }); t.Start();      // in the first wait of 40 ms
+                d.Store.AddPersonMessage(Desk.Sf, Desk.Id(n), "Bigger"); t.Join(); ok(d.Thread(n) == "On it.|Half done.|Bigger", d.Thread(n));
+            });
+            Case("a damaged ends.json does not end a request again", (d, ok) =>
+            {
+                Dictionary<string, object> n = d.Sent(), m = d.Sent("more"); d.Row(n, "DONE", "x"); d.Row(m, "DONE", "x"); d.Book.Reply(d.Key(m), "Bigger", null, d.Now); d.Book.Delete(d.Keys(m), d.Now);
+                d.Write(d.Store.EndsPath(Desk.Sf), "{broken"); d.Look(); ok(d.State(n) == RequestState.Done, "done");
+                d.Book.Reply(d.Key(n), "Not right yet", null, d.Now); d.Wait(5); ok(d.State(n) == RequestState.Working, "a reply opens it: " + d.State(n));
+                d.Wait(10); ok(d.Thread(m) == "Bigger|" + RequestBook.StopLine, "the worker hears of the delete: " + d.Thread(m));
+            });
+            Case("the time of a note is the same in every Windows region", (d, ok) =>
+            {
+                var here = System.Threading.Thread.CurrentThread; var was = here.CurrentCulture;
+                try
+                {
+                    foreach (var c in new[] { "fi-FI", "th-TH" })
+                    {
+                        here.CurrentCulture = new System.Globalization.CultureInfo(c); string s = Limits.Now(); var at = Clock.Date(s);
+                        ok(at != null && Math.Abs((DateTime.UtcNow - at.Value).TotalSeconds) < 5, c + " " + s);
+                        d.Asks("x", look: false); string q = Path.Combine(d.Store.AskDir(Desk.Sf), "q-1.json"); d.Write(q, File.ReadAllText(q).Replace("\"text\"", "\"answer\":1.5,\"text\""));
+                        ok(d.Store.Questions(Desk.Sf)[0].Answer == "1.5", c + " " + d.Store.Questions(Desk.Sf)[0].Answer);
+                    }
+                }
+                finally { here.CurrentCulture = was; }
+            });
+            Case("the times of a row and of a conversation", (d, ok) =>
+            {
+                Func<double, string> ago = s => Clock.Ago(Clock.Iso(d.Now.AddSeconds(-s)), d.Now); ok(ago(59) == "now" && ago(360) == "6 min" && ago(7200) == "2 h" && ago(200000).Length > 3, "age");
+                ok(Clock.Date("2027-01-15T08:00:00.250Z") == d.Now.AddMilliseconds(250) && Clock.Date("2027-01-15T09:00:00+01:00") == d.Now && Clock.Date("soon") == null && Clock.Date(null) == null, "forms");
+            });
+        }
+
+        static void OlderVersion()
+        {
+            Case("the files of the version before load with nothing lost", (d, ok) =>
+            {
+                var s = d.Store; var notes = Enumerable.Range(0, 40).Select(i => { var n = d.Note("n" + i, i - 100); n["status"] = "sent"; return n; }).ToList();
+                s.SaveSent(Desk.Sf, notes); s.SaveQueue(Desk.Sf, new List<Dictionary<string, object>> { d.Note("waits") });
+                // 0 to 34 are done, except 3. The person closed the card of 20, and not the card of 21.
+                d.Write(s.LedgerPath(Desk.Sf), "## Rows\n| # | R | S | W |\n|---|---|---|---|\n" + string.Join("\n", notes.Where((n, i) => i < 35 && i != 3).Select(n => "| " + Desk.Id(n) + " | x | DONE | |").ToArray()) + "\n");
+                d.Write(s.ThreadPath(Desk.Sf, Desk.Id(notes[1])), "{\"messages\":[{\"id\":\"a1\",\"from\":\"agent\",\"text\":\"old words\",\"at\":\"2026-12-01T10:00:00Z\"}]}");
+                s.SaveAppState(new List<string> { "d:" + d.Key(notes[20]), "m:" + d.Key(notes[1]) + "/a1" }); string before = File.ReadAllText(s.NotesPath(Desk.Sf));
+                var b = d.Again(); ok(b.Requests.Count == 41, "41, no limit"); var by = b.Requests.ToDictionary(r => r.Text);
+                ok(by["n1"].Cleared && by["n1"].Unread == 0, "below the newest 30"); ok(string.Join(",", b.Talk(by["n1"], d.Now).Select(l => l.Text).ToArray()) == "n1,old words,Done", "its talk");
+                ok(by["n3"].State == RequestState.Working && !by["n3"].Cleared, "not finished: it stays");
+                ok(by["n20"].State == RequestState.Done && by["n21"].State == RequestState.Done && by["n39"].State == RequestState.Working && by["waits"].State == RequestState.Waiting, "states");
+                ok(File.ReadAllText(s.NotesPath(Desk.Sf)) == before, "notes.json is not touched"); int cleared = b.Requests.Count(r => r.Cleared);
+                // The first look is on disk: later notes do not move the line between shown and not shown.
+                s.SaveSent(Desk.Sf, notes.Concat(Enumerable.Range(0, 10).Select(i => { var n = d.Note("new" + i); n["status"] = "sent"; return n; })).ToList()); ok(d.Again().Requests.Count(r => r.Cleared) == cleared, "the line stays");
+                b.Tidy(d.Now, new string[0]); ok(b.Find(by["n20"].Id).Cleared && !b.Find(by["n21"].Id).Cleared, "only the one whose card was closed");
+            });
         }
     }
 }

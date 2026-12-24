@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.34.1 (2026-12-24)
+Telic Desktop for Windows gets the ticket queue. Now every part of Telic has it.
+- **One Requests panel (Windows)** replaces the notes list and the review list: the same six views, select all, Send, Clear, Delete with Undo, Bring back, and conversations as on the Mac. The keys are the same, with Ctrl.
+- **Cards and conversations share the typed words (Windows).** A half-typed reply is never lost when a card closes.
+- **Settings (Windows):** Send after and Pop up replies, with the same shared keys as the pages and the Mac.
+- **A late answer rings the worker (Mac and Windows).** If the request ended while you typed on its card, the worker still hears your answer.
+- **A failed save after a delete does not send the stop again (Mac and Windows).**
+- **README:** new pictures of the Requests panel and of a conversation.
+
 ## 0.34.0 (2026-12-23)
 The owner's words: "Just have it show if it's linked, verify the link works ... give us the option to be able to switch between the other AI agents, Gemini, Codex, etc."
 - **The app page and Site Review show who does the work.** The top row of Settings opens the same screen as in the embed block (0.31.3): Claude, Codex, Gemini, and any AI that you linked, each with its link state, Check link, and Use. One link in `~/.telic/agents.json` works in all three.

@@ -36,7 +36,13 @@ namespace Telic
         }
 
         /// <summary>The dark scrollbars and drop-down of Windows for one field.</summary>
-        public static void DarkControl(IntPtr h) { try { SetWindowTheme(h, "DarkMode_Explorer", null); } catch (Exception) { } }
+        public static void ControlLook(IntPtr h, bool dark) { try { SetWindowTheme(h, dark ? "DarkMode_Explorer" : "Explorer", null); } catch (Exception) { } }
+
+        [StructLayout(LayoutKind.Sequential)] struct COMBOBOXINFO { public int size; public RECT item, button; public int state; public IntPtr combo, edit, list; }
+        [DllImport("user32.dll")] static extern bool GetComboBoxInfo(IntPtr combo, ref COMBOBOXINFO i);
+        [DllImport("user32.dll")] static extern bool InvalidateRect(IntPtr h, IntPtr rect, bool erase);
+        /// <summary>Draw the open list of a combo box again.</summary>
+        public static void RedrawList(IntPtr combo) { var i = new COMBOBOXINFO(); i.size = Marshal.SizeOf(i); if (GetComboBoxInfo(combo, ref i)) InvalidateRect(i.list, IntPtr.Zero, false); }
 
         [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
         [DllImport("user32.dll", SetLastError = true)] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
@@ -57,6 +63,12 @@ namespace Telic
         [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
         [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        // For --requests-check: keys to this program's own window, not to the desktop.
+        [DllImport("user32.dll")] public static extern IntPtr GetFocus();
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] public static extern bool GetKeyboardState(byte[] keys);
+        [DllImport("user32.dll")] public static extern bool SetKeyboardState(byte[] keys);
         [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);

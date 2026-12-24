@@ -55,6 +55,13 @@ namespace Telic
         protected override void OnMouseMove(MouseEventArgs e) { Drag.Move(this, e); base.OnMouseMove(e); }
         protected override void OnMouseUp(MouseEventArgs e) { Drag.Up(); base.OnMouseUp(e); }
         protected override void OnClick(EventArgs e) { if (Drag.Dragging) return; base.OnClick(e); }
+        /// <summary>Windows draws the word of a button that is off in a gray that cannot be read on a dark panel.</summary>
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e); if (Enabled || Text.Length == 0) return;
+            using (var b = new SolidBrush(BackColor)) e.Graphics.FillRectangle(b, ClientRectangle);
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Theme.Mute, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
     }
 
     /// <summary>The picture of a card's spot, large: its own panel beside the card, so the card keeps its size.</summary>
@@ -97,23 +104,64 @@ namespace Telic
     /// <summary>What one card says. A card is an agent message, a question, a done change, or a notice.</summary>
     class CardItem
     {
-        public string Key, Kind, Surface, NoteId, Word = "", Part = "", App = "", You = "", Text = "", Shot, Selector, Exe;
+        public string Key, Kind, Surface, NoteId = "", QuestionId, Word = "", Part = "", App = "", You = "", Text = "", Shot, Selector, Exe;
         public IList<string> Choices = new List<string>();
         public Rect? StoredPx;
         public bool PicOnly;     // a Spot or an Area has no path to find again: its app is enough
-        public List<string> SeenKeys = new List<string>();   // every memory key this card settles
-        public bool Floats { get { return CardRules.Floats(Kind, Word); } }
+        /// <summary>A question with no request: it can only be a card.</summary>
+        public bool Loose { get { return Kind == "question" && NoteId.Length == 0; } }
         public bool IsDone { get { return Kind == "done" || (Kind == "agent" && Word == "DONE"); } }
     }
 
-    /// <summary>The inside of a card: a dark speech bubble with the picture, the name, the state badge, your note, Claude's words and a reply bar.</summary>
+    /// <summary>A button that draws itself: a soft or clear capsule with an icon, a word, or both. With no action it is a state badge.</summary>
+    class Pill : TelicButton
+    {
+        public string Ico = ""; public int IconPx; public Color Back = Color.Empty; public double Radius = 99; int pad;
+        const TextFormatFlags Words = TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+        int IconW { get { return Ico.Length == 0 ? 0 : IconPx + (Text.Length == 0 ? 0 : IconPx / 3); } }
+
+        public Pill() { UseMnemonic = false; }
+        /// <summary>As wide as its words and its icon, with this room on each side; long words take more lines.</summary>
+        public void Fit(int padX, int padY, int most)
+        {
+            pad = padX; var t = TextRenderer.MeasureText(Text, Font, new Size(most - 2 * padX - IconW, int.MaxValue), Words);
+            Size = new Size(Math.Min(most, t.Width + IconW + 2 * padX), t.Height + 2 * padY);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.Clear(BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
+            var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1); float d = (float)Math.Min(2 * Radius, Math.Min(r.Width, r.Height));
+            using (var p = new GraphicsPath())
+            {
+                p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90); p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90); p.CloseFigure();
+                if (!Back.IsEmpty) using (var b = new SolidBrush(Back)) g.FillPath(b, p);
+                if (Focused && ShowFocusCues) using (var pen = new Pen(Theme.Ink, 1.5f)) g.DrawPath(pen, p);
+            }
+            var t = Text.Length == 0 ? Size.Empty : TextRenderer.MeasureText(g, Text, Font, new Size(Math.Max(1, Width - 2 * pad - IconW), int.MaxValue), Words);
+            int x = (Width - t.Width - IconW) / 2;
+            if (Ico.Length > 0) IconArt.Draw(g, Ico, new RectangleF(x, (Height - IconPx) / 2f, IconPx, IconPx), ForeColor);
+            if (Text.Length > 0) TextRenderer.DrawText(g, Text, Font, new Rectangle(x + IconW, (Height - t.Height) / 2, t.Width, t.Height), ForeColor, Words);
+        }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    }
+
+    /// <summary>The inside of a card: the picture, the name, the state badge, your note, Claude's words, then the choices and a reply bar.</summary>
     class CardView : Panel
     {
         public readonly CardItem Item;
-        public event Action<CardItem, string> Replied, Answered;
+        /// <summary>The words typed here and not sent. The conversation of the same request shows the same words.</summary>
+        public readonly Draft Draft;
         public event Action<CardItem> Dismissed;
+        readonly Func<string, string> send;       // saves the words; gives back why they were not saved, or null
         readonly List<Image> images = new List<Image>();
-        readonly TextBox tb;
+        readonly double s;
+        readonly ReplyBox tb; readonly Pill sendB, gotB;
+        readonly IconText errorIco; readonly Label errorText; readonly int errorY;
+        readonly Rectangle bar = Rectangle.Empty; readonly int markY;
+
+        int S(double v) { return (int)Math.Round(v * s); }
 
         public static Image LoadImage(string path)
         {
@@ -125,25 +173,40 @@ namespace Telic
             catch (Exception) { return null; }
         }
 
+        /// <summary>The picture fills the box: what is too wide or too high is cut off.</summary>
+        static Bitmap Filled(Image img, int w, int h)
+        {
+            var o = new Bitmap(w, h); double k = Math.Max(w / (double)img.Width, h / (double)img.Height); int iw = (int)Math.Ceiling(img.Width * k), ih = (int)Math.Ceiling(img.Height * k);
+            using (var g = Graphics.FromImage(o)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih); }
+            return o;
+        }
+
+        Pill Button(string ico, string text, Color ink, Color back, string tip, string name)
+        {
+            var b = new Pill { Ico = ico, IconPx = S(14), Text = text, Font = Ui.F(14 * s, true), ForeColor = ink, Back = back, BackColor = Theme.Surface, AccessibleName = name };
+            Ui.Tip(b, tip); Controls.Add(b);
+            return b;
+        }
+
+        /// <param name="draft">the typed words, or null for a card with no reply bar</param>
         /// <param name="dpi">the screen scale (1.0 at 100 percent)</param>
         /// <param name="k">the card text size scale (1.0 at System)</param>
         /// <param name="mic">the dictation key, or null: no mic button</param>
-        public CardView(CardItem item, double dpi, double k, PointKey mic)
+        public CardView(CardItem item, Draft draft, double dpi, double k, PointKey mic, Func<string, string> send)
         {
-            Item = item; BackColor = Theme.Surface; ForeColor = Theme.Ink;
-            double s = dpi * k;
-            Func<double, int> S = v => (int)Math.Round(v * s);
+            Item = item; Draft = draft; this.send = send; s = dpi * k; BackColor = Theme.Surface; ForeColor = Theme.Ink; DoubleBuffered = true;
             int w = S(340), m = S(12), iw = w - 2 * m;
             var main = Ui.F(14 * s, false); var small = Ui.F(12 * s, false);
-            int y = m;
+            int y = m; bool asks = item.Kind == "question", notice = item.Kind == "notice";
 
-            // the picture, the name and app, the state badge
+            // the picture, the name and app, the state badge, the hide button
             int tw = S(56), th = S(38);
             Image img = LoadImage(item.Shot); if (img != null) images.Add(img);
             Control thumb;
             if (img != null)
             {
-                var pb = new PictureBox { Image = img, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Theme.Well, Cursor = Cursors.Hand };
+                var small1 = Filled(img, tw, th); images.Add(small1);
+                var pb = new PictureBox { Image = small1, BackColor = Theme.Well, Cursor = Cursors.Hand, AccessibleName = "Picture of the part" };
                 pb.MouseEnter += (a, b) => Zoom.Show(img, FindForm());
                 pb.MouseLeave += (a, b) => Zoom.Hide();
                 Ui.Tip(pb, "The spot you picked. Hover to see it larger.");
@@ -158,84 +221,127 @@ namespace Telic
             }
             Ui.RoundCtl(thumb, S(6));
             thumb.SetBounds(m, y, tw, th); Controls.Add(thumb);
-            string badge, ico, why; Color badgeColor;
-            if (item.IsDone) { badge = "done"; ico = "done"; badgeColor = Theme.Accent; why = "Done: the change is finished"; }
-            else if (item.Kind == "question") { badge = "asks"; ico = "asks"; badgeColor = Theme.Agent; why = "Asks: Claude needs an answer from you"; }
-            else if (item.Kind == "notice") { badge = "notice"; ico = "noPicture"; badgeColor = Theme.Agent; why = "Notice: something Claude wants you to know"; }
-            else { badge = "working"; ico = "working"; badgeColor = Theme.Agent; why = "Working: the change is still being made"; }
-            int bw = S(96), tx = m + tw + S(10);
-            var bl = Ui.Say(ico, badge, 12 * s, true, badgeColor, s); bl.RightAlign = true; bl.SetBounds(w - m - bw, y, bw, S(20)); Controls.Add(bl); Ui.Tip(bl, why);
-            string name = item.Part.Length == 0 ? "Your note" : item.Part;
-            var title = Ui.Lbl(name, 14 * s, true, Theme.Ink); title.AutoEllipsis = true; title.SetBounds(tx, y, w - m - bw - tx, S(20)); Controls.Add(title); Ui.Tip(title, name);
-            if (item.App.Length > 0) { var app = Ui.Lbl(item.App, 12 * s, false, Theme.Mute); app.AutoEllipsis = true; app.SetBounds(tx, y + S(20), w - m - tx, S(18)); Controls.Add(app); Ui.Tip(app, "The app the part is in"); }
+
+            int right = w - m;
+            if (!item.IsDone)
+            {
+                string tip = item.Loose ? "Hide this card. It comes back when Telic starts again." : asks ? "Hide this card. The question waits in Requests." : notice ? "Close this message" : "Close this card. The conversation stays in Requests.";
+                var hide = Button("cancel", "", Theme.Mute, Theme.Ghost, tip, "Hide"); hide.IconPx = S(11); hide.Size = new Size(S(23), S(23));
+                right -= hide.Width; hide.Location = new Point(right, y + (th - hide.Height) / 2); right -= S(10);
+                hide.Click += (a, e) => { if (Dismissed != null) Dismissed(item); };
+            }
+            string badge, ico, why; Color ink;
+            if (item.IsDone) { badge = "done"; ico = "done"; ink = Theme.Accent; why = "Done: Claude finished this change"; }
+            else if (asks) { badge = "asks"; ico = "asks"; ink = Theme.Agent; why = "Claude asks you a question"; }
+            else if (notice) { badge = "notice"; ico = "noPicture"; ink = Theme.Agent; why = "Notice: something Telic wants you to know"; }
+            else { badge = "working"; ico = "working"; ink = Theme.Accent; why = "Working: Claude has this note"; }
+            var state = Button(ico, badge, ink, Theme.Over(ink, 0.16, Theme.Surface), why, badge); state.Font = Ui.F(12 * s, true); state.TabStop = false; state.AccessibleRole = AccessibleRole.StaticText;
+            state.Fit(S(8), S(2), iw); right -= state.Width; state.Location = new Point(right, y + (th - state.Height) / 2);
+
+            int tx = m + tw + S(10); string name = item.Part.Length == 0 ? "Your note" : item.Part;
+            var title = Ui.Lbl(name, 15 * s, true, Theme.Ink); title.AutoEllipsis = true; title.SetBounds(tx, item.App.Length > 0 ? y : y + S(9), right - S(6) - tx, S(21)); Controls.Add(title); Ui.Tip(title, name);
+            if (item.App.Length > 0) { var app = Ui.Lbl(item.App, 12 * s, false, Theme.Mute); app.AutoEllipsis = true; app.SetBounds(tx, y + S(21), right - S(6) - tx, S(18)); Controls.Add(app); Ui.Tip(app, "The app the part is in"); }
             y += th + S(10);
 
-            // your own note, under a blue bar
-            if (item.You.Length > 0)
+            // your own note, under a blue bar; a question says enough by itself
+            if (item.You.Length > 0 && !asks)
             {
                 string you = Limits.Trim(item.You, 160);
                 int h = Math.Min(S(36), TextHeight(you, small, iw - S(10)));
-                var bar = new Panel { BackColor = Theme.Accent, Left = m, Top = y, Width = S(3), Height = h }; Controls.Add(bar);
-                var yl = Ui.Lbl(you, 12 * s, false, Theme.Mute); yl.SetBounds(m + S(10), y, iw - S(10), h); Controls.Add(yl);
-                Ui.Tip(yl, "Your note"); Ui.Tip(bar, "Your note");
-                y += h + S(8);
+                var line = new Panel { BackColor = Theme.Accent, Left = m, Top = y, Width = S(3), Height = h }; Controls.Add(line);
+                var yl = Ui.Lbl(you, 12 * s, false, Theme.Mute); yl.SetBounds(m + S(8), y, iw - S(8), h); Controls.Add(yl);
+                Ui.Tip(yl, "Your note"); Ui.Tip(line, "Your note");
+                y += h + S(10);
             }
 
-            // Claude's words
-            string said = item.Text;
-            int mh = Math.Min(S(180), TextHeight(said, main, iw));
-            var ml = Ui.Lbl(said, 14 * s, false, Theme.Ink); ml.SetBounds(m, y, iw, mh); Controls.Add(ml); y += mh + m;
+            // Claude's words, beside the Telic mark; a long text scrolls
+            int mx = notice ? m : m + S(27), mw = w - m - mx, full = TextHeight(item.Text, main, mw), mh = Math.Min(S(150), full);
+            markY = notice ? -1 : y + S(3);
+            Control words;
+            if (full > mh)
+            {
+                words = new TextBox { Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, ScrollBars = ScrollBars.Vertical, TabStop = false, Font = main, Text = item.Text.Replace("\r\n", "\n").Replace("\n", "\r\n") };
+                Ui.Field(words); words.BackColor = Theme.Surface;
+            }
+            else words = Ui.Lbl(item.Text, 14 * s, false, Theme.Ink);
+            words.SetBounds(mx, y, mw, mh); Controls.Add(words); y += mh + S(10);
 
-            if (item.Kind == "question")
+            if (asks && item.Choices.Count > 0)
+            {
+                int cx = m, rowH = 0;
                 foreach (var c in item.Choices)
                 {
-                    string choice = c;
-                    var b = Ui.Soft("", c, s); b.ForeColor = Theme.Agent;
-                    b.SetBounds(m, y, iw, S(30)); y += S(34); Controls.Add(b);
-                    Ui.Tip(b, "Answer: " + c);
-                    b.Click += (a, e) => { if (Answered != null) Answered(item, choice); };
+                    string choice = c; var b = Button("", c, Theme.Accent, Theme.Over(Theme.Accent, 0.16, Theme.Surface), "Answer: " + c, "Answer " + c); b.Radius = S(14);
+                    b.Fit(S(11), S(4), iw);
+                    if (cx > m && cx + b.Width > w - m) { cx = m; y += rowH + S(6); rowH = 0; }
+                    b.Location = new Point(cx, y); cx += b.Width + S(6); rowH = Math.Max(rowH, b.Height);
+                    b.Click += (a, e) => { string bad = send(choice); if (bad != null) { Draft.Error = bad; Follow(); } };
                 }
-            if (item.Kind != "notice")
+                y += rowH + S(10);
+            }
+            if (draft != null)
             {
-                // the reply bar: the words, the mic (only when an app and a key are set), Send
-                int sendW = S(30), micW = mic == null ? 0 : S(30), gap = S(6);
-                tb = new TextBox { Font = main, BorderStyle = BorderStyle.FixedSingle }; Ui.Field(tb);
-                tb.SetBounds(m, y, iw - sendW - micW - gap * (mic == null ? 1 : 2), S(28)); Controls.Add(tb);
-                Ui.Tip(tb, "Write back to Claude. Enter sends.");
-                tb.HandleCreated += (a, e) => Native.SetHint(tb, item.Kind == "question" ? (item.Choices.Count == 0 ? "Your answer" : "Or type an answer") : item.IsDone ? "Not right? Reply" : "Reply");
+                // the reply bar: the words, the mic (only when an app and a key are set), then Send, or Got it while nothing is typed
+                bar = new Rectangle(m, y, iw, S(38)); int mid = y + bar.Height / 2;
+                sendB = Button("send", "", Theme.Accent, Theme.Ghost, "Send your reply (Enter)", "Send"); sendB.Size = new Size(S(25), S(25)); int end = w - m - S(8), room = sendB.Width;
+                if (item.IsDone)
+                {
+                    gotB = Button("done", "Got it", Theme.Accent, Color.Empty, "Got it: mark as seen and close the card", "Got it"); gotB.Fit(S(4), S(3), iw); room = Math.Max(room, gotB.Width);
+                    gotB.Location = new Point(end - gotB.Width, mid - gotB.Height / 2); gotB.Click += (a, e) => { if (Dismissed != null) Dismissed(item); };
+                }
+                sendB.Location = new Point(end - sendB.Width, mid - sendB.Height / 2); sendB.Click += (a, e) => Go(); end -= room + S(6);
                 if (mic != null)
                 {
-                    var mb = Ui.GhostBtn("mic", s, Theme.Mute, 28, 15); mb.Location = new Point(m + tb.Width + gap, y); Controls.Add(mb);
-                    Ui.Tip(mb, "Dictate your reply with your dictation app. Telic presses " + mic.Text + " for it.");
-                    mb.Click += (a, e) => Dictate(mic);
+                    var mb = Button("mic", "", Theme.Mute, Theme.Ghost, "Dictate your reply with your dictation app. Telic presses " + mic.Text + " for it.", "Dictate"); mb.Size = new Size(S(25), S(25));
+                    mb.Location = new Point(end - mb.Width, mid - mb.Height / 2); end -= mb.Width + S(6); mb.BackColor = Theme.Field; mb.Click += (a, e) => Dictate(mic);
                 }
-                var send = Ui.GhostBtn("send", s, Theme.Accent, 28, 15); send.Location = new Point(w - m - sendW, y); Controls.Add(send);
-                Ui.Tip(send, "Send your reply (Enter)");
-                send.Click += (a, e) => Go(); tb.KeyDown += (a, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Go(); } };
-                y += S(28) + S(8);
+                sendB.BackColor = Theme.Field; if (gotB != null) gotB.BackColor = Theme.Field;
+                tb = new ReplyBox { Font = main, BorderStyle = BorderStyle.None, BackColor = Theme.Field, ForeColor = Theme.Ink, AccessibleName = "Reply", Hint = asks ? (item.Choices.Count == 0 ? "Your answer" : "Or type an answer") : item.IsDone ? "Not right? Reply" : "Reply" };
+                tb.SetBounds(m + S(31), mid - tb.PreferredHeight / 2, end - m - S(31), tb.PreferredHeight); Controls.Add(tb); Ui.Tip(tb, "Write back to Claude. Enter sends.");
+                tb.TextChanged += (a, e) => { draft.Text = tb.Text; Buttons(); };
+                tb.KeyDown += (a, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Go(); } };
+                y += bar.Height + m;
+                errorY = y - S(4);
+                errorIco = new IconText { Ico = "failed", IconPx = S(13), ForeColor = Theme.Agent, Visible = false }; errorIco.SetBounds(m, errorY + S(1), S(14), S(16)); Controls.Add(errorIco);
+                errorText = Ui.Lbl("", 12 * s, true, Theme.Agent); errorText.Visible = false; Controls.Add(errorText);
             }
-            if (item.Kind != "question")
-            {
-                var close = item.IsDone ? Ui.Soft("done", "Got it", s) : Ui.Soft("cancel", "Close", s);
-                if (item.IsDone) close.ForeColor = Theme.Accent;
-                close.SetBounds(m, y, S(110), S(30)); Controls.Add(close); y += S(30) + S(2);
-                Ui.Tip(close, item.IsDone ? "Got it: mark as seen and close the card" : "Hide this card. It waits in Review.");
-                close.Click += (a, e) => { if (Dismissed != null) Dismissed(item); };
-            }
-            Size = new Size(w, y + m);
+            Size = new Size(w, y);
+            if (draft != null) { Follow(); Buttons(); }
             Drag.Attach(this);
         }
 
         static int TextHeight(string text, Font f, int width)
         {
-            return TextRenderer.MeasureText(text, f, new Size(width, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding).Height + 4;
+            return TextRenderer.MeasureText(text, f, new Size(width, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Height + 4;
         }
 
-        void Go()
+        void Buttons() { sendB.Visible = Draft.Typed || gotB == null; sendB.Enabled = Draft.Typed; sendB.ForeColor = Draft.Typed ? Theme.Accent : Theme.Over(Theme.Accent, 0.35, Theme.Ghost); if (gotB != null) gotB.Visible = !Draft.Typed; }
+
+        /// <summary>Show the words and the failure that the request has now: the conversation in the panel can have changed them.</summary>
+        public void Follow()
         {
-            string t = tb.Text.Trim(); if (t.Length == 0) return;
-            if (Item.Kind == "question") { if (Answered != null) Answered(Item, t); }
-            else if (Replied != null) Replied(Item, t);
+            if (Draft == null) return;
+            if (tb.Text != Draft.Text) { tb.Text = Draft.Text; tb.Select(tb.TextLength, 0); }
+            string why = Draft.Error ?? ""; if (why == errorText.Text) return;
+            errorText.Text = why; errorText.Visible = errorIco.Visible = why.Length > 0;
+            int x = S(12 + 18), h = why.Length == 0 ? 0 : TextHeight(why, errorText.Font, Width - x - S(12)); errorText.SetBounds(x, errorY, Width - x - S(12), h);
+            Height = why.Length == 0 ? errorY + S(4) : errorY + h + S(10);
+        }
+
+        void Go() { Draft.Go(send); if (!IsDisposed) Follow(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e); var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (markY >= 0) RequestsForm.TelicMark(g, S(12), markY, s);
+            if (bar.IsEmpty) return;
+            float d = S(16); var r = new RectangleF(bar.X + 0.5f, bar.Y + 0.5f, bar.Width - 1, bar.Height - 1);
+            using (var p = new GraphicsPath()) using (var b = new SolidBrush(Theme.Field)) using (var pen = new Pen(Theme.FieldEdge))
+            {
+                p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90); p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90); p.CloseFigure();
+                g.FillPath(b, p); g.DrawPath(pen, p);
+            }
+            IconArt.Draw(g, "reply", new RectangleF(bar.X + S(10), bar.Y + (bar.Height - S(14)) / 2f, S(14), S(14)), Theme.Ink);
         }
 
         /// <summary>The mic button: the card takes the keyboard, then Telic presses the dictation app's key. The app types into the reply box.</summary>
@@ -256,27 +362,31 @@ namespace Telic
 
         /// <summary>The picture, for a test that moves the real pointer onto it.</summary>
         public Control PictureSpot() { foreach (Control c in Controls) if (c is PictureBox) return c; return null; }
+        /// <summary>For the check: the reply field, or a button by its name.</summary>
+        public Control Part(string name) { foreach (Control c in Controls) if (c.AccessibleName == name) return c; return null; }
     }
 
-    /// <summary>A card next to a part: one CardView in a rounded dark window.</summary>
+    /// <summary>A card next to a part: one CardView in a rounded window.</summary>
     class CardForm : ToolForm
     {
         public readonly CardView View;
         public CardItem Item { get { return View.Item; } }
         public Rect? StoredPx;
         public event Action<CardForm> Dismissed;
-        public event Action<CardForm, string> Replied, Answered;
 
-        public CardForm(CardItem item, double dpi, double k, PointKey mic)
+        public CardForm(CardItem item, Draft draft, double dpi, double k, PointKey mic, Func<string, string> send)
         {
-            View = new CardView(item, dpi, k, mic);
-            BackColor = Theme.Edge; View.Location = new Point(1, 1); Controls.Add(View); ClientSize = new Size(View.Width + 2, View.Height + 2);   // the hairline is the form color around the card
+            Text = "Telic card"; View = new CardView(item, draft, dpi, k, mic, send);
+            BackColor = Theme.Edge; View.Location = new Point(1, 1); Controls.Add(View);   // the hairline is the form color around the card
+            Action fit = () => { ClientSize = new Size(View.Width + 2, View.Height + 2); Ui.Round(this, Ui.S(12, dpi)); };
+            fit(); View.SizeChanged += (a, e) => fit();
+            if (draft != null) ActiveControl = View.Part("Reply");      // not a button: an Enter must not close the card
             View.Dismissed += i => { if (Dismissed != null) Dismissed(this); };
-            View.Replied += (i, t) => { if (Replied != null) Replied(this, t); };
-            View.Answered += (i, t) => { if (Answered != null) Answered(this, t); };
-            Ui.Round(this, Ui.S(12, dpi));
             Drag.Attach(this);
         }
+
+        /// <summary>The person types here: the card has the keyboard, and words that are not sent.</summary>
+        public bool Typing { get { return View.Draft != null && View.Draft.Typed && ContainsFocus; } }
 
         protected override void OnFormClosed(FormClosedEventArgs e) { Zoom.Hide(); base.OnFormClosed(e); }
 
@@ -294,76 +404,5 @@ namespace Telic
             }
             Bounds = r;
         }
-    }
-
-    /// <summary>The review list: one card at a time, near the top right of the screen, with the arrows to step through.</summary>
-    class ReviewForm : ToolForm
-    {
-        public event Action<CardItem, string> Replied, Answered;
-        public event Action<CardItem> Dismissed;
-        public event Action ListClosed;
-        List<CardItem> items = new List<CardItem>();
-        int index;
-        CardView view;
-        readonly Label count; readonly Button prev, next, close;
-        readonly double dpi, k; PointKey mic;
-        readonly int barH;
-        const int frame = 4;
-
-        public ReviewForm(double dpi, double k)
-        {
-            this.dpi = dpi; this.k = k; barH = Ui.S(34, dpi);
-            BackColor = Theme.Frame;
-            prev = Ui.GhostBtn("back", dpi, Theme.Ink, 28, 14); next = Ui.GhostBtn("next", dpi, Theme.Ink, 28, 14); close = Ui.GhostBtn("cancel", dpi, Theme.Mute, 28, 12);
-            prev.BackColor = Theme.Frame; next.BackColor = Theme.Frame; close.BackColor = Theme.Frame;
-            count = Ui.Lbl("", 13 * dpi, true, Theme.Ink); count.TextAlign = ContentAlignment.MiddleLeft;
-            Controls.AddRange(new Control[] { prev, next, close, count });
-            prev.Click += (a, e) => Step(-1); next.Click += (a, e) => Step(1); close.Click += (a, e) => { if (ListClosed != null) ListClosed(); };
-            Ui.Tip(prev, "Previous change"); Ui.Tip(next, "Next change");
-            Ui.Tip(close, "Close the review; the count stays in the tray menu");
-            Drag.Attach(this);
-        }
-
-        protected override bool ShowWithoutActivation { get { return false; } }
-        public int Count { get { return items.Count; } }
-        public CardView Current { get { return view; } }
-
-        public void SetItems(List<CardItem> list, PointKey micKey)
-        {
-            string was = index < items.Count ? items[index].Key : null;
-            items = list; mic = micKey; index = Math.Min(index, Math.Max(0, list.Count - 1));
-            int at = was == null ? -1 : list.FindIndex(i => i.Key == was);
-            if (at >= 0) index = at;
-            Rebuild();
-        }
-
-        void Step(int d) { if (items.Count == 0) return; index = (index + items.Count + d) % items.Count; Rebuild(); }
-
-        void Rebuild()
-        {
-            Zoom.Hide();
-            if (view != null) { Controls.Remove(view); view.Dispose(); view = null; }
-            if (items.Count == 0) { Hide(); return; }
-            var item = items[index];
-            view = new CardView(item, dpi, k, mic) { Top = barH };   // the frame color shows around it
-            view.Replied += (i, t) => { if (Replied != null) Replied(i, t); };
-            view.Answered += (i, t) => { if (Answered != null) Answered(i, t); };
-            view.Dismissed += i => { if (Dismissed != null) Dismissed(i); };
-            view.Left = frame;
-            Controls.Add(view);
-            int w = view.Width + 2 * frame, m = Ui.S(8, dpi), bw = Ui.S(30, dpi);
-            count.Text = "Review  " + (index + 1) + " / " + items.Count;
-            Ui.Tip(count, "Change " + (index + 1) + " of " + items.Count + " waiting for your review");
-            count.SetBounds(m, 0, w - 3 * bw - 2 * m, barH);
-            prev.SetBounds(w - 3 * bw - m, (barH - bw) / 2, bw, bw); next.SetBounds(w - 2 * bw - m, (barH - bw) / 2, bw, bw); close.SetBounds(w - bw - m, (barH - bw) / 2, bw, bw);
-            var old = Bounds;
-            ClientSize = new Size(w, barH + view.Height + frame);
-            Ui.Round(this, Ui.S(12, dpi));
-            var area = Screen.PrimaryScreen.WorkingArea;
-            if (!Visible || !Drag.Moved(this)) Location = new Point(area.Right - Width - Ui.S(12, dpi), area.Top + Ui.S(8, dpi));   // once dragged, it keeps its top left corner
-            else Location = old.Location;
-        }
-
-        protected override void OnFormClosed(FormClosedEventArgs e) { Zoom.Hide(); base.OnFormClosed(e); }
     }
 }

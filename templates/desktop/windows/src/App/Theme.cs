@@ -59,8 +59,6 @@ namespace Telic
         public static Color Ghost { get { return Dark ? Over(Color.White, 0.09, Surface) : Over(Color.Black, 0.06, Surface); } }
         /// <summary>The hairline around a panel.</summary>
         public static Color Edge { get { return Dark ? Over(Color.White, 0.12, Surface) : Over(Color.Black, 0.10, Surface); } }
-        /// <summary>The frame around a card in the review list.</summary>
-        public static Color Frame { get { return Pick(Rgb(226, 229, 235), Rgb(22, 22, 24)); } }
     }
 
     /// <summary>Telic's own icons, drawn from templates/desktop/icons.json (embedded at build time) with round caps and joins on the 24 grid.</summary>
@@ -144,7 +142,7 @@ namespace Telic
     /// <summary>An icon and a word side by side (a state badge, a head, a status line). The icon is the first signal, the word the second.</summary>
     class IconText : Control
     {
-        public string Ico = ""; public Color Tint = Color.Empty; public int IconPx = 14; public bool RightAlign, Center;
+        public string Ico = ""; public Color Tint = Color.Empty; public int IconPx = 14; public bool Center;
         public IconText()
         {
             SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
@@ -155,10 +153,10 @@ namespace Telic
         {
             var g = e.Graphics; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             bool icon = Ico.Length > 0; int gap = icon ? Math.Max(4, IconPx / 3) : 0, iw = icon ? IconPx : 0;
-            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
-            int tw = Text.Length == 0 ? 0 : TextRenderer.MeasureText(g, Text, Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            int tw = Text.Length == 0 ? 0 : TextRenderer.MeasureText(g, Text, Font, new Size(int.MaxValue, Height), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
             int room = Math.Max(0, Width - iw - gap), shown = Math.Min(tw, room), total = iw + (shown > 0 ? gap : 0) + shown;
-            int x = RightAlign ? Width - total : Center ? (Width - total) / 2 : 0;
+            int x = Center ? (Width - total) / 2 : 0;
             if (icon) IconArt.Draw(g, Ico, new RectangleF(x, (Height - IconPx) / 2f, IconPx, IconPx), Tint.IsEmpty ? ForeColor : Tint);
             if (shown > 0) TextRenderer.DrawText(g, Text, Font, new Rectangle(x + iw + gap, 0, shown, Height), ForeColor, flags);
         }
@@ -197,6 +195,42 @@ namespace Telic
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             TextRenderer.DrawText(g, on ? "On" : "Off", Font, new Rectangle(w + 8, 0, Math.Max(0, Width - w - 8), Height), on ? Theme.Accent : Theme.Mute, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
         }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    }
+
+    /// <summary>A drop-down list in the Theme colors. It is a real ComboBox: only the drawing is its own. The picked item has a check mark, the item under the pointer or the arrow keys has a frame.</summary>
+    class TelicCombo : ComboBox
+    {
+        readonly double scale; int picked = -1;
+        public TelicCombo(double scale)
+        {
+            this.scale = scale; DropDownStyle = ComboBoxStyle.DropDownList; DrawMode = DrawMode.OwnerDrawFixed; Font = Ui.F(14 * scale, false); ItemHeight = Ui.S(24, scale);
+            BackColor = Theme.Surface; ForeColor = Theme.Ink;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        void Words(Graphics g, string s, Rectangle r) { TextRenderer.DrawText(g, s, Font, r, Theme.Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.Clear(Parent == null ? Theme.Surface : Parent.BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
+            float q = Ui.S(6, scale), w = Focused ? Ui.S(2, scale) : 1; int a = Ui.S(4, scale), x = Width - Ui.S(14, scale), y = Height / 2;
+            using (var p = RequestsForm.Rounded(new RectangleF(w / 2, w / 2, Width - w, Height - w), q, q, q, q)) using (var b = new SolidBrush(Theme.Surface)) using (var edge = new Pen(Focused ? Theme.Ink : Theme.Edge, w)) { g.FillPath(b, p); g.DrawPath(edge, p); }
+            using (var pen = new Pen(Theme.Ink, (float)(1.6 * scale)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) g.DrawLines(pen, new[] { new Point(x - a, y - a / 2), new Point(x, y + a / 2), new Point(x + a, y - a / 2) });
+            Words(g, Text, new Rectangle(Ui.S(9, scale), 0, x - a - Ui.S(13, scale), Height));
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e) { if (e.Index >= 0) DrawOne(e.Graphics, e.Bounds, e.Index, (e.State & DrawItemState.Selected) != 0); }
+        public void DrawOne(Graphics g, Rectangle r, int i, bool hot)
+        {
+            using (var b = new SolidBrush(hot ? Theme.Ghost : Theme.Surface)) g.FillRectangle(b, r);
+            if (hot) using (var p = new Pen(Theme.Accent)) g.DrawRectangle(p, r.X, r.Y, r.Width - 1, r.Height - 1);
+            int k = Ui.S(13, scale); if (i == picked) IconArt.Draw(g, "done", new RectangleF(r.X + Ui.S(5, scale), r.Y + (r.Height - k) / 2f, k, k), Theme.Accent);
+            Words(g, GetItemText(Items[i]), new Rectangle(r.X + Ui.S(23, scale), r.Y, r.Width - Ui.S(25, scale), r.Height));
+        }
+
+        protected override void OnSelectedIndexChanged(EventArgs e) { picked = SelectedIndex; if (DroppedDown) Native.RedrawList(Handle); Invalidate(); base.OnSelectedIndexChanged(e); }
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
     }
