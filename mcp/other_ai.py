@@ -71,8 +71,8 @@ def start_of(agent):
     return start
 
 
-# No hook, no helper program and no key: a file in the copy can be a hook or its setting, and the AI can write there.
-SAFE = [x for k in ("user.name=Telic", "user.email=telic@localhost", f"core.hooksPath={os.devnull}", "core.fsmonitor=false", "commit.gpgsign=false") for x in ("-c", k)]
+# No hook, no monitor and no key: a file in the copy can be a hook or its setting, and the AI can write there. Filters: see folder_ok.
+SAFE = [x for k in ("user.name=Telic", "user.email=telic@localhost", f"core.hooksPath={os.devnull}", "core.fsmonitor=false", "merge.autoStash=false", "commit.gpgsign=false") for x in ("-c", k)]
 
 
 def git(folder, *a, check=True):
@@ -90,13 +90,16 @@ def folder_ok(folder):
     top = git(p, "rev-parse", "--show-toplevel", check=False)
     if top.returncode or pathlib.Path(top.stdout.strip()).resolve() != p.resolve():
         raise ToolError(f"{p.name} is not one project with a git history, so another AI cannot get a safe copy of it. Choose another folder.")
+    own = [x for x in git(p, "config", "--get-regexp", r"^filter\..*\.(clean|smudge|process)$", check=False).stdout.splitlines() if not x.partition(" ")[2].strip().startswith("git-lfs ")]
+    if own:  # git runs this command on the files of the copy, and it can be a file there that the AI changed
+        raise ToolError(f"{p.name} has a git filter of its own ({own[0].split(' ')[0]}), so another AI cannot get a safe copy of it. Choose another folder.")
     if git(p, "ls-tree", "--name-only", "HEAD", check=False).stdout.strip() == "":
         raise ToolError(f"{p.name} has no files in a git commit, so another AI cannot get a safe copy of it. Choose another folder.")
     return p.resolve()
 
 
 class Jobs:
-    """.kit/other.json: {note id: {agent, folder, todo, turn, words, branch, base, commit, ask, asked, cut, claude}}. todo: run, put (the person said yes), or "" (it waits). turn: when todo was set. asked: the commit that the card is about. cut: a delete stopped it. claude: Claude has it now."""
+    """.kit/other.json: {note id: {agent, folder, todo, turn, words, branch, base, commit, ask, asked, cut, claude, giving}}. todo: run, put (the person said yes), or "" (it waits). turn: when todo was set. asked: the commit that the card is about. cut: a delete stopped it. claude: Claude has it now."""
 
     def __init__(self, ad):
         self.f, self.lock = ad.kit / "other.json", ad.kit / "other.lock"
@@ -118,7 +121,7 @@ class Jobs:
         with locked(ad.kit / "other.take"):
             ok = self.all()[nid].get("turn") == turn
             if ok:
-                self.set(nid, claude=True)
+                self.set(nid, claude=True, giving=True)  # giving: until Claude surely has it
             return ok
 
     def end(self, nid, turn):
@@ -312,10 +315,13 @@ def run_note(ad, s, jobs, nid, j):
             if nid not in dropped(ad):  # Undo came while the AI stopped
                 jobs.set(nid, cut=False, todo="run")
             return None
-        a = read_json(home / "answer.json")
+        plain = lambda f: f.is_file() and not f.is_symlink()  # the AI can put something else there
+        a = read_json(home / "answer.json") if plain(home / "answer.json") else {}
         st, words = str(a.get("status")).upper(), str(a.get("text") or "").strip()
         # A .git that the AI wrote can name a program for git to run. So nothing in the copy says which repository this is.
-        dots = [p for p, dirs, names in os.walk(files) if any(x.lower() == ".git" for x in dirs + names)]
+        def stop(e):
+            raise ToolError(f"{who} made a folder that Telic cannot read, so Telic took nothing from the copy.")
+        dots = [p for p, dirs, names in os.walk(files, onerror=stop) if any(x.lower() == ".git" for x in dirs + names)]
         if dots != [str(files)] or (files / ".git").is_symlink() or not (files / ".git").is_file() or (files / ".git").read_bytes() != mark:
             raise ToolError(f"{who} changed git's own files in the copy, so Telic took nothing from it.")
         here = (f"--git-dir={own}", f"--work-tree={files}")
@@ -335,7 +341,7 @@ def run_note(ad, s, jobs, nid, j):
             say(ad, nid, words if words.endswith("?") else words + "?")
             row(ad, nid, "NEEDS YOU")
         elif st != "READY":
-            tail = (home / "log.txt").read_text(encoding="utf-8", errors="replace").strip()[-200:]
+            tail = (home / "log.txt").read_text(encoding="utf-8", errors="replace").strip()[-200:] if plain(home / "log.txt") else ""
             say(ad, nid, words if st == "FAILED" and words else f"{who} {'did not end in time' if cut else 'stopped before it finished'}. {tail}")
             row(ad, nid, "FAILED")
         elif not new:
@@ -365,11 +371,12 @@ def check(ad, s, jobs, nid, folder, base, commit, who, turn):
             if got.get("action") in ("unreached", "held"):
                 raise ToolError("its worker did not take the line")
             ad.record_forward([nid], t["project"], t["worker"])
+            jobs.set(nid, giving=False)
             return
         except (ToolError, OSError, subprocess.SubprocessError) as e:
             print("Claude did not get it:", e, flush=True)
             with locked(ad.kit / "other.take"):
-                jobs.set(nid, claude=False)
+                jobs.set(nid, claude=False, giving=False)
                 if ad.take_replies([nid]):  # a reply came for Claude in that time
                     jobs.set(nid, todo="run")
                     return
@@ -415,6 +422,8 @@ def work(surfaces, s, ad):
                     break
                 try:
                     ch = choice()
+                    if j.get("giving"):  # this process holds other.run, so the one that gave it to Claude stopped in the middle
+                        j = jobs.set(nid, claude=False, giving=False)
                     if j.get("claude"):
                         pass
                     elif nid in dropped(ad):

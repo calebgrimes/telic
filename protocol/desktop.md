@@ -122,7 +122,8 @@ After a send, the app rings each surface that got notes, once:
 ### 7a. Another AI than Claude
 If `agent` in `settings.json` is not Claude, `--wake` gives the new notes to that AI (`mcp/other_ai.py`) and prints `{"action": "other-ai"}`.
 - The link is in `~/.telic/agents.json`, and `~/.telic/agent-checks.json` MUST hold a good check of exactly that command. If not, `--wake` fails with the reason, and the notes stay for the next ring.
-- `agent_folder` MUST be the top of one git project with a commit. The AI works in a worktree of the last commit, never in the folder itself.
+- `agent_folder` MUST be the top of one git project with a commit. A project with a git filter of its own is refused (Git LFS is fine). The AI works in a worktree of the last commit, never in the folder itself.
+- While another AI is picked, `collect_notes` MUST give Claude no new notes: they are for that AI, also when its link is broken.
 - `.kit/other.json` of the surface holds `{<note id>: {agent, todo, claude, ...}}`. The app shows that AI's name on a note with an entry, until `claude` is true: then Claude checks the change. A thread message of another AI has `by: <AI id>`.
 - With no Claude on the computer, a question asks the person: "Put it in", "No, leave it out", or words for the AI. The answer MUST ring the worker again, because no process waits for it. A reply takes the card away.
 - A run follows the choice of now: a note that waits goes to the AI and the project that the person picked last.

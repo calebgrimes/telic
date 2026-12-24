@@ -202,6 +202,9 @@ def call_tool(config, name, a):
         return hand_off(surfaces, s, ad, name, a)
     if name in ("collect_notes", "answers") and s["adapter"] == "desktop":
         auto_forward(surfaces, s, ad)  # notes on a learned route and replies on handed-off notes go to their owner first
+        other_ai.take(s, ad, config)   # and what is for another AI goes there
+        if name == "collect_notes" and other_ai.choice():
+            return {"notes": [], "delivery": f"The person picked {other_ai.name_of(other_ai.choice()[0])} for new notes. Do not look for them.", **({"replies": r} if (r := ad.replies()) else {})}
     if name == "collect_notes":
         return ad.collect()
     if name == "ask":
@@ -499,7 +502,7 @@ def main(argv=None):
             if a.if_running and not doorbell.can_hear(doorbell.find_claude(), s):
                 print(json.dumps({"action": "not-running"}))
                 return
-            line = f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes, then call answers: the person can have answered a question."
+            line = f"A reply or an answer of the person waits on {s['name']}. Call answers." if bad else f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes, then call answers: the person can have answered a question."
             print(json.dumps(call_tool(a.config, "wake", {"surface": s["id"], "message": line}), ensure_ascii=False))
             if bad:  # Claude has its replies now. The new notes for the other AI still wait, and the person must know why
                 raise bad

@@ -411,6 +411,17 @@ def broken_link(ok, k, kc, kh):
     m.note("c2", "write two")
     r = m.ring()
     ok("a broken link of the other AI does not hold a reply for Claude", first and first == r.split("\n")[0] and "not checked" not in r.split("\n")[0] and "c2" not in m.jobs())
+    ask = lambda: subprocess.run([sys.executable, "-c", m.code().replace("server.main()", f"print(json.dumps(server.call_tool({str(m.t / 'surfaces.json')!r}, 'collect_notes', {{'surface': 'desktop'}})))")], capture_output=True, text=True, env=m.env).stdout
+    m.reply("c1", "and one more")
+    got = json.loads(ask() or "{}")
+    m.link(m.start)
+    m.ring()
+    m.idle()
+    ok("Claude never gets a note that is for another AI, also with a broken link, and it still gets its replies", got.get("notes") == [] and "one more" in json.dumps(got.get("replies", "")) and [x["note"] for x in m.runs()] == ["write two"])
+    m.sh("git", "config", "filter.mine.clean", "cat")
+    m.note("c3", "write three")
+    r = m.ring()
+    ok("a project with a git filter of its own is refused, and the note waits", "git filter" in r and "c3" not in m.jobs())
     return m.t
 
 
@@ -420,6 +431,19 @@ def claude_held(ok, k, kc, kh):
     h.ring()
     h.idle()
     ok("when the Claude worker cannot take the change, a card asks the person", len(h.ask()) == 1 and h.row("h1") == "NEEDS YOU")
+    e = Bench(k)
+    e.note("e1", "write two")
+    e.ring()
+    e.idle()
+    f = e.store / ".kit" / "other.json"
+    j = json.loads(f.read_text())
+    e.ask()[0][0].unlink()
+    j["e1"].update(claude=True, giving=True, todo="run", ask="", asked="")
+    f.write_text(json.dumps(j))
+    e.ring()
+    e.idle()
+    ok("a stop while Claude gets the change does not lose it", len(e.ask()) == 1 and e.row("e1") == "NEEDS YOU")
+    shutil.rmtree(e.t, ignore_errors=True)
     return h.t
 
 
@@ -479,6 +503,9 @@ BREAKS = [
     ("rings that come together", (O, '    with locked(ad.kit / "other.take"):\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}',
      '    if 1:\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}\n    time.sleep(os.getpid() % 6 * 0.5)  # so that one ring comes late')),
     ("a broken link of the other", ("mcp/server.py", "if bad and not more:", "if bad:")),
+    ("Claude never gets a note", ("mcp/server.py", 'if name == "collect_notes" and other_ai.choice():', "if False:")),
+    ("a project with a git filter", (O, "    if own:", "    if False:")),
+    ("a stop while Claude gets", (O, 'if j.get("giving"):', "if False:")),
     ("a reply for Claude during", (O, 'if now.get("claude"):', "if False:")),
     ("after a conflict", (O, '    jobs.set(nid, base="", commit="")  # a later', "    # a later")),
     ("when the Claude worker cannot", (O, 'in ("unreached", "held")', 'in ("unreached",)')),

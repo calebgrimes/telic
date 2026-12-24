@@ -9,9 +9,9 @@ The owner's words: "people need to be able to choose which one they want."
 - **A private project is your choice.** Telic does not know what is in a project. It says what goes out, and it does not stop you.
 - **You can change the choice at any time.** A note that waits follows the new choice. The note that the AI works on now stays with it.
 - **"Put it in" is careful.** It never writes over a file that you changed and did not commit. It does not go in during a merge that you did not end, on another branch, or after the history changed.
-- **The copy cannot give git an order.** If the AI changes git's own files in its copy, Telic takes nothing from it. Telic runs no git hook there.
-- **Limits.** Two real trials in a small test project: Gemini made the change; one time a card asked, one time a Claude worker checked it and put it in. Nobody tested Codex, and the screen says so. If a Claude worker already runs for the app's notes, it can take a new note or a reply before the other AI gets it. If the Mac goes off during a run, the note starts again when Telic Desktop opens. Windows does not have the screen yet.
-- Checks: `mcp/other_selftest.py` (32 checks, each proven with a break).
+- **The copy must not give git an order.** If the AI changes git's own files in its copy, Telic takes nothing from it. Telic runs no git hook there, and it refuses a project with a git filter of its own (Git LFS is fine).
+- **Limits.** Two real trials in a small test project: Gemini made the change; one time a card asked, one time a Claude worker checked it and put it in. Nobody tested Codex, and the screen says so. If the Mac goes off during a run, the note starts again when Telic Desktop opens. Windows does not have the screen yet.
+- Checks: `mcp/other_selftest.py` (35 checks, each proven with a break).
 
 ## 0.34.1 (2026-12-24)
 Telic Desktop for Windows gets the ticket queue. Now every part of Telic has it.
