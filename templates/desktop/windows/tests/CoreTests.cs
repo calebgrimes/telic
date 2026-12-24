@@ -1243,6 +1243,9 @@ namespace Telic
                 AgentLinks.Git(p, "add", "-A"); AgentLinks.Git(p, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-qm", "one");
                 Same("folder: the top of a project with a commit is good", AgentLinks.FolderProblem(p) ?? "", ""); Same("folder: also with a backslash at the end", AgentLinks.FolderProblem(p + "\\") ?? "", "");
                 Check("folder: a part of it, its .git folder, and the folder that holds it are refused", AgentLinks.FolderProblem(sub) != null && AgentLinks.FolderProblem(Path.Combine(p, ".git")) != null && AgentLinks.FolderProblem(l.Dir) != null);
+                AgentLinks.Git(p, "config", "filter.lfs.clean", "git-lfs clean -- %f"); AgentLinks.Git(p, "config", "filter.lfs.process", "git-lfs filter-process"); Same("folder: Git LFS is fine", AgentLinks.FolderProblem(p) ?? "", "");
+                AgentLinks.Git(p, "config", "filter.own.smudge", "./tool.sh"); Same("folder: a git filter of its own is refused", AgentLinks.FolderProblem(p), "The git settings for project have a filter (filter.own.smudge), so another AI cannot get a safe copy of it.");
+                AgentLinks.Git(p, "config", "--unset", "filter.own.smudge");
                 string path = Environment.GetEnvironmentVariable("PATH");
                 try { Environment.SetEnvironmentVariable("PATH", l.Dir); Check("folder: it says so when git is missing", (AgentLinks.FolderProblem(p) ?? "").StartsWith("Git is not on this computer")); } finally { Environment.SetEnvironmentVariable("PATH", path); }
             }

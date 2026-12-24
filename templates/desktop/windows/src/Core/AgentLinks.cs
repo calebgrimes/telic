@@ -126,13 +126,18 @@ namespace Telic
 
         public static string FolderName(string folder) { string n = Path.GetFileName(folder.TrimEnd('\\', '/')); return n.Length == 0 ? folder : n; }
 
-        /// <summary>Why another AI cannot get a copy of this folder, or null. The same rule as folder_ok in mcp/other_ai.py: the top of one git project with a commit.</summary>
+        /// <summary>Why another AI cannot get a copy of this folder, or null. The same rule as folder_ok in mcp/other_ai.py: the top of one git project with a commit, and no git filter of its own.</summary>
         public static string FolderProblem(string folder)
         {
             if (DirectRun.OnPath("git.exe") == null) return "Git is not on this computer, so another AI cannot get a safe copy of a project. Install Git, then choose the folder again.";
             string n = FolderName(folder);
             // At the top of the project the prefix is empty. git compares the folders itself, so a short name or a link in the path is no fault.
             if (Git(folder, "rev-parse", "--is-inside-work-tree", "--show-prefix") != "true") return n + " is not one project with a git history, so another AI cannot get a safe copy of it. Choose another folder.";
+            // git runs a filter on the files of the copy, and it can be a file there that the AI changed. Git LFS is fine.
+            foreach (var x in (Git(folder, "config", "--get-regexp", @"^filter\..*\.(clean|smudge|process)$") ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int i = x.IndexOf(' '); if (i < 0 || !x.Substring(i + 1).Trim().StartsWith("git-lfs ", StringComparison.Ordinal)) return "The git settings for " + n + " have a filter (" + x.Split(' ')[0] + "), so another AI cannot get a safe copy of it.";
+            }
             return string.IsNullOrEmpty(Git(folder, "ls-tree", "--name-only", "HEAD")) ? n + " has no files in a git commit, so another AI cannot get a safe copy of it. Choose another folder." : null;
         }
 
@@ -195,6 +200,7 @@ A person points at a part of a page with Telic and leaves a note. Telic then sta
 3. Open the file ~/.telic/agents.json, or make it. Keep the entries that are there. Add the entry of this AI:
    {""<id>"": {""name"": ""<name of the AI>"", ""start"": [""<full path of the tool>"", ""<option>"", ""{brief}""]}}
    The id has only small letters, digits and hyphens: codex for Codex, gemini for Gemini. Telic puts the task in the place of {brief}. Each option is its own item in the list.
+   On Windows, use the .exe file of the tool, never a .cmd or .bat file. Write each backslash in the path two times, and save the file as UTF-8 with no BOM.
 4. Test it. Make an empty folder, and run the command there with this task: Write the file test.txt with the word telic. Look at the file, then remove the folder.
 5. Tell the person: ""The link is ready. In Telic, open Settings, click the AI at the top, click the name of the new AI, and click Check link.""".Replace("\r\n", "\n");
     }
