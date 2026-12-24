@@ -67,8 +67,7 @@ def c_title(html):
 
 
 def c_no_markup(html):
-    # shortcut: a line is allowed only if it writes the kit's own fixed MARKS icons; upgrade if icons move elsewhere
-    bad = re.findall(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", "\n".join(l for l in script(html).splitlines() if "MARKS[" not in l))
+    bad = re.findall(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write", script(html))
     return not bad, ", ".join(bad)
 
 
@@ -167,7 +166,7 @@ def c_send_timer(html):
 
 
 def c_size(html):
-    fn = block(script(html), "const QUICK = {", "\nfunction setupQueue(")
+    fn = block(script(html), "function parseQuick(", "\nfunction setupQueue(")
     need = ['"-p", "--model", "haiku", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", ""', 'x.size === "small" || x.size === "large"']
     miss = [n for n in need if n not in fn]
     return not miss, "the size check must run Haiku with no tools, settings or MCP, and read only small or large; missing: " + ", ".join(miss)

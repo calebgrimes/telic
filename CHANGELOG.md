@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.33.1 (2026-12-23)
+## 0.34.1 (2026-12-24)
 Telic Desktop for Windows gets the ticket queue. Now every part of Telic has it.
 - **One Requests panel (Windows)** replaces the notes list and the review list: the same six views, select all, Send, Clear, Delete with Undo, Bring back, and conversations as on the Mac. The keys are the same, with Ctrl.
 - **Cards and conversations share the typed words (Windows).** A half-typed reply is never lost when a card closes.
@@ -8,6 +8,17 @@ Telic Desktop for Windows gets the ticket queue. Now every part of Telic has it.
 - **A late answer rings the worker (Mac and Windows).** If the request ended while you typed on its card, the worker still hears your answer.
 - **A failed save after a delete does not send the stop again (Mac and Windows).**
 - **README:** new pictures of the Requests panel and of a conversation.
+
+## 0.34.0 (2026-12-23)
+The owner's words: "Just have it show if it's linked, verify the link works ... give us the option to be able to switch between the other AI agents, Gemini, Codex, etc."
+- **The app page and Site Review show who does the work.** The top row of Settings opens the same screen as in the embed block (0.31.3): Claude, Codex, Gemini, and any AI that you linked, each with its link state, Check link, and Use. One link in `~/.telic/agents.json` works in all three.
+- **The choice is real now.** Before, the AI menu changed only the icon and the name, and Claude did all the work. An old choice of the icon does not start another AI.
+- **Another AI works in a copy, never in the live folder.** An app: a copy of its page. Site Review: a git worktree of the last commit. Claude then checks the change, puts it in, and sets DONE. A site whose files are not in a git commit keeps Claude, and the screen says why.
+- **One AI at a time.** New requests and replies wait while the other AI works, and then go by themselves. A comment that you send to Claude goes to Claude at once, because Claude works in its own worktree. Each request shows who has it.
+- **Plain marks** (a shape and two letters) are in place of the makers' logos, also on the Point button.
+- **The quick step runs only for Claude.** `data-quick-model` and `data-agent` on `<html>` do nothing now.
+- **Limits.** Gemini made one real change in a copy of a small test site, and a Claude worker checked it and merged it. Nobody tested Codex, and the screen says so. The desktop app does not have this screen yet.
+- Checks: `templates/qa/ai_steps.mjs` holds the checks and their breaks for both pages. `site_clicks.mjs` also checks that the blocks that both pages share are the same text.
 
 ## 0.33.0 (2026-12-23)
 Telic Desktop for the Mac gets the ticket queue. Windows still has the old list.

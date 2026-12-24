@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { lookSteps, LOOK_NAMES, LOOK_NAMES2 } from "../templates/qa/look_steps.mjs";
 import { quickSteps, QUICK_NAMES } from "../templates/qa/quick_steps.mjs";
 import { waitSteps, WAIT_BREAKS, queueRuns, Q_BREAKS } from "../templates/qa/queue_steps.mjs";
+import { aiRuns, AI_BREAKS } from "../templates/qa/ai_steps.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), kit = join(here, ".."), BREAK = process.argv.includes("--break");
 const t = mkdtempSync(join(tmpdir(), "site-clicks-")), site = join(t, "site"), out = join(t, "review");
@@ -76,9 +77,6 @@ const KS = {
 const LK = {
   seg: "a selected Settings option shows a tint and bold text with no underline, and an unselected one does not",
   circle: "every icon-only bar button is a true circle at every button size and text size, and a labeled button may be a pill",
-  agent: "AI agent is one compact button that shows the chosen logo, with its name in the aria-label and the tooltip",
-  agentMenu: "the AI agent menu shows a logo and a name for each agent",
-  agentPick: "choosing an agent in the menu sets the logo and the name, saves it, and closes the menu",
   cbset: "Comment box text in Settings sets the comment field text size from 12 to 28 px and is saved",
   cbbox: "the comment box has no A− or A+ buttons, and its text follows the Settings number",
   cbReset: "Reset look returns the comment box text to its start",
@@ -274,11 +272,9 @@ const BREAKS = [
   // 0.8 (BREAK_FROM = the index of the first of these seven)
   ['const waitStops = () => pointing || !$("reqPop").hidden', 'const waitStops = () => !$("reqPop").hidden', QUICK_NAMES.pause],
   ["let plan = await quickStep(all); if (plan) all.forEach", "let plan = (await Promise.all(all.map((x) => quickStep([x]))))[0]; if (plan) all.forEach", QUICK_NAMES.one],
-  ["await tell(TQ.text(q, plan))", "await tell(TQ.text(q))", QUICK_NAMES.group],
+  ["await AW.tell(who, q, TQ.text(q, plan))", "await AW.tell(who, q, TQ.text(q))", QUICK_NAMES.group],
   ["l.length === n && new Set(l).size === n && ", "", QUICK_NAMES.bad],
   ["sleep(__review.quickWait).then(() => null)", "new Promise(() => {})", QUICK_NAMES.slow],
-  ['function setAgent(a) { SH.set("kit.agent", a); paintMark(); }', "function setAgent(a) { paintMark(); }", QUICK_NAMES.marks],
-  ["(a.model && !model)", "false", QUICK_NAMES.agent],
   // 0.10 (BREAK_FROM = the index of the first of these six)
   ["w: Math.max(0, Math.min(vw, r.right) - x),", "w: vw + 1000,", NF.write],
   ['if (k === "queue" || k === "sent") notesDirty();', 'if ((k === "queue" || k === "sent") && !window.__nw1) { window.__nw1 = 1; notesDirty(); }', NF.rewrite, [['saveList("gone", gone); notesDirty();', 'saveList("gone", gone);']]], // two places keep the file fresh
@@ -297,8 +293,6 @@ const BREAKS = [
   ['.look .seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--ink);font-weight:700;', '.look .seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--ink);font-weight:500;', LK.seg],
   ['.look .seg .lg{', '.look .seg button[aria-pressed="true"]::after{content:"";position:absolute;left:50%;bottom:1px;width:.83em;height:2px;background:var(--accent)}.look .seg .lg{', LK.seg],
   ["flex:none;width:calc(40px*var(--ks)*var(--kb,1));aspect-ratio:1;", "flex:none;min-width:calc(52px*var(--ks)*var(--kb,1));aspect-ratio:auto;", LK.circle],
-  ['$("agBtn").title = $("agBtn").ariaLabel = "AI agent: " + nm;', '$("agBtn").title = "AI agent: " + nm;', LK.agent],
-  ['() => { setAgent(k); agOpen(false); }', '() => { setAgent(k); }', LK.agentPick],
   ['const CB_MIN = 12, CB_MAX = 28,', 'const CB_MIN = 12, CB_MAX = 99,', LK.cbset],
   ['<div class="row"><button class="btn rnd" id="popCancel"', '<div class="row"><button class="btn" id="popFontUp">A+</button><button class="btn rnd" id="popCancel"', LK.cbbox],
   ['look.outline = l.outline === true || l.style === "outline";', 'look.outline = l.outline === true;', LK.cbOld],
@@ -316,13 +310,14 @@ const BREAKS = [
   [':root[data-kt="dark"]{--bg:#14181E;--ink:#E8ECF0;--muted:#A3ADB8;--line:#4A5563;--card:#1C222A;', ':root[data-kt="dark"]{--bg:#14181E;--ink:#E8ECF0;--muted:#A3ADB8;--line:#4A5563;--card:#FFFFFF;', LOOK_NAMES.dark],
   ["border:var(--kbd,0);border-radius", "border:1px solid var(--ink);border-radius", LOOK_NAMES.noborder],
   ['[aria-expanded="true"]::after{content:"";position:absolute;bottom', '[aria-expanded="true"]::after{content:none;position:absolute;bottom', LOOK_NAMES.dot],
-  ['.look .agmenu .lg{width:1.3em;height:1.3em;flex:none}', '.look .agmenu .lg{display:none}', LOOK_NAMES.agent],
   ['const themeOf = (t) => (t === "dark" || t === "auto" ? t : "light");', 'const themeOf = (t) => t;', LOOK_NAMES.oldTheme],
   ['id="kbSize" min="80" max="140" step="5" aria-label="Button size"', 'id="kbSize" min="80" max="140" step="5"', LOOK_NAMES.names],
   ["overflow-y:auto;overscroll-behavior:contain", "overflow-y:visible;overscroll-behavior:contain", LOOK_NAMES.scroll],
   ...WAIT_BREAKS,
   // 0.32 (the ticket queue): each one repeats only its own short run
   ...Q_BREAKS.map(([a, b, name, run, site]) => [site || a, b, name, [], run]),
+  // 0.34 (who does the work)
+  ...AI_BREAKS.map(([a, b, name, run]) => [a, b, name, [], 22 + run]),
 ];
 const base = readFileSync(join(out, "review.html"), "utf8");
 const fake = readFileSync(join(kit, "templates", "qa", "fake.js"), "utf8") + '\nwindow.claude = { use: async (n) => (n === "desktop" ? window.__deskFake : null) };\n';
@@ -594,12 +589,6 @@ const look2 = [
   check(LK.seg, `(() => { const on = document.querySelector('#lookTheme [aria-pressed="true"]'), off = document.querySelector('#lookTheme [aria-pressed="false"]'), a = getComputedStyle(on, "::after"); return a.content === "none" && getComputedStyle(on).backgroundColor !== "rgba(0, 0, 0, 0)" && +getComputedStyle(on).fontWeight >= 700 && +getComputedStyle(off).fontWeight < 700; })()`),
   `eval=(window.__circ = "pending", ${circleJs}, "ok")`, "wait=3500",
   check(LK.circle, `__circ === ""`), `eval=(${ptTo("lookPt", 13)}, "ok")`,
-  check(LK.agent, `(() => { const b = ${E("agBtn")}; return b.getAttribute("aria-label") === "AI agent: Claude" && b.title === "AI agent: Claude" && !!b.querySelector("svg.lg") && !b.textContent.trim() && ${E("agMenu")}.hidden && !${E("lookAgent")} && b.getBoundingClientRect().width < 140; })()`),
-  "click=#agBtn", "wait=200",
-  check(LK.agentMenu, `(() => { const m = ${E("agMenu")}, it = [...m.querySelectorAll("button")]; return !m.hidden && it.length === 4 && it.every((x) => x.querySelector("svg.lg") && x.getBoundingClientRect().width > 40) && it.map((x) => x.textContent.trim()).join() === "Claude,Codex,Gemini,Other" && ${E("agBtn")}.getAttribute("aria-expanded") === "true"; })()`),
-  `click=[data-ag="codex"]`, "wait=200",
-  check(LK.agentPick, `(() => { const b = ${E("agBtn")}; return b.getAttribute("aria-label") === "AI agent: Codex" && b.title === "AI agent: Codex" && ${E("agMenu")}.hidden && localStorage.getItem("kit.agent") === "codex" && ${E("pointBtn")}.dataset.agent === "codex"; })()`),
-  "click=#agBtn", `click=[data-ag="claude"]`, "wait=200",
   `eval=(window.__c0 = ${E("cbPt")}.value + ":" + getComputedStyle(${E("popText")}).fontSize, "ok")`, "click=#cbPtUp", "wait=200",
   `eval=(window.__c1 = ${E("cbPt")}.value + ":" + getComputedStyle(${E("popText")}).fontSize + ":" + JSON.parse(localStorage.getItem("kit.look")).cb, ${ptTo("cbPt", 99)}, window.__c2 = ${E("cbPt")}.value + ":" + getComputedStyle(${E("popText")}).fontSize, ${ptTo("cbPt", 2)}, window.__c3 = ${E("cbPt")}.value, ${ptTo("cbPt", "abc")}, window.__c4 = ${E("cbPt")}.value, "ok")`,
   check(LK.cbset, `(() => { const [n0, f0] = __c0.split(":"), [n1, f1, sv] = __c1.split(":"); return ${E("cbPt")}.min === "12" && ${E("cbPt")}.max === "28" && Math.round(parseFloat(f0)) === +n0 && +n1 === +n0 + 1 && f1 === n1 + "px" && +sv === +n1 && __c2 === "28:28px" && __c3 === "12" && __c4 === "12"; })()`),
@@ -676,7 +665,7 @@ const waitNote = (t) => ["clicktext=Point and comment", "click=frame:#title", `t
 // 0.16.0: Requests, Clear finished and Cancel waiting (full access from an earlier visit).
 const shotSteps = () => ["size=833x573", "key=Escape", ...["light", "dark"].flatMap((th) => {
   const f = (n) => `shot=${join(process.env.SHOTS, `${n}-${th}.png`)}`;
-  return [`click=#gearBtn`, "wait=300", `click=[data-lt="${th}"]`, "wait=400", f("settings-top"), "click=#agBtn", `eval=(document.getElementById("gearPop").scrollTop = 99999, "ok")`, "wait=300", f("settings-bottom-agent-menu"), `eval=(agOpen(false), "ok")`, "key=Escape", "key=Escape",
+  return [`click=#gearBtn`, "wait=300", `click=[data-lt="${th}"]`, "wait=400", f("settings-top"), "click=#whoBtn", "wait=500", f("who"), "click=[data-k=ai-gemini]", "wait=300", f("who-one"), "key=Escape", "key=Escape",
     "click=#reqBtn", "wait=500", f("requests"), "key=Escape", "clicktext=Point and comment", "click=frame:#title", "wait=500", f("comment-box"), "key=Escape", "key=Escape"];
 })];
 const visit6 = [
@@ -751,7 +740,7 @@ const visit7 = [
   "key=Escape",
   // 0.29: shared Settings need full access, so they run on a granted visit.
   "key=Escape", "wait=300",
-  ...sharedSteps(check, "gearBtn", "pkBtn", ["kit.pointKey", "kit.labels", "kit.look", "kit.agent"]),
+  ...sharedSteps(check, "gearBtn", "pkBtn", ["kit.pointKey", "kit.labels", "kit.look"]),
   ...seedSteps(check, "pkBtn", {}),
   ...carrySteps(check, "pkBtn"),
   // 0.32.0: "blocked" alone does not mean that the worker waits on a question.
@@ -759,8 +748,15 @@ const visit7 = [
   ...waitSteps(check, { name: `"Test Site change"`, send: "__review.sendNow()", left: "__review.queue().length", add: [`eval=(__review.addNote(${note("Wait two", "wait-2")}), "ok")`] }),
 ];
 // The ticket queue: short runs, each on a fresh page with full access.
-const QR = queueRuns(check, { api: "__review", note: (uid, text, sel) => `__review.addNote({ uid: ${JSON.stringify(uid)}, no: __review.nextNo(), text: ${JSON.stringify(text)}, where: "", page: "", pins: [], sels: [${JSON.stringify(sel)}], parts: [], size: null, at: new Date().toISOString() })`, sels: ["#title", "p.lead", "#list"], box: { text: "popText", go: "popGo" },
-  name: `"Test Site change"`, send: "__review.sendNow()", doc: F, pins: ".__rv-pin", lines: ".__rv-out.still", look: ".__rv-out.look", gear: "gearBtn", reset: "lookReset" });
+const QC = { api: "__review", note: (uid, text, sel) => `__review.addNote({ uid: ${JSON.stringify(uid)}, no: __review.nextNo(), text: ${JSON.stringify(text)}, where: "", page: "", pins: [], sels: [${JSON.stringify(sel)}], parts: [], size: null, at: new Date().toISOString() })`, sels: ["#title", "p.lead", "#list"], box: { text: "popText", go: "popGo" },
+  name: `"Test Site change"`, send: "__review.sendNow()", doc: F, pins: ".__rv-pin", lines: ".__rv-out.still", look: ".__rv-out.look", gear: "gearBtn", reset: "lookReset", kind: "site" };
+const linkDoc = readFileSync(join(kit, "docs", "link-an-agent.md"), "utf8").split("```text\n")[1].split("\n```")[0];
+const QR = [...queueRuns(check, QC), ...aiRuns(check, QC, linkDoc)];
+// The parts that the app page and Site Review share must be the same text.
+function sameBlocks() {
+  const [a, b] = ["index.html", "site-review/review.html"].map((f) => readFileSync(join(kit, "templates", f), "utf8")), part = (t, n) => { const i = t.indexOf(n + ": start"), j = t.indexOf(n + ": end"); return i > 0 && j > i ? t.slice(i, j) : ""; };
+  return ["ticket queue css", "ticket queue html", "---- ticket queue", "who does the work css", "who does the work html", "---- who does the work"].map((n) => { const x = part(a, n); return `${x && x === part(b, n) ? "✔ PASS" : "✖ FAIL"} the block "${n.replace("---- ", "")}" is the same in both pages`; });
+}
 function runOnce(brk, granted = false, list = steps) { // the result lines of one run: only the step and check lines, never the echoed command
   preview(brk, granted);
   let txt = "";
@@ -780,8 +776,8 @@ try {
       code ||= ok ? 0 : 1;
     }
   } else {
-    // ONLY=6 runs one page only (0 = the first page, 1 to 6 = visit2 to visit7, 7 to 28 = the ticket queue)
-    const lines = [[false, steps], [true, visit2], [true, visit3], [true, visit4], [true, visit5], [true, visit6], [true, visit7], ...QR.map((l) => [true, l])].flatMap(([g, l], i) => !process.env.ONLY || process.env.ONLY.split(",").includes(String(i)) ? runOnce(null, g, l) : []), failed = lines.filter((l) => l.startsWith("✖"));
+    // ONLY=6 runs one page only (0 = the first page, 1 to 6 = visit2 to visit7, 7 to 28 = the ticket queue, 29 to 44 = who does the work)
+    const lines = [[false, steps], [true, visit2], [true, visit3], [true, visit4], [true, visit5], [true, visit6], [true, visit7], ...QR.map((l) => [true, l])].flatMap(([g, l], i) => !process.env.ONLY || process.env.ONLY.split(",").includes(String(i)) ? runOnce(null, g, l) : []).concat(sameBlocks()), failed = lines.filter((l) => l.startsWith("✖"));
     console.log(lines.join("\n"));
     console.log(`${failed.length ? "✖" : "✔"} ${lines.length - failed.length} PASS, ${failed.length} FAIL`);
     code = failed.length ? 1 : 0;
