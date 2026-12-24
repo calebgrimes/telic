@@ -58,6 +58,7 @@ namespace Telic
         public Store DemoStore { get { return store; } }
         public CommentForm DemoComment { get { return comment; } }
         public void DemoLook() { Look(); }
+        public void DemoNewBox() { NewComment(new Rectangle(0, 0, 10, 10)); }
 
         /// <summary>The Requests panel and its conversations, with the names of the Mac pictures. Returns how many.</summary>
         int RequestsPng(string dir, string mode, string picture)
@@ -133,7 +134,7 @@ namespace Telic
                     var was = new byte[256]; Native.GetKeyboardState(was); var now = (byte[])was.Clone();
                     now[0x10] = (byte)((k & Keys.Shift) != 0 ? 0x80 : 0); now[0x11] = (byte)((k & Keys.Control) != 0 ? 0x80 : 0); now[0x12] = 0; Native.SetKeyboardState(now);      // of this thread only
                     Native.PostMessage(Native.GetFocus(), 0x0100, new IntPtr((int)(k & Keys.KeyCode)), IntPtr.Zero); Application.DoEvents();
-                    Native.SetKeyboardState(was); c.RefreshAll();
+                    Native.SetKeyboardState(was); c.RefreshAll(); p.SpotBox("");      // as a paint does: the next key meets the buttons that are on show now
                 };
                 Action<string> type = s => { if (breakIt) return; foreach (char ch in s) Native.PostMessage(Native.GetFocus(), 0x0102, new IntPtr(ch), IntPtr.Zero); Application.DoEvents(); };
                 Action<string> click = spot =>
@@ -183,6 +184,29 @@ namespace Telic
                 check("Save changes the words, and it keeps waiting", c.Book.Find(wide).Text == "Make it narrow" && c.Book.Find(wide).Queued && c.DemoComment == null); c.ShowRequests();
                 key(Keys.Control | Keys.Enter); check("Ctrl+Enter sends the waiting requests", c.DemoStore.Queue("desktop").Count == 0);
                 check("the keyboard is still in the panel after Send", p.ContainsFocus && c.DemoStore.Queue("desktop").Count == 0); key(Keys.Escape); check("Escape closes the list", !p.Visible);
+
+                // a second store: the words of the person change or go only when the person means it
+                Action<string, double> desk = (name, scale) => { p.Dispose(); c = Controller.DemoDesk(Path.Combine(root, name), null); c.QuietScale = scale; c.ShowRequests(); p = c.Panel; Application.DoEvents(); };
+                Action<string> tabTo = spot => { for (int i = 0; i < 60 && p.FocusKey != spot && !breakIt; i++) key(Keys.Tab); };
+                desk("two", 1); string w1 = c.DemoId("Make the search"), w2 = c.DemoId("Bigger dates"), fail = c.DemoId("Use my"); dark = c.DemoId("Dark mode");
+                key(Keys.Down); check("a screen reader hears the row of the arrow keys", ((p.AccessibilityObject.GetFocused() ?? p.AccessibilityObject).Name ?? "").StartsWith("Make the search")); key(Keys.Tab);
+                var heard = p.AccessibilityObject.GetFocused(); check("a screen reader hears the button that Tab is on", heard != null && p.FocusKey != null && heard.Bounds == p.RectangleToScreen(p.SpotBox(p.FocusKey)));
+                c.DemoNewBox(); var box = c.DemoComment; box.EditWords("New part", "New words"); c.OpenTalk(w1); key(Keys.Control | Keys.E);
+                check("Ctrl+E leaves an open comment box alone", !breakIt && c.DemoComment == box && box.Words == "New words"); c.EndPoint("check"); if (!p.Visible) c.ShowRequests(); c.BackToList();
+                click("pick:" + w1); tabTo("send"); key(Keys.Enter); key(Keys.Enter); check("a second Enter on Send 1 does not send the others", c.DemoStore.Queue("desktop").Count == 1 && c.Book.Find(w2).Queued);
+                click("pick:" + fail); tabTo("clear"); key(Keys.Enter); key(Keys.Enter); check("a second Enter on Clear 1 does not clear the others", c.Book.Find(fail).Cleared && c.Book.Requests.Count(r => !r.Cleared && r.State.Finished()) == 4);
+                c.OpenTalk(dark); type("word"); key(Keys.Control | Keys.Back); key(Keys.Control | Keys.Back); check("Ctrl+Backspace after the last word does not delete the request", !breakIt && p.FieldText == "" && c.Book.Find(dark) != null && p.OpenId == dark);
+                if (c.Book.Undo != null) c.UndoLast(); c.OpenTalk(w2); key(Keys.Control | Keys.Enter); check("after Send now the reply field has the keyboard", !c.Book.Find(w2).Queued && p.OpenId == w2 && p.FieldHasKeyboard);
+
+                desk("three", 1); fail = c.DemoId("Use my"); c.DemoLook(); c.DemoLook(); check("a new result stays new while its row is on the screen", c.Book.Find(fail).News && !breakIt);
+                key(Keys.Escape); check("it counts as seen when the panel closes", !c.Book.Find(fail).News);
+                foreach (double scale in new[] { 1.25, 1.5 })
+                {
+                    desk("scale" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture), scale); total = c.DemoId("The total"); c.OpenTalk(total); send = p.SpotBox("reply"); back = p.SpotBox("list"); size = p.Size; type(new string('x', 1001)); key(Keys.Enter);
+                    check("at " + scale * 100 + " percent they do not move too", (c.DraftOf(total).Error ?? "").Contains("1,000") && p.Size == size && p.SpotBox("reply") == send && p.SpotBox("list") == back && size.Width == (int)(392 * scale));
+                }
+                using (var low = new RequestsForm(c, 1.5, 728)) check("the panel is not higher than a small screen", low.Height <= 728 && !breakIt);
+                p.Dispose();
             }
             catch (Exception e) { Console.WriteLine("FAIL " + e.Message + "\n" + e.StackTrace); fails++; }
             finally { Theme.Force = null; try { Directory.Delete(root, true); } catch (Exception) { } }

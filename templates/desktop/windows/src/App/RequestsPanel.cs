@@ -106,16 +106,17 @@ namespace Telic
     /// </summary>
     class RequestsForm : ToolForm
     {
-        const double W = 392, H = 520, RowH = 56, FootH = 50;
+        const double W = 392, RowH = 56, FootH = 50;
+        readonly double H;                   // 520 points, or less on a low screen
 
         class Spot { public string Key, Label, Tip; public Rectangle R; public Action Act; public Action<bool> Hover; public AccessibleRole Role = AccessibleRole.PushButton; public AccessibleStates State; }
 
         readonly Controller ctl; readonly double scale;
-        readonly Font title, name, normal, strong, small, tiny, badge, tab, word;
+        readonly Font title, name, normal, plain, strong, small, tiny, badge, tab, word;
         readonly ReplyBox field;
         List<Spot> head = new List<Spot>(), body = new List<Spot>(), foot = new List<Spot>();
         string focus, over, down;            // the keys of the spots that Tab is on, that the pointer is on, and that the press began on
-        bool dirty = true;
+        bool dirty = true, typed;           // typed: the field had words since the conversation opened, or since the last send
         int listScroll, talkScroll, top, bottom, content;      // top and bottom: the window of the list or of the talk, in pixels
         Image thumb; string thumbPath;
 
@@ -126,14 +127,14 @@ namespace Telic
         public string OpenId { get; private set; }
         List<Request> requests = new List<Request>(); List<TalkLine> talk = new List<TalkLine>(); Question question; string undo, notice; bool held; int minute;
 
-        public RequestsForm(Controller c, double scale)
+        public RequestsForm(Controller c, double scale, int room)
         {
-            ctl = c; this.scale = scale;
+            ctl = c; this.scale = scale; H = Math.Min(520, Math.Floor(room / scale));
             Text = "Telic requests"; AccessibleName = "Requests"; DoubleBuffered = true; ClientSize = new Size(S(W), S(H));
-            title = Ui.F(16 * scale, true); name = Ui.F(14.5 * scale, true); normal = Ui.F(13.5 * scale, false); strong = Ui.F(13.5 * scale, true); small = Ui.F(12 * scale, false);
+            title = Ui.F(16 * scale, true); name = Ui.F(14.5 * scale, true); normal = Ui.F(13.5 * scale, false); strong = Ui.F(13.5 * scale, true); plain = new Font("Segoe UI Semibold", (float)(13.5 * scale), FontStyle.Regular, GraphicsUnit.Pixel); small = Ui.F(12 * scale, false);
             tiny = Ui.F(11.5 * scale, false); badge = Ui.F(11 * scale, true); tab = Ui.F(12 * scale, true); word = Ui.F(13 * scale, true);
             field = new ReplyBox { BorderStyle = BorderStyle.None, Font = normal, Visible = false, AccessibleName = "Reply" };
-            field.TextChanged += (s, e) => { var d = CurrentDraft; if (d != null && d.Text != field.Text) { d.Text = field.Text; Redraw(); } };
+            field.TextChanged += (s, e) => { typed |= field.TextLength > 0; var d = CurrentDraft; if (d != null && d.Text != field.Text) { d.Text = field.Text; Redraw(); } };
             field.GotFocus += (s, e) => { focus = null; Redraw(); }; field.LostFocus += (s, e) => Redraw();
             Ui.Tip(field, "Enter sends your reply");
             Controls.Add(field);
@@ -183,7 +184,7 @@ namespace Telic
         public void Open(string id)
         {
             Zoom.Hide();
-            OpenId = id; talk = new List<TalkLine>(); question = null; talkScroll = int.MaxValue; focus = null; down = null;
+            OpenId = id; talk = new List<TalkLine>(); question = null; talkScroll = int.MaxValue; focus = null; down = null; typed = false; if (id != null) field.Text = ctl.DraftOf(id).Text;
             if (id != null && RowCursor != null) RowCursor = id;    // only a person who uses the keys sees the frame around a row
             requests = ctl.Book.Requests;
             SyncField(); FocusBest(); Redraw();
@@ -237,9 +238,15 @@ namespace Telic
         /// <summary>The keys of the panel: the ones of the Mac, with Ctrl in place of Command. Tab goes to each button, so none needs the pointer.</summary>
         protected override bool ProcessCmdKey(ref Message m, Keys k)
         {
-            if (PanelKey(k)) { Redraw(); return true; }
+            string was = Here;
+            if (PanelKey(k)) { Redraw(); if (Here != was) Say(); return true; }
             return base.ProcessCmdKey(ref m, k);
         }
+
+        /// <summary>The key of the spot that the keyboard is on: a button after Tab, a row after the arrow keys.</summary>
+        string Here { get { return field.Focused ? null : focus ?? (RowCursor == null || OpenId != null ? null : "row:" + RowCursor); } }
+        /// <summary>Tell a screen reader where the keyboard is now.</summary>
+        void Say() { if (Here == null || !IsHandleCreated) return; Ensure(); int i = All.ToList().FindIndex(s => s.Key == Here); if (i >= 0) AccessibilityNotifyClients(AccessibleEvents.Focus, i); }
 
         bool PanelKey(Keys k)
         {
@@ -257,7 +264,7 @@ namespace Telic
                 else if (code == Keys.B && r.Cleared) ctl.BringBack(new[] { r.Id });
                 else if (code == Keys.Enter && r.Queued) ctl.SendNow(new[] { r.Id });
                 else if (code == Keys.E && r.Queued) ctl.EditNote(r);
-                else if (code == Keys.Back && !CurrentDraft.Typed) ctl.DeleteRequests(new[] { r.Id });      // with words in the field, the key deletes words
+                else if (code == Keys.Back && !typed) ctl.DeleteRequests(new[] { r.Id });      // after words in the field, the key deletes words only: one press too many must not delete the request
                 else return false;
                 return true;
             }
@@ -315,7 +322,7 @@ namespace Telic
         void Go()
         {
             string id = OpenId; ctl.DraftOf(id).Go(t => ctl.ReplyTo(id, t));
-            SyncField(); FocusBest(); Redraw();
+            SyncField(); typed = field.TextLength > 0; FocusBest(); Redraw();
         }
 
         // ---- the pointer ----
@@ -512,7 +519,7 @@ namespace Telic
                     int w = Math.Max(S(18), Wide(g, r.Unread.ToString(), badge) + S(10)); right -= w; var c = new Rectangle(right, y + S(RowH / 2 - 9), w, S(18));
                     Fill(g, c, 9, Theme.Accent); TextRenderer.DrawText(g, r.Unread.ToString(), badge, c, Theme.AccentInk, One | TextFormatFlags.HorizontalCenter); right -= S(8);
                 }
-                TextRenderer.DrawText(g, text, fresh ? strong : normal, new Rectangle(S(38), y + S(8), right - S(38), S(20)), Theme.Ink, One);
+                TextRenderer.DrawText(g, text, fresh ? strong : plain, new Rectangle(S(38), y + S(8), right - S(38), S(20)), Theme.Ink, One);
                 int bx = S(38) + Badge(g, null, k, S(38), y + S(30)) + S(7);
                 TextRenderer.DrawText(g, about, small, new Rectangle(bx, y + S(30), right - bx, S(18)), Theme.Mute, One);
                 if (RowCursor == id) Line(g, new Rectangle(S(2), y + S(2), Width - S(4), S(RowH - 4)), 6, Theme.Accent, 2);
@@ -523,6 +530,7 @@ namespace Telic
         }
         static string Cut(string s, int n) { return s.Length <= n ? s : s.Substring(0, n - 1) + "\u2026"; }
 
+        /// <summary>The buttons for the picked rows and the ones for all rows have other keys: a second Enter on "Send 1" must not send the rest.</summary>
         void DrawFoot(Graphics g, RequestList l)
         {
             int x = Width - S(10), mid = S(H - FootH + 10);
@@ -544,14 +552,14 @@ namespace Telic
             {
                 if (l.Waiting.Count > 0)
                 {
-                    int px = S(10) + FootButton(g, "send", "send", "Send " + l.Waiting.Count + " now", "Send all waiting requests now, without the wait (Ctrl+Enter)", true, S(10), false, () => ctl.SendNow(null));
+                    int px = S(10) + FootButton(g, "sendall", "send", "Send " + l.Waiting.Count + " now", "Send all waiting requests now, without the wait (Ctrl+Enter)", true, S(10), false, () => ctl.SendNow(null));
                     if (!held)
                     {
                         string why = ctl.SendAfter == "0" ? "They wait for you: Send after is set to Only when I press Send" : "They wait while this panel is open"; var p = new Rectangle(px, mid + S(8), S(13), S(13));
                         Glyph(g, "pause", 13, Theme.Mute, p.X + p.Width / 2.0, p.Y + p.Height / 2.0); Add(foot, "pause", p, why, why, null).Role = AccessibleRole.StaticText;
                     }
                 }
-                if (l.Finished.Count > 0) FootButton(g, "clear", "archive", "Clear " + l.Finished.Count + " finished", "Move all finished requests to Cleared now (Ctrl+K). Done ones that you have seen go there by themselves after two minutes.", false, x, true, () => ctl.ClearRequests(Ids(l.Finished)));
+                if (l.Finished.Count > 0) FootButton(g, "clearall", "archive", "Clear " + l.Finished.Count + " finished", "Move all finished requests to Cleared now (Ctrl+K). Done ones that you have seen go there by themselves after two minutes.", false, x, true, () => ctl.ClearRequests(Ids(l.Finished)));
             }
         }
 
@@ -688,7 +696,7 @@ namespace Telic
             public override string Description { get { return s.Tip; } }
             public override AccessibleRole Role { get { return s.Role; } }
             public override Rectangle Bounds { get { return f.RectangleToScreen(s.R); } }
-            public override AccessibleStates State { get { return s.State | (s.Act == null ? 0 : AccessibleStates.Focusable) | (s.Key == f.focus ? AccessibleStates.Focused : 0); } }
+            public override AccessibleStates State { get { return s.State | (s.Act == null ? 0 : AccessibleStates.Focusable) | (s.Key == f.Here ? AccessibleStates.Focused : 0); } }
             public override string DefaultAction { get { return s.Act == null ? null : "Press"; } }
             public override void DoDefaultAction() { if (s.Act != null) { s.Act(); f.Redraw(); } }
         }
@@ -701,6 +709,7 @@ namespace Telic
         public readonly RequestBook Book;
         /// <summary>A made-up store (the pictures and the check): no card, no worker, and no window takes the keyboard from another app.</summary>
         public bool Quiet;
+        public double QuietScale = 1;
         RequestsForm panel;
         readonly Dictionary<string, Draft> drafts = new Dictionary<string, Draft>();     // what the person types, by request
         string editing;                                                                  // the waiting request whose words are in the comment box
@@ -724,8 +733,8 @@ namespace Telic
             var area = Screen.PrimaryScreen.WorkingArea;
             if (panel == null)
             {
-                double sc = Quiet ? 1 : Ui.ScaleAtRect(area);
-                panel = new RequestsForm(this, sc); panel.Location = Quiet ? new Point(-10000, -10000) : new Point(area.Right - panel.Width - Ui.S(12, sc), area.Top + Ui.S(8, sc));
+                double sc = Quiet ? QuietScale : Ui.ScaleAtRect(area);
+                panel = new RequestsForm(this, sc, area.Height - 2 * Ui.S(8, sc)); panel.Location = Quiet ? new Point(-10000, -10000) : new Point(area.Right - panel.Width - Ui.S(12, sc), area.Top + Ui.S(8, sc));
             }
             if (!Quiet && !Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(panel.Bounds)))      // its display is gone
                 panel.Location = new Point(area.Left + (area.Width - panel.Width) / 2, area.Top + (area.Height - panel.Height) / 2);
@@ -762,7 +771,8 @@ namespace Telic
         /// <summary>Change the words of a waiting request, in the comment box.</summary>
         public void EditNote(Request r)
         {
-            CloseRequests();
+            if (comment != null) { comment.ShowError("Finish this one first: send it or cancel it."); if (!Quiet) comment.Activate(); return; }      // its words are not saved yet
+            CloseRequests(); EndPoint("edit");
             var px = StoredPx(r.FirstPart) ?? new Rect(200, 200, 10, 10); var at = new Rectangle((int)px.X, (int)px.Y, (int)px.W, (int)px.H);
             NewComment(at); editing = r.Id; comment.EditWords(r.Part, r.Text); comment.PlaceNear(at);
             if (!Quiet) { comment.Show(); comment.Activate(); comment.FocusWords(); }
@@ -788,7 +798,7 @@ namespace Telic
         {
             try { f(); panel.PanelError = null; panel.Picked.Clear(); if (!stay && panel.OpenId != null) panel.Open(null); }
             catch (Exception ex) { panel.PanelError = ex.Message; }
-            RefreshAll(); if (panel.OpenId == null) panel.FocusBest();
+            RefreshAll(); panel.FocusBest();
             panel.Redraw();
         }
 
