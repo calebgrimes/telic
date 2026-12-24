@@ -55,6 +55,13 @@ namespace Telic
         protected override void OnMouseMove(MouseEventArgs e) { Drag.Move(this, e); base.OnMouseMove(e); }
         protected override void OnMouseUp(MouseEventArgs e) { Drag.Up(); base.OnMouseUp(e); }
         protected override void OnClick(EventArgs e) { if (Drag.Dragging) return; base.OnClick(e); }
+        /// <summary>Windows draws the word of a button that is off in a gray that cannot be read on a dark panel.</summary>
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e); if (Enabled || Text.Length == 0) return;
+            using (var b = new SolidBrush(BackColor)) e.Graphics.FillRectangle(b, ClientRectangle);
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Theme.Mute, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
     }
 
     /// <summary>The picture of a card's spot, large: its own panel beside the card, so the card keeps its size.</summary>

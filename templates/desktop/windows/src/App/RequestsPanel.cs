@@ -184,7 +184,7 @@ namespace Telic
         public void Open(string id)
         {
             Zoom.Hide();
-            OpenId = id; talk = new List<TalkLine>(); question = null; talkScroll = int.MaxValue; focus = null; down = null; typed = false; if (id != null) field.Text = ctl.DraftOf(id).Text;
+            OpenId = id; talk = new List<TalkLine>(); question = null; talkScroll = int.MaxValue; focus = null; down = null; if (id != null) field.Text = ctl.DraftOf(id).Text; typed = id != null && field.TextLength > 0;
             if (id != null && RowCursor != null) RowCursor = id;    // only a person who uses the keys sees the frame around a row
             requests = ctl.Book.Requests;
             SyncField(); FocusBest(); Redraw();
@@ -368,7 +368,7 @@ namespace Telic
         static int Wide(Graphics g, string s, Font f) { return TextRenderer.MeasureText(g, s, f, new Size(int.MaxValue, 100), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width; }
         static Size Tall(Graphics g, string s, Font f, int width) { return TextRenderer.MeasureText(g, s, f, new Size(width, int.MaxValue), Many); }
 
-        static GraphicsPath Rounded(RectangleF r, float tl, float tr, float br, float bl)
+        public static GraphicsPath Rounded(RectangleF r, float tl, float tr, float br, float bl)
         {
             var p = new GraphicsPath();
             p.AddArc(r.X, r.Y, 2 * tl, 2 * tl, 180, 90); p.AddArc(r.Right - 2 * tr, r.Y, 2 * tr, 2 * tr, 270, 90);
@@ -710,6 +710,7 @@ namespace Telic
         /// <summary>A made-up store (the pictures and the check): no card, no worker, and no window takes the keyboard from another app.</summary>
         public bool Quiet;
         public double QuietScale = 1;
+        public int QuietRings;               // how many times a worker was asked for; none is rung
         RequestsForm panel;
         readonly Dictionary<string, Draft> drafts = new Dictionary<string, Draft>();     // what the person types, by request
         string editing;                                                                  // the waiting request whose words are in the comment box

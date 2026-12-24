@@ -201,6 +201,7 @@ namespace Telic
                 click("pick:" + w1); tabTo("send"); key(Keys.Enter); key(Keys.Enter); check("a second Enter on Send 1 does not send the others", c.DemoStore.Queue("desktop").Count == 1 && c.Book.Find(w2).Queued);
                 click("pick:" + fail); tabTo("clear"); key(Keys.Enter); key(Keys.Enter); check("a second Enter on Clear 1 does not clear the others", c.Book.Find(fail).Cleared && c.Book.Requests.Count(r => !r.Cleared && r.State.Finished()) == 4);
                 c.OpenTalk(dark); type("word"); key(Keys.Control | Keys.Back); key(Keys.Control | Keys.Back); check("Ctrl+Backspace after the last word does not delete the request", !breakIt && p.FieldText == "" && c.Book.Find(dark) != null && p.OpenId == dark);
+                type("word"); key(Keys.Escape); c.OpenTalk(dark); key(Keys.Control | Keys.Back); check("the same after the words came back from the draft", !breakIt && p.FieldText == "" && c.Book.Find(dark) != null && p.OpenId == dark);
                 if (c.Book.Undo != null) c.UndoLast(); c.OpenTalk(w2); key(Keys.Control | Keys.Enter); check("after Send now the reply field has the keyboard", !c.Book.Find(w2).Queued && p.OpenId == w2 && p.FieldHasKeyboard);
 
                 desk("three", 1); fail = c.DemoId("Use my"); c.DemoLook(); c.DemoLook(); check("a new result stays new while its row is on the screen", c.Book.Find(fail).News && !breakIt);
@@ -224,6 +225,14 @@ namespace Telic
                 check("an answer that is not saved stays on the card, with the reason", card(legend) != null && card(legend).View.Part("Reply").Text.Length == 501 && (c.DraftOf(legend).Error ?? "").Contains("500"));
                 card(legend).View.Part("Answer Next to the map").Focus(); key(Keys.Enter); check("a choice answers the question and closes the card", c.DemoStore.Questions("desktop")[0].Answer == "Next to the map" && card(legend) == null);
                 desk("hide", 1); legend = c.DemoId("Put the legend"); p.Hide(); card(legend).View.Part("Hide").Focus(); key(Keys.Enter); check("the hide button leaves the question in Requests", card(legend) == null && c.Book.Find(legend).State == RequestState.Asks);
+                desk("late", 1); legend = c.DemoId("Put the legend"); p.Hide(); card(legend).View.Part("Reply").Focus(); type("On top");
+                string row1 = "| " + legend.Split('/')[1] + " | x | ", table = c.DemoStore.LedgerPath("desktop"); Store.WriteAtomic(table, Store.Read(table).Replace(row1 + "WORKING", row1 + "DONE")); c.RefreshAll(); card(legend); int rings = c.QuietRings; bool done = c.Book.Find(legend).State == RequestState.Done;
+                key(Keys.Enter); check("an answer on a card after the request ended is saved, and the worker is rung", done && c.DemoStore.Questions("desktop")[0].Answer == "On top" && c.QuietRings == rings + 1);
+                using (var f = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-10000, -10000), ShowInTaskbar = false }) using (var combo = new TelicCombo(1))
+                {
+                    combo.Items.AddRange(new object[] { "System", "Light", "Dark" }); combo.SelectedIndex = 0; f.Controls.Add(new Label { Text = "Appearance" }); f.Controls.Add(combo); f.Show(); combo.Focus(); key(Keys.Down);
+                    check("a drop-down list in Settings has its name, and the arrow keys change it", combo.AccessibilityObject.Name == "Appearance" && combo.SelectedIndex == 1 && combo.AccessibilityObject.Value == "Light");
+                }
                 using (var low = new RequestsForm(c, 1.5, 728)) check("the panel is not higher than a small screen", low.Height <= 728 && !breakIt);
             }
             catch (Exception e) { Console.WriteLine("FAIL " + e.Message + "\n" + e.StackTrace); fails++; }

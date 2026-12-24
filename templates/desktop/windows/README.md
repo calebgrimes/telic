@@ -22,7 +22,7 @@ This is the Windows build of the desktop surface. The design is shared with the 
 - Write the note. Click Send, or press Ctrl+Enter. Esc leaves point mode and closes the comment box.
 - Drag any Telic panel (a card, Requests, the comment box) by any spot but a text field. A moved card stays where it was put.
 - A chip at the bottom right shows the state with an icon and a word: WAIT (with the seconds left, "paused" or "press Send"), NOT SENT, FOR YOU, WORKING, or a cross with the reason of a failure. Click the chip to open Requests.
-- The notes wait after the last note, for the time in Settings, **Send after**. Point mode, the comment box and an open Requests panel stop the wait. After a send that failed, nothing goes by itself: press Send again.
+- The notes wait after the last note, for the time in Settings, **Send after**. Point mode, the comment box and an open Requests panel stop the wait. After a send that failed, nothing goes by itself until you press Send, or write or change a note.
 - When the wait ends, the notes move to the worker's folder and the app runs `python <kit>/mcp/server.py --wake <surface> --count <n>`. The message holds a count only, never note text.
 - An answer shows as a card next to the part, with the picture of the spot, the part name and app, a state badge (asks, done) and Claude's words. Only a question and a finished change float a card. A progress reply waits in Requests, and so does a card whose part is not on the screen. The tray tip and the tray menu show how many need you.
 - Answer a question with one of its choices, or type in the reply bar. Words that were not saved stay on the card, with the reason. The card and the conversation in Requests share the typed words. A card stays open while you type on it.
@@ -78,7 +78,7 @@ All files sit in `%USERPROFILE%\.config\telic\desktop`. Set `TELIC_DESKTOP_DIR` 
 
 | File | Writer | Use |
 |---|---|---|
-| `settings.json` | you, or the Settings window | `point_key`, `debounce_seconds`, `picture`, `text_excerpt`, `kit_dir`, `card_text`, `dictation_engine`, `dictation_key` |
+| `settings.json` | you, or the Settings window | `point_key`, `debounce_seconds`, `picture`, `text_excerpt`, `kit_dir`, `card_text`, `appearance`, `dictation_engine`, `dictation_key` |
 | `%USERPROFILE%\.telic\settings.json` | the Telic pages, and the Settings window | the shared settings: `kit.pointKey` (it wins over `point_key`), `kit.sendAfter` and `kit.popReplies`. The app reads them again every second. If a new Point key is taken, the old key stays and the chip says why. Set `TELIC_SHARED_SETTINGS` to use another path (tests). |
 | `routes.json` | you (read again within a second of a change) | which app goes to which surface (see `../routes.example.json`) |
 | `app-state.json` | the app | the replies and results that you have seen, and the message about a damaged file until you close it. The form of the older Windows version is read too. |
@@ -111,7 +111,7 @@ Other switches of `TelicDesktop.exe`:
 - Test variables: `TELIC_DESKTOP_DIR`, `TELIC_NO_WAKE=1` (no worker ring, no dialog), `TELIC_KIT`.
 
 ## Known gaps
-- The panels use a flat tinted surface. They do not blur what is behind them as the Mac frost does. The number inputs and the drop-down lists keep Windows colors (dark scrollbars where Windows allows).
+- The panels use a flat tinted surface. They do not blur what is behind them as the Mac frost does. Windows draws the line around an open drop-down list.
 - The overlay, the cards, the hover zoom, a mouse drag, Shift-click, a frame and Esc were run on a real screen with `--shot-test` (1024 x 768 at 100 percent), in the version before Requests. It was not run again since. The test calls the pick and Esc code directly: it sends no real key press and no mouse click on the point-mode overlay (it does send real mouse events for the hover and the drag). Other monitors, other DPI scales and several monitors at once are not checked.
 - Requests and the cards were checked with `--requests-check` and `--panels-png` only, not in daily use.
 - Requests keeps its scale when it moves to a display with another scale. Start Telic again to get the new one.

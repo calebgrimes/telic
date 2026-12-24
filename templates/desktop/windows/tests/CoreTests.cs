@@ -1087,6 +1087,14 @@ namespace Telic
                 var t = new System.Threading.Thread(() => { System.Threading.Thread.Sleep(100); held.Dispose(); }); t.Start(); d.Look(); t.Join();
                 ok(d.Thread(n) == "On it.|" + RequestBook.StopLine && d.Rings() == "desktop", "it arrives: " + d.Thread(n));
             });
+            Case("a message that waits for the file keeps what the server wrote meanwhile", (d, ok) =>
+            {
+                var n = d.Sent(); d.Says(n, "On it."); string path = d.Store.ThreadPath(Desk.Sf, Desk.Id(n));
+                var more = Json.Obj(Json.Parse(File.ReadAllText(path))); Json.Arr(more["messages"]).Add(Json.Dict("id", "a9", "from", "agent", "text", "Half done.", "at", Clock.Iso(d.Now))); var bytes = Limits.Bytes(Json.Write(more));
+                var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                var t = new System.Threading.Thread(() => { System.Threading.Thread.Sleep(25); held.Write(bytes, 0, bytes.Length); held.SetLength(bytes.Length); held.Dispose(); }); t.Start();      // in the first wait of 40 ms
+                d.Store.AddPersonMessage(Desk.Sf, Desk.Id(n), "Bigger"); t.Join(); ok(d.Thread(n) == "On it.|Half done.|Bigger", d.Thread(n));
+            });
             Case("a damaged ends.json does not end a request again", (d, ok) =>
             {
                 Dictionary<string, object> n = d.Sent(), m = d.Sent("more"); d.Row(n, "DONE", "x"); d.Row(m, "DONE", "x"); d.Book.Reply(d.Key(m), "Bigger", null, d.Now); d.Book.Delete(d.Keys(m), d.Now);

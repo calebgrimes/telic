@@ -635,6 +635,7 @@ namespace Telic
         /// <param name="failed">called with the reason when the worker did not hear it, or null</param>
         void Wake(string surface, int count, bool stop, Action<string> failed)
         {
+            if (Quiet) QuietRings++;
             if (NoWake || Quiet) { Log.Write("wake off (TELIC_NO_WAKE=1)"); return; }
             string kit = FindKit();
             if (kit == null) { Say("\u2716 not rung: the kit folder was not found (set kit_dir in settings.json)", true, 15); if (failed != null) failed("no kit folder"); return; }
@@ -796,7 +797,13 @@ namespace Telic
         string CardReply(CardItem i, string words)
         {
             string id = i.Surface + "/" + i.NoteId;
-            try { if (i.Kind == "question") Book.Answer(i.Surface, i.QuestionId, words, DateTime.UtcNow); else Book.Reply(id, words, null, DateTime.UtcNow); }
+            try
+            {
+                var r = i.Kind == "question" ? Book.Find(id) : null;
+                if (r != null) Book.Choose(r, new Question { Id = i.QuestionId }, words, DateTime.UtcNow);      // it also rings when the request ended while the person typed
+                else if (i.Kind == "question") Book.Answer(i.Surface, i.QuestionId, words, DateTime.UtcNow);
+                else Book.Reply(id, words, null, DateTime.UtcNow);
+            }
             catch (Exception ex) { return "Not saved: " + ex.Message; }
             RingWorkers(id); CloseCard(i.Key); RefreshAll();
             return null;

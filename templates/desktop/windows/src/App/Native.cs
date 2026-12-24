@@ -38,6 +38,12 @@ namespace Telic
         /// <summary>The dark scrollbars and drop-down of Windows for one field.</summary>
         public static void ControlLook(IntPtr h, bool dark) { try { SetWindowTheme(h, dark ? "DarkMode_Explorer" : "Explorer", null); } catch (Exception) { } }
 
+        [StructLayout(LayoutKind.Sequential)] struct COMBOBOXINFO { public int size; public RECT item, button; public int state; public IntPtr combo, edit, list; }
+        [DllImport("user32.dll")] static extern bool GetComboBoxInfo(IntPtr combo, ref COMBOBOXINFO i);
+        [DllImport("user32.dll")] static extern bool InvalidateRect(IntPtr h, IntPtr rect, bool erase);
+        /// <summary>Draw the open list of a combo box again.</summary>
+        public static void RedrawList(IntPtr combo) { var i = new COMBOBOXINFO(); i.size = Marshal.SizeOf(i); if (GetComboBoxInfo(combo, ref i)) InvalidateRect(i.list, IntPtr.Zero, false); }
+
         [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
         [DllImport("user32.dll", SetLastError = true)] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);
