@@ -98,6 +98,9 @@ namespace Telic
             Quote(sb, Convert.ToString(o, CultureInfo.InvariantCulture));
         }
 
+        /// <summary>One text, as JSON.stringify writes it.</summary>
+        public static string Quote(string s) { var sb = new StringBuilder(); Quote(sb, s); return sb.ToString(); }
+
         static void Quote(StringBuilder sb, string s)
         {
             sb.Append('"');
@@ -110,6 +113,8 @@ namespace Telic
                     case '\n': sb.Append("\\n"); break;
                     case '\r': sb.Append("\\r"); break;
                     case '\t': sb.Append("\\t"); break;
+                    case '\b': sb.Append("\\b"); break;
+                    case '\f': sb.Append("\\f"); break;
                     default:
                         if (c < 0x20) sb.Append("\\u").Append(((int)c).ToString("x4"));
                         else sb.Append(c);
