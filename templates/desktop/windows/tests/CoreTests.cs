@@ -638,6 +638,12 @@ namespace Telic
                 st.Appearance = ""; st.Save(f);
                 Check("settings: System leaves no appearance key", !Json.Obj(Json.Parse(File.ReadAllText(f))).ContainsKey("appearance"));
                 Check("settings: an unknown appearance is ignored", Settings.FromJson("{\"appearance\":\"sepia\"}").Appearance == "");
+                File.WriteAllText(f, "{\"kit_dir\":\"C:/kit\",\"agent\":\"gemini\",\"agent_folder\":\"C:\\\\Projects\\\\my-website\"}");
+                st = Settings.FromJson(File.ReadAllText(f)); st.Picture = false; st.Save(f); back = Settings.FromJson(File.ReadAllText(f));
+                Check("settings: a save of another setting keeps the AI and its project", back.Agent == "gemini" && back.AgentFolder == "C:\\Projects\\my-website" && !back.Picture);
+                st.Agent = null; st.Save(f); var o = Json.Obj(Json.Parse(File.ReadAllText(f)));
+                Check("settings: Claude leaves no agent key, and the project stays", !o.ContainsKey("agent") && Json.Str(o, "agent_folder") == "C:\\Projects\\my-website");
+                Check("settings: claude, an empty text and a number are Claude", new[] { "\"claude\"", "\"\"", "3" }.All(x => Settings.FromJson("{\"agent\":" + x + "}").Agent == null));
             }
             finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
         }
