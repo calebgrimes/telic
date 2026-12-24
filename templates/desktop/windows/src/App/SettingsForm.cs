@@ -114,8 +114,7 @@ namespace Telic
 
         ComboBox Combo(params string[] items)
         {
-            var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Font = Ui.F(14 * scale, false), FlatStyle = FlatStyle.Flat };
-            Ui.Field(c);
+            var c = new TelicCombo(scale);
             c.Items.AddRange(items);
             c.SelectedIndexChanged += (s, e) => Changed();
             return c;

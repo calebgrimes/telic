@@ -26,6 +26,7 @@ namespace Telic
             }
             int n = 0;
             var mic = PointKey.Parse("Ctrl+Alt+D");
+            var list = new Bitmap(388, 144, PixelFormat.Format24bppRgb);      // an open list, light and dark: the items by the code that draws them; Windows draws the line around the list
             try
             {
                 foreach (bool dark in new[] { false, true })
@@ -50,10 +51,17 @@ namespace Telic
                     }
                     n += RequestsPng(dir, mode, pic);
                     Snap(new SettingsForm(this), dir, "settings", mode); n++;
+                    using (var open = new TelicCombo(1)) using (var on = new Panel { Size = new Size(184, 144) })
+                    {
+                        open.Items.AddRange(new object[] { "Normal (20 s)", "5 s", "15 s", "30 s", "60 s", "Only when I press Send" }); open.SelectedIndex = 0;
+                        on.Paint += (a, e) => { for (int i = 0; i < 6; i++) open.DrawOne(e.Graphics, new Rectangle(0, i * 24, 184, 24), i, i == 2); };
+                        on.DrawToBitmap(list, new Rectangle(dark ? 204 : 0, 0, 184, 144));
+                    }
                 }
+                list.Save(Path.Combine(dir, "settings-list.png"), ImageFormat.Png); n++;
             }
             catch (Exception ex) { Console.Error.WriteLine("✖ " + ex.Message + "\n" + ex.StackTrace); return 1; }
-            finally { Theme.Force = null; }
+            finally { Theme.Force = null; list.Dispose(); }
             Console.WriteLine("✔ wrote " + n + " pictures to " + dir);
             return 0;
         }

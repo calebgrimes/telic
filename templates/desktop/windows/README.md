@@ -111,7 +111,7 @@ Other switches of `TelicDesktop.exe`:
 - Test variables: `TELIC_DESKTOP_DIR`, `TELIC_NO_WAKE=1` (no worker ring, no dialog), `TELIC_KIT`.
 
 ## Known gaps
-- The panels use a flat tinted surface. They do not blur what is behind them as the Mac frost does. The number inputs and the drop-down lists keep Windows colors (dark scrollbars where Windows allows).
+- The panels use a flat tinted surface. They do not blur what is behind them as the Mac frost does. Windows draws the line around an open drop-down list.
 - The overlay, the cards, the hover zoom, a mouse drag, Shift-click, a frame and Esc were run on a real screen with `--shot-test` (1024 x 768 at 100 percent), in the version before Requests. It was not run again since. The test calls the pick and Esc code directly: it sends no real key press and no mouse click on the point-mode overlay (it does send real mouse events for the hover and the drag). Other monitors, other DPI scales and several monitors at once are not checked.
 - Requests and the cards were checked with `--requests-check` and `--panels-png` only, not in daily use.
 - Requests keeps its scale when it moves to a display with another scale. Start Telic again to get the new one.

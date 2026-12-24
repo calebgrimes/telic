@@ -368,7 +368,7 @@ namespace Telic
         static int Wide(Graphics g, string s, Font f) { return TextRenderer.MeasureText(g, s, f, new Size(int.MaxValue, 100), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width; }
         static Size Tall(Graphics g, string s, Font f, int width) { return TextRenderer.MeasureText(g, s, f, new Size(width, int.MaxValue), Many); }
 
-        static GraphicsPath Rounded(RectangleF r, float tl, float tr, float br, float bl)
+        public static GraphicsPath Rounded(RectangleF r, float tl, float tr, float br, float bl)
         {
             var p = new GraphicsPath();
             p.AddArc(r.X, r.Y, 2 * tl, 2 * tl, 180, 90); p.AddArc(r.Right - 2 * tr, r.Y, 2 * tr, 2 * tr, 270, 90);

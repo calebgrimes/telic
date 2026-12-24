@@ -224,6 +224,11 @@ namespace Telic
                 check("an answer that is not saved stays on the card, with the reason", card(legend) != null && card(legend).View.Part("Reply").Text.Length == 501 && (c.DraftOf(legend).Error ?? "").Contains("500"));
                 card(legend).View.Part("Answer Next to the map").Focus(); key(Keys.Enter); check("a choice answers the question and closes the card", c.DemoStore.Questions("desktop")[0].Answer == "Next to the map" && card(legend) == null);
                 desk("hide", 1); legend = c.DemoId("Put the legend"); p.Hide(); card(legend).View.Part("Hide").Focus(); key(Keys.Enter); check("the hide button leaves the question in Requests", card(legend) == null && c.Book.Find(legend).State == RequestState.Asks);
+                using (var f = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-10000, -10000), ShowInTaskbar = false }) using (var combo = new TelicCombo(1))
+                {
+                    combo.Items.AddRange(new object[] { "System", "Light", "Dark" }); combo.SelectedIndex = 0; f.Controls.Add(new Label { Text = "Appearance" }); f.Controls.Add(combo); f.Show(); combo.Focus(); key(Keys.Down);
+                    check("a drop-down list in Settings has its name, and the arrow keys change it", combo.AccessibilityObject.Name == "Appearance" && combo.SelectedIndex == 1 && combo.AccessibilityObject.Value == "Light");
+                }
                 using (var low = new RequestsForm(c, 1.5, 728)) check("the panel is not higher than a small screen", low.Height <= 728 && !breakIt);
             }
             catch (Exception e) { Console.WriteLine("FAIL " + e.Message + "\n" + e.StackTrace); fails++; }
