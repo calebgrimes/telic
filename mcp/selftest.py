@@ -814,7 +814,8 @@ def second_ring_checks(check, patch=None):
     for _ in range(150):  # each line starts a turn; end the turn, so the other ring can go
         if all(x.poll() is not None for x in both):
             break
-        if json.loads(agents.read_text() or "[]")[0].get("state") == "working":
+        rows = json.loads(agents.read_text() or "[]")  # without the lock the list can be empty here
+        if rows and rows[0].get("state") == "working":
             worker("done", "idle")
         time.sleep(0.2)
     res = [end(x, 5) for x in both]
