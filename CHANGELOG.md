@@ -2,8 +2,10 @@
 
 ## Unreleased
 - **The second note reaches the worker (Windows).** A worker whose turn has ended gets the next note at once, in the same session. Before, the note was lost: Claude Code on Windows shows such a worker as "done" or "idle", and the wake took it for busy.
-- **A busy worker (Windows):** the wake stays until the turn ends and then sends the line. If the turn does not end in 15 minutes, the wake ends with an error that the app shows.
-- **One worker, no copies (Windows).** The wake waits until the old program has closed before it resumes the session, and two wakes at the same moment take turns.
+- **A busy worker (Windows):** the wake stays until the turn ends and then sends the line. If the turn does not end in 15 minutes, the wake ends with an error that the app shows. A line that the worker's own tools queued goes too, after their session has ended.
+- **A handed-off note that does not arrive says so (Mac and Windows).** If the other project's worker waits on a question or cannot be reached, the wake ends with an error that names the note. Before, the note counted as sent. In `collect_notes` and `answers` it is in `not_delivered`.
+- **`--if-running` never starts a worker (Mac and Windows),** also when the worker goes away while the line waits.
+- **One worker, no copies (Windows).** The wake waits until the old program has closed before it resumes the session, and two wakes at the same moment take turns: the second one goes only after the worker has started on the first.
 
 ## 0.34.1 (2026-12-24)
 Telic Desktop for Windows gets the ticket queue. Now every part of Telic has it.

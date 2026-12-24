@@ -200,7 +200,9 @@ def call_tool(config, name, a):
     if name in ("read_note", "forward", "route"):
         return hand_off(surfaces, s, ad, name, a)
     if name in ("collect_notes", "answers") and s["adapter"] == "desktop":
-        auto_forward(surfaces, s, ad)  # notes on a learned route and replies on handed-off notes go to their owner first
+        failed = []
+        auto_forward(surfaces, s, ad, failed=failed)  # notes on a learned route and replies on handed-off notes go to their owner first
+        return {**(ad.collect() if name == "collect_notes" else ad.answers()), **({"not_delivered": failed} if failed else {})}
     if name == "collect_notes":
         return ad.collect()
     if name == "ask":
@@ -245,18 +247,22 @@ def call_tool(config, name, a):
         msg = text_arg(a, "message", limit=2000)
         if msg.lstrip().startswith("-"):
             raise ToolError("message must not start with '-': the claude command would read it as an option.")
-        claude = doorbell.find_claude()
-        if not claude and doorbell.agent_id(s) == "claude":
-            raise ToolError("The claude command was not found on this computer.")
-        action, detail = doorbell.wake_worker(claude, s, msg, doorbell.brief(s, 0, first=msg))
-        if action == "error":
-            raise ToolError(f"{s['name']}: {detail}")
-        if action == "unreached":
-            raise ToolError(f"{s['name']}: worker {detail} runs, but the message did not reach it.")
-        note = {"held": "The worker waits on a question, so nothing was typed. Try again later.",
-                "running": "The agent runs and has no attach, so no line was sent. It reads new notes with collect_notes."}
-        return {"action": action, "worker_session": detail, **({"message": note[action]} if action in note else {})}
+        return ring(s, msg)
     raise ToolError(f"No tool named {name}.")
+
+
+def ring(s, msg, start=True):
+    claude = doorbell.find_claude()
+    if not claude and doorbell.agent_id(s) == "claude":
+        raise ToolError("The claude command was not found on this computer.")
+    action, detail = doorbell.wake_worker(claude, s, msg, doorbell.brief(s, 0, first=msg), start)
+    if action == "error":
+        raise ToolError(f"{s['name']}: {detail}")
+    if action == "unreached":
+        raise ToolError(f"{s['name']}: worker {detail} runs, but the message did not reach it.")
+    note = {"held": "The worker waits on a question, so nothing was typed. Try again later.",
+            "running": "The agent runs and has no attach, so no line was sent. It reads new notes with collect_notes."}
+    return {"action": action, "worker_session": detail, **({"message": note[action]} if action in note else {})}
 
 
 # ---- hand-off (desktop surfaces) ---------------------------------------------------
@@ -292,14 +298,14 @@ def forward_target(surfaces, s, ad, project):
             "record": str(home / "worker-kit.json"), "model": s.get("model"), "brief": s.get("forward_brief") or FORWARD_BRIEF}
 
 
-def send_on(s, t, ids, why):
+def send_on(s, t, ids, why, start=True):
     """Ring the owner's worker with a line of ids only (never note text)."""
     line = (f"{why}: note{'s' if len(ids) != 1 else ''} {', '.join(ids)} on surface {s['id']}. "
             f"Call read_note (surface {s['id']}) for each, reply on it, do the work in this folder, then mark_done on surface {s['id']}.")
     claude = doorbell.find_claude()
     if not claude and doorbell.agent_id(t) == "claude":
         raise ToolError("The claude command was not found on this computer.")
-    action, detail = doorbell.wake_worker(claude, t, line, doorbell.brief(t, 0, first=line))
+    action, detail = doorbell.wake_worker(claude, t, line, doorbell.brief(t, 0, first=line), start)
     if action == "error":
         raise ToolError(f"{t['name']}: {detail}")
     return {"action": action, "worker": t["worker"], "worker_session": detail, "project": t["project"]}
@@ -309,10 +315,11 @@ def owner_of(surfaces, s, ad, rec):
     return forward_target(surfaces, s, ad, rec["project"])
 
 
-def auto_forward(surfaces, s, ad, running=False):
+def auto_forward(surfaces, s, ad, running=False, failed=None):
     """Before the dispatcher sees anything: new notes that match a learned line, and the person's new replies on
     handed-off notes, go to their owner. Returns how many notes went. A failure leaves the note for the dispatcher.
-    running: only replies, and only for an owner that runs (--if-running). A reply on a deleted note always goes that way."""
+    running: only replies, and only for an owner that runs (--if-running). A reply on a deleted note always goes that way.
+    failed: a list that gets one line for each owner that did not hear: its notes are taken, so nobody else would tell."""
     went, by = 0, {}
     lines = [] if running else ad.routes()
     for n in ad.new_notes() if lines else []:
@@ -336,12 +343,24 @@ def auto_forward(surfaces, s, ad, running=False):
             taken = ad.claim(got["new"])
             if taken:
                 ad.record_forward(taken, t["project"], t["worker"])
-                send_on(s, t, taken, "A learned route sends you new notes")
-            if got["reply"]:
-                send_on(s, t, got["reply"], "The person replied on notes you own")
-            went += len(taken) + len(got["reply"])
-        except (ToolError, OSError):
-            continue  # shortcut: the dispatcher then gets the new note; a reply taken here is still in the thread for read_note
+        except (ToolError, OSError) as e:
+            if got["reply"] and failed is not None:
+                failed.append(f"Note {', '.join(got['reply'])} did not reach its worker: {e}")
+            continue  # the dispatcher then gets the new notes
+        for ids, why in ((taken, "A learned route sends you new notes"), (got["reply"], "The person replied on notes you own")):
+            if not ids:
+                continue
+            stop_only = all(i in gone for i in ids)
+            try:
+                action = send_on(s, t, ids, why, start=not running and not stop_only)["action"]
+                bad = {"held": "it waits on a question", "unreached": "the message did not go through",
+                       "not-running": "" if stop_only else "it stopped running"}.get(action)
+            except (ToolError, OSError) as e:
+                bad = str(e)
+            if not bad:
+                went += len(ids)
+            elif failed is not None:
+                failed.append(f"Note {', '.join(ids)} did not reach {t['worker']}: {bad}. Send it again later (the forward tool, or a reply on the note).")
     return went
 
 
@@ -459,23 +478,24 @@ def handle(config, m):
         reply(mid, error={"code": -32601, "message": f"Method not found: {method}"})
 
 
-def one_shot(a):
-    """--wake: hand off what has an owner, then ring the surface's worker for the rest. Returns the result to print."""
+def one_shot(a, failed):
+    """--wake: hand off what has an owner, then ring the surface's worker for the rest. Returns the result to print;
+    failed gets a line for each hand-off that did not arrive."""
     surfaces = load_surfaces(a.config)
     s = find_surface(surfaces, a.wake)
     n = max(1, min(a.count, 1000))
     if s["adapter"] == "desktop":
         ad = ADAPTERS["desktop"](s)
-        went = auto_forward(surfaces, s, ad, a.if_running)
+        went = auto_forward(surfaces, s, ad, a.if_running, failed)
         left = len(ad.new_notes())
-        if went and not left and not ad.replies_waiting(stops=a.if_running):
+        if (went or failed) and not left and not ad.replies_waiting(stops=a.if_running):
             return {"action": "handed-off", "notes": went}
         if went:
             n = max(1, left)
     if a.if_running and not doorbell.can_hear(doorbell.find_claude(), s):
         return {"action": "not-running"}
     line = f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes, then call answers: the person can have answered a question."
-    return call_tool(a.config, "wake", {"surface": s["id"], "message": line})
+    return ring(s, line, start=not a.if_running)
 
 
 def main(argv=None):
@@ -487,20 +507,23 @@ def main(argv=None):
     ap.add_argument("--if-running", action="store_true", help="with --wake: ring only a worker that runs; never start one (the overlay uses it for a deleted note)")
     a = ap.parse_args(argv)
     if a.wake:
+        failed, out = [], {}
         try:
-            out = one_shot(a)
-            late = doorbell.wait_queued()  # a busy worker (Windows): this program is the one that waits, so it stays until the line is sent
-            bad = next((r for r in late if r[0] in ("unreached", "error", "held")), None)
-            if bad:
-                raise ToolError(f"The worker did not hear it: it was busy or could not be reached ({bad[0]}, {bad[1]}).")
-            if out.get("action") == "queued":
-                out.update(action=late[-1][0], worker_session=late[-1][1], waited=True)
-            print(json.dumps(out, ensure_ascii=False))
+            out = one_shot(a, failed)
         except ToolError as e:
-            print(json.dumps({"error": str(e)}, ensure_ascii=False))
-            print(str(e), file=sys.stderr)  # the overlay shows this line
+            failed.append(str(e))
+        late = doorbell.wait_queued()  # a busy worker (Windows): this program is the one that waits, also when another ring failed
+        failed += [f"The worker did not hear it: it was busy or could not be reached ({r[0]}, {r[1]})."
+                   for r in late if r[0] in ("unreached", "error", "held")]
+        if failed:
+            print(json.dumps({"error": " ".join(failed)}, ensure_ascii=False))
+            print(" ".join(failed), file=sys.stderr)  # the overlay shows this line
             sys.exit(1)
+        if out.get("action") == "queued":
+            out.update(action=late[-1][0], worker_session=late[-1][1], waited=True)
+        print(json.dumps(out, ensure_ascii=False))
         return
+    doorbell.DETACH = True
     OUT, sys.stdout = sys.stdout, sys.stderr  # stdout is for JSON-RPC only: a stray print goes to stderr
     for line in sys.stdin:
         if not line.strip():
