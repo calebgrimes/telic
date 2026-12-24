@@ -83,7 +83,7 @@ export function aiRuns(check, c, linkText) {
     [...start(), ...use("gemini"), N("n-1", "Shorten this"), ...send, says("n-1", "READY"), "wait=3500", js(`window.__b0 = __bg.length`), end, tick, live("busy"), "click=#reqBtn", "wait=1500", js(`window.__b1 = [__bg.length, ${row("n-1")}.textContent, ${md}.includes("| WORKING |")].join()`), "click=#rqX", tick,
       js(`__mem[${mdAt}] = ${md}.replace("| WORKING |", "| DONE abc1234 |")`), "wait=2500",
       check(AI_NAMES.done, `__b0 === 0 && __b1 === "1,With Claude,true" && __bg.length === 1 && !__pty.join("").includes("already made") && ["Gemini already made this change in a copy", ${dir}, "Note n-1: Shorten this"].every((v) => __bg[0].includes(v)) && ${uids("ended")} === "n-1"`),
-      ...(c.kind === "site" ? [check(AI_NAMES.nogitrun, `__bg[0].includes("commit " + "ab12".repeat(10)) && __bg[0].includes("Run no git command and no script in that folder") && !/git (status|diff)/.test(__bg[0])`)] : []),
+      ...(c.kind === "site" ? [check(AI_NAMES.nogitrun, `__bg[0].includes("commit " + "ab12".repeat(10)) && __bg[0].includes("Run no git command and no script in that folder") && __bg[0].includes("nothing with the name .git") && !/git (status|diff)/.test(__bg[0])`)] : []),
       js(`(window.__agents = [], __mem[${mdAt}] = "# L\\n\\nintro\\n\\n## Rows\\n| # | Request | Status | Where |\\n|---|---|---|---|\\n| 7 | old | DONE | x |\\n\\n## Notes\\nkeep me\\n")`), N("n-2", "Make it bold", 1), ...send,
       check(AI_NAMES.row, `${md} === "# L\\n\\nintro\\n\\n## Rows\\n| # | Request | Status | Where |\\n|---|---|---|---|\\n| 7 | old | DONE | x |\\n| n-2 | Make it bold | WORKING | |\\n\\n## Notes\\nkeep me\\n"`)],
     // 3: a question, a lost request, a delete, a change that Claude left
