@@ -134,6 +134,24 @@ struct PanelHead<Right: View>: View {
     }
 }
 
+extension Request {
+    /// The look of its state, with the name of the AI that has it.
+    var look: (ico: Ico, word: String, color: Color, tip: String) {
+        let l = state.look; if ai == "claude" { return l }
+        let n = AgentLinks.named(ai).name
+        return (l.ico, l.word.replacingOccurrences(of: "Claude", with: n), l.color, l.tip.replacingOccurrences(of: "Claude", with: n))
+    }
+}
+
+/// Who wrote it: Telic's own mark for Claude, the AI's plain mark for another AI.
+struct WorkerMark: View {
+    var id: String; var scale: CGFloat = 1
+    var body: some View {
+        let a = AgentLinks.named(id)
+        if id == "claude" { TelicMark(scale: scale).help("Claude") } else { AgentMark(a: a, size: 19 * scale).help(a.name) }
+    }
+}
+
 /// How each state looks: an icon, a word, a color, and what it means. The words are the ones of the Telic pages.
 extension RequestState {
     var look: (ico: Ico, word: String, color: Color, tip: String) {
@@ -158,7 +176,7 @@ struct StatusLine: Equatable {
 struct CardItem: Identifiable, Equatable {
     var id: String; var kind: CardKind; var surface: String; var note: String
     var text: String; var choices: [String] = []; var question: String = ""
-    var part = ""; var app = ""; var you = ""; var shot: URL? = nil; var word = ""   // what the card answers: the part, its app, the person's note, its picture
+    var part = ""; var app = ""; var you = ""; var shot: URL? = nil; var word = ""; var ai = "claude"   // what the card answers: the part, its app, the person's note, its picture
 }
 
 final class Model: ObservableObject {
@@ -275,7 +293,7 @@ struct CommentView: View {
                     HStack(spacing: 6) { Text(m.editing ? "Save" : "Add"); Text("⌘↩").font(.system(size: 11, weight: .semibold)).opacity(0.75) }
                 }
                 .keyboardShortcut(.return, modifiers: .command).buttonStyle(PrimaryStyle())
-                .help(m.editing ? "Save the note (Command+Return)" : "Add it to Requests (Command+Return). It goes to Claude when the wait ends.")
+                .help(m.editing ? "Save the note (Command+Return)" : "Add it to Requests (Command+Return). It goes to your AI when the wait ends.")
                 .accessibilityLabel(m.editing ? "Save" : "Add")
             }
         }
@@ -358,6 +376,7 @@ struct CardView: View {
     var size = CardTextSize.system     // the person's text size choice: every font, the width and the picture grow with it
     var mic: (() -> Void)? = nil       // the dictation button; nil hides it (no engine or no key chosen in Settings)
     var zoom: (NSImage?) -> Void = { _ in }   // the pointer enters (image) or leaves (nil) the small picture: the controller shows or hides the large one
+    var who: String { AgentLinks.named(item.ai).name }
     static let sky = Theme.accent
     let mute = Theme.mute
     var word: String { item.word }
@@ -377,7 +396,7 @@ struct CardView: View {
                 }
                 Spacer(minLength: 4)
                 Badge(ico: badge.ico, word: badge.word, color: badge.color,
-                      tip: badge.word == "done" ? "Done: Claude finished this change" : item.kind == .question ? "Claude asks you a question" : "Working: Claude has this note", size: s)
+                      tip: badge.word == "done" ? "Done: \(who) finished this change" : item.kind == .question ? "\(who) asks you a question" : "Working: \(who) has this note", size: s)
                 if item.kind != .done {
                     Button(action: dismiss) { TIcon(.cancel, s - 2) }.buttonStyle(GhostStyle(size: s + 11))
                         .help(item.kind == .question ? "Hide this card. The question waits in Requests." : "Close this card. The conversation stays in Requests.").accessibilityLabel("Hide")
@@ -389,7 +408,7 @@ struct CardView: View {
                     .help("Your note").accessibilityLabel("Your note: \(item.you)")
             }
             HStack(alignment: .top, spacing: 8) {
-                TelicMark(scale: k).padding(.top, 2)
+                WorkerMark(id: item.ai, scale: k).padding(.top, 2)
                 ScrollView { Text(item.kind == .question ? item.question : item.text).font(.system(size: p)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                     .frame(maxHeight: 150 * k).fixedSize(horizontal: false, vertical: true)
             }
@@ -427,7 +446,7 @@ struct CardView: View {
         HStack(spacing: 8) {
             TIcon(.reply, s + 1).foregroundStyle(Theme.ink)
             TextField(item.kind == .question ? (item.choices.isEmpty ? "Your answer" : "Or type an answer") : item.kind == .done ? "Not right? Reply" : "Reply",
-                      text: $box.text).textFieldStyle(.plain).font(.system(size: p)).onSubmit(go).help("Write back to Claude. Return sends.")
+                      text: $box.text).textFieldStyle(.plain).font(.system(size: p)).onSubmit(go).help("Write back to \(who). Return sends.")
             if let mic {
                 Button(action: mic) { TIcon(.mic, p - 1) }.buttonStyle(GhostStyle(size: p + 11))
                     .help("Dictate your reply with your dictation app").accessibilityLabel("Dictate")
@@ -529,6 +548,7 @@ final class SettingsModel: ObservableObject {
 struct SettingsView: View {
     @ObservedObject var s: SettingsModel
     @ObservedObject var p: PermissionModel
+    @ObservedObject var agents: AgentsModel
     var record: () -> Void
     var reset: () -> Void
     var changed: () -> Void
@@ -536,9 +556,15 @@ struct SettingsView: View {
     var recordDict: () -> Void = {}
     var setApp: (String, String, AppAccess?) -> Void = { _, _, _ in }
     var running: () -> [(bundle: String, name: String)] = { [] }
-    var body: some View {
+    var body: some View { if agents.open { AgentsView(m: agents) } else { main } }
+    var main: some View {
         VStack(alignment: .leading, spacing: 12) {
             PanelHead(title: "Settings", line: "Telic Desktop · hover a row to see what it does", ico: .settings, tip: "Telic settings. They save as you change them.") { EmptyView() }
+            let c = agents.worker
+            do {
+                group { Button { agents.one = nil; agents.open = true } label: { AgentRow(a: c, m: agents, sub: c.by, title: "\(c.name) does the work") }.buttonStyle(.plain) }
+                    .help("Who does the work: see each AI and check its link")
+            }
             group {
                 row("Point key", "Press this key over any app to point at a part. It is the same key in every Telic page.") {
                     Button(action: record) {
@@ -567,7 +593,7 @@ struct SettingsView: View {
                         .accessibilityLabel("Pop up replies")
                 }
                 line
-                row("Picture of the part", "A small picture of the part goes with the note. It stays on this Mac. It needs Screen Recording.") {
+                row("Picture of the part", "A small picture of the part goes with the note, to the AI that does the work. It needs Screen Recording.") {
                     Toggle("", isOn: $s.picture).labelsHidden().toggleStyle(.switch).tint(Theme.accent).onChange(of: s.picture) { changed() }
                         .accessibilityLabel("Picture of the part")
                 }

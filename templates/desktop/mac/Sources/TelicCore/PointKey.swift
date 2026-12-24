@@ -127,6 +127,8 @@ public struct Settings: Codable, Equatable {
     public var appearance: String?     // "light" or "dark"; nil: follow the Mac (System)
     public var app_default: String?    // AppAccess for apps with no rule; nil: "full"
     public var app_rules: [AppRule]?   // one rule per app, by bundle id
+    public var agent: String?          // the AI that does the work; nil: Claude
+    public var agent_folder: String?   // the one project that this AI gets a copy of (mcp/other_ai.py reads both)
     public init() {}
     /// What Telic may take from this app. The global picture and text switches still apply on top.
     public func access(_ bundle: String?) -> AppAccess {

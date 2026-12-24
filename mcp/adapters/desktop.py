@@ -19,10 +19,12 @@ reads it with read_note and answers on this surface. Two more files:
                             so later notes from that app go to that project at once, without the dispatcher
 Read protocol/desktop.md.
 """
+import contextlib
 import json
 import os
 import pathlib
 import re
+import time
 
 from . import ToolError, now_iso, write_atomic
 from .blender import Blender
@@ -32,8 +34,39 @@ def desktop_dir():
     return pathlib.Path(os.environ.get("TELIC_DESKTOP_DIR") or "~/.config/telic/desktop").expanduser()
 
 
+@contextlib.contextmanager
+def locked(f, wait=True):
+    """One holder at a time, on Mac and Windows. The system drops the lock when the process ends. Gives False when wait is off and it is taken."""
+    f.parent.mkdir(parents=True, exist_ok=True)
+    with open(f, "a+b") as h:
+        got = False
+        while not got:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    h.seek(0)
+                    msvcrt.locking(h.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                got = True
+            except OSError:
+                if not wait:
+                    break
+                time.sleep(0.05)
+        yield got
+
+
 class Desktop(Blender):
     name = "desktop"
+
+    def ledger_lock(self):
+        """changes.md is written whole, and more than one process writes it: read it and write it inside this lock."""
+        return locked(self.kit / "ledger.lock")
+
+    def add_working_rows(self, notes):
+        with self.ledger_lock():
+            return super().add_working_rows(notes)
 
     @property
     def store(self):
@@ -79,7 +112,8 @@ class Desktop(Blender):
         now = now_iso()
         write_atomic(f, json.dumps({**old, **{i: {"at": now, "count": count(i) + 1} for i in ids}}, indent=1))
         try:
-            return super().mark_done(ids, commit, assumed, summary)
+            with self.ledger_lock():
+                return super().mark_done(ids, commit, assumed, summary)
         except Exception:
             write_atomic(f, json.dumps(old, indent=1))
             raise
@@ -90,15 +124,16 @@ class Desktop(Blender):
             return set()
         try:
             gone = {str(n.get("id")) for n in self.saved() if isinstance(n, dict) and n.get("status") == "dropped"}
-            rows, lines = self.rows()
-            got = set()
-            for i, c in rows:
-                if c[0] in ids - gone and c[2].upper().startswith(("DONE", "FAIL", "DROPPED")):
-                    c[2] = "WORKING"
-                    lines[i] = "| " + " | ".join(c) + " |"
-                    got.add(c[0])
-            if got:
-                write_atomic(self.ledger, "\n".join(lines))
+            with self.ledger_lock():
+                rows, lines = self.rows()
+                got = set()
+                for i, c in rows:
+                    if c[0] in ids - gone and c[2].upper().startswith(("DONE", "FAIL", "DROPPED")):
+                        c[2] = "WORKING"
+                        lines[i] = "| " + " | ".join(c) + " |"
+                        got.add(c[0])
+                if got:
+                    write_atomic(self.ledger, "\n".join(lines))
             return got
         except (OSError, ToolError):
             return set()  # the reply is marked as read already, so the worker must still get it
@@ -178,7 +213,7 @@ class Desktop(Blender):
         seen_f = self.threads / ".seen"
         seen = set(seen_f.read_text().split()) if seen_f.is_file() else set()
         for f in sorted(self.threads.glob("*.json")) if self.threads.is_dir() else []:
-            if f.stem in gone:
+            if f.stem in gone or f.stem in self.held:
                 continue
             try:
                 msgs = json.loads(f.read_text())["messages"]

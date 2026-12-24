@@ -40,11 +40,11 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>TelicDesktop</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>1</string>
-  <key>CFBundleShortVersionString</key><string>0.34.1</string>
+  <key>CFBundleShortVersionString</key><string>0.35.0</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>NSScreenCaptureUsageDescription</key><string>Telic takes a small picture of the part you point at, and keeps it on this computer.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>Telic takes a small picture of the part you point at. It goes with your note to the AI that you chose.</string>
 </dict></plist>
 PLIST
 # Sign with the local key from scripts/make-signing-key.sh if this Mac has it: one signature for every

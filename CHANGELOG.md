@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.35.0 (2026-12-24)
+The owner's words: "people need to be able to choose which one they want."
+- **Telic Desktop for the Mac shows who does the work.** The top row of Settings opens the same list as in the Telic pages: Claude, Codex, Gemini, and any AI that you linked, with its link state and Check link.
+- **You choose the AI and one project.** The page of the AI has three rows that say what leaves the Mac: your notes and replies (with the app, the window, the page address and the text of the part), the picture of the part, and a copy of one project. Claude stays the start choice.
+- **Another AI works in a copy of the last commit, never in your folder.** A folder with many projects is refused. Claude checks each change and puts it in. With no Claude on the Mac, a card asks you.
+- **Requests, messages and cards show the name and the mark of the AI that has the note.** Your reply goes to the AI that has it.
+- **A private project is your choice.** Telic does not know what is in a project. It says what goes out, and it does not stop you.
+- **You can change the choice at any time.** A note that waits follows the new choice. The note that the AI works on now stays with it.
+- **"Put it in" is careful.** It never writes over a file that you changed and did not commit. It does not go in during a merge that you did not end, on another branch, or after the history changed.
+- **The copy must not give git an order.** If the AI changes git's own files in its copy, Telic takes nothing from it. Telic runs no git hook there, and it refuses a project with a git filter of its own (Git LFS is fine).
+- **Limits.** Two real trials in a small test project: Gemini made the change; one time a card asked, one time a Claude worker checked it and put it in. Nobody tested Codex, and the screen says so. If the Mac goes off during a run, the note starts again when Telic Desktop opens. Windows does not have the screen yet.
+- Checks: `mcp/other_selftest.py` (35 checks, each proven with a break).
+
 ## 0.34.1 (2026-12-24)
 Telic Desktop for Windows gets the ticket queue. Now every part of Telic has it.
 - **One Requests panel (Windows)** replaces the notes list and the review list: the same six views, select all, Send, Clear, Delete with Undo, Bring back, and conversations as on the Mac. The keys are the same, with Ctrl.
