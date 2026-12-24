@@ -25,9 +25,9 @@ extension RequestTab {
     var look: (ico: Ico, word: String, tip: String) {
         switch self {
         case .all: (.notes, "All", "Every open request")
-        case .needs: (.asks, "For you", "Claude asks you, or has a new reply")
+        case .needs: (.asks, "For you", "A question for you, or a new reply")
         case .waiting: (.waiting, "Waiting", "Not sent yet: what you can send")
-        case .working: (.working, "Working", "Claude has these")
+        case .working: (.working, "Working", "An AI works on these")
         case .finished: (.done, "Finished", "Done, failed or dropped")
         case .cleared: (.archive, "Cleared", "Older conversations. Open one to read it or to go on.")
         }
@@ -127,7 +127,7 @@ struct RequestsView: View {
     }
 
     func row(_ r: Request) -> some View {
-        let on = m.picked.contains(r.id), new = r.unread > 0 || r.news || r.state == .asks, look = r.state.look
+        let on = m.picked.contains(r.id), new = r.unread > 0 || r.news || r.state == .asks, look = r.look
         let age = Clock.ago(r.note.created, now: Date(timeIntervalSince1970: Double(m.minute) * 60 + 59))
         return HStack(spacing: 2) {
             Check(on: on, label: "Select: \(r.note.text.prefix(80))", tip: "Select this request (Space)") { if on { m.picked.remove(r.id) } else { m.picked.insert(r.id) } }
@@ -142,7 +142,7 @@ struct RequestsView: View {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     if r.unread > 0 {
                         Text("\(r.unread)").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.accentInk).padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
-                            .background(Capsule().fill(Theme.accent)).help("New repl\(r.unread == 1 ? "y" : "ies") from Claude")
+                            .background(Capsule().fill(Theme.accent)).help("New repl\(r.unread == 1 ? "y" : "ies") from \(AgentLinks.named(r.ai).name)")
                     }
                     if r.news { Circle().fill(Theme.accent).frame(width: 9, height: 9).padding(.trailing, 4).help("New result: you did not see it yet") }
                     TIcon(.next, 13).foregroundStyle(Theme.mute)
@@ -208,7 +208,7 @@ struct TalkView: View {
             thumb
             VStack(alignment: .leading, spacing: 4) {
                 Text(r.part.isEmpty ? "Request" : r.part).font(.system(size: 14.5, weight: .bold)).lineLimit(1).help(r.part)
-                Badge(ico: r.state.look.ico, word: r.state.look.word, color: r.state.look.color, tip: r.state.look.tip)
+                Badge(ico: r.look.ico, word: r.look.word, color: r.look.color, tip: r.look.tip)
             }.frame(maxWidth: .infinity, alignment: .leading)
             if r.cleared {
                 Button { c?.bringBack([r.id]) } label: { TIcon(.undo, 14) }.buttonStyle(GhostStyle(size: 28)).help("Bring it back to the list (⌘B)").accessibilityLabel("Bring it back to the list")
@@ -216,7 +216,7 @@ struct TalkView: View {
                 Button { c?.clearRequests([r.id]) } label: { TIcon(.archive, 14) }.buttonStyle(GhostStyle(size: 28)).help("Clear: move it to Cleared (⌘K). You can open it again there.").accessibilityLabel("Clear")
             }
             Button { c?.deleteRequests([r.id]) } label: { TIcon(.delete, 14) }.buttonStyle(GhostStyle(size: 28, tint: Theme.agent))
-                .help("Delete this request (⌘⌫). If Claude has it, it stops. You can undo.").accessibilityLabel("Delete this request")
+                .help("Delete this request (⌘⌫). If an AI has it, it stops. You can undo.").accessibilityLabel("Delete this request")
         }.padding(10)
         Theme.edge.frame(height: 1)
         ScrollViewReader { sp in
@@ -276,10 +276,10 @@ struct TalkView: View {
                 .padding(.leading, 60).frame(maxWidth: .infinity, alignment: .trailing).accessibilityLabel("You: \(l.text)")
         case .agent:
             HStack(alignment: .bottom, spacing: 8) {
-                TelicMark().help("Claude")
+                WorkerMark(id: l.by)
                 Text(l.text).font(.system(size: 13.5)).textSelection(.enabled).padding(.horizontal, 12).padding(.vertical, 8)
                     .background(UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 4, bottomTrailingRadius: 14, topTrailingRadius: 14).fill(Theme.ghost))
-            }.padding(.trailing, 36).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .ignore).accessibilityLabel("Claude: \(l.text)")
+            }.padding(.trailing, 36).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .ignore).accessibilityLabel("\(AgentLinks.named(l.by).name): \(l.text)")
         case .sent, .end:
             HStack(spacing: 5) {
                 if case .end(let s) = l.who { TIcon(s.look.ico, 12) } else { TIcon(.send, 12) }

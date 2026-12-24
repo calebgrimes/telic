@@ -99,6 +99,7 @@ final class Controller: NSObject, OverlayDelegate {
     private var permPanel: NSWindow?
     private var setPanel: NSWindow?
     private let setModel = SettingsModel()
+    private let agents = AgentsModel()
     let perm = PermissionModel()
     private var permAuto = false   // the card opened by itself at start: it closes by itself once both are on
     private var keyMon: Any?
@@ -143,6 +144,7 @@ final class Controller: NSObject, OverlayDelegate {
         }
         if !AXHit.trusted(), !isTestCopy { showPermissions(); permAuto = true }
         refresh()
+        ringOther()
     }
 
     func loadConfig() {
@@ -179,6 +181,19 @@ final class Controller: NSObject, OverlayDelegate {
 
     // MARK: settings window
 
+    /// The AI that does the work, and its project. The server reads both (mcp/other_ai.py). Notes that no worker took yet ring again.
+    private func setAgent(_ id: String, _ folder: String?) -> String? {
+        let was = settings
+        settings.agent = id == "claude" ? nil : id; settings.agent_folder = folder
+        do { try settings.save(store.settingsURL) } catch { settings = was; return "Not saved: \(error.localizedDescription)" }
+        ringOther(changed: true)
+        return nil
+    }
+    /// Notes that no worker took, and work of another AI that stopped in the middle. `changed`: the person picked an AI just now.
+    private func ringOther(changed: Bool = false) {
+        for surface in Set(book.stalled + (changed || settings.agent != nil ? book.unheard : [])).sorted() { wake(surface: surface, count: 1) }
+    }
+
     func showSettings() {
         setModel.key = (PointKey.parse(model.point) ?? .default).symbols
         setModel.normal = settings.wait; setModel.sendAfter = SharedSettings.sendAfter(); setModel.pops = SharedSettings.popReplies(); setModel.picture = settings.picture != false; setModel.excerpt = settings.text_excerpt != false
@@ -186,13 +201,16 @@ final class Controller: NSObject, OverlayDelegate {
         setModel.appDefault = settings.access(nil); setModel.apps = settings.app_rules ?? []
         setModel.engine = settings.dictation_engine ?? ""
         setModel.dictKey = settings.dictation_key.flatMap { PointKey.parse($0)?.symbols } ?? "none"
-        setModel.problem = keyProblem
+        setModel.problem = keyProblem; agents.open = false; agents.look(); agents.trouble = nil
+        agents.use = settings.agent ?? "claude"; agents.folder = settings.agent_folder; agents.picture = settings.picture != false
+        agents.save = { [weak self] in self?.setAgent($0, $1) }
+        agents.checked = { [weak self] in self?.ringOther() }
         if setPanel == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Telic"
             w.isReleasedWhenClosed = false
             perm.ax = AXHit.trusted(); perm.scr = Shot.allowed()
-            let host = NSHostingView(rootView: SettingsView(s: setModel, p: perm, record: { [weak self] in self?.recordKey() }, reset: { [weak self] in self?.resetKey() },
+            let host = NSHostingView(rootView: SettingsView(s: setModel, p: perm, agents: agents, record: { [weak self] in self?.recordKey() }, reset: { [weak self] in self?.resetKey() },
                                                             changed: { [weak self] in self?.settingsChanged() }, permissions: { [weak self] in self?.showPermissions() },
                                                             recordDict: { [weak self] in self?.recordDictKey() },
                                                             setApp: { [weak self] b, n, l in self?.setAccess(l, bundle: b, name: n) },
@@ -274,7 +292,13 @@ final class Controller: NSObject, OverlayDelegate {
             let pm = PermissionModel(); pm.ax = true; pm.scr = false
             let sm = SettingsModel(); sm.key = "⌥C"; sm.engine = "superwhisper"; sm.dictKey = "⌥Space"; sm.look = look
             sm.apps = [AppRule(bundle_id: "com.apple.mail", name: "Mail", level: "off"), AppRule(bundle_id: "com.apple.Notes", name: "Notes", level: "name")]
-            snap("settings", window: true, SettingsView(s: sm, p: pm, record: {}, reset: {}, changed: {}, permissions: {}))
+            snap("settings", window: true, SettingsView(s: sm, p: pm, agents: AgentsModel.sample(), record: {}, reset: {}, changed: {}, permissions: {}))
+            snap("agents", window: true, AgentsView(m: AgentsModel.sample()))
+            snap("agents-used", window: true, AgentsView(m: AgentsModel.sample(use: "gemini", folder: "/Projects/my-website")))
+            snap("agent-claude-back", window: true, AgentsView(m: AgentsModel.sample(one: "claude", claude: false, use: "gemini", folder: "/Projects/my-website")))
+            snap("settings-gemini", window: true, SettingsView(s: sm, p: pm, agents: AgentsModel.sample(use: "gemini", folder: "/Projects/my-website"), record: {}, reset: {}, changed: {}, permissions: {}))
+            snap("agent-gemini-used", window: true, AgentsView(m: AgentsModel.sample(one: "gemini", use: "gemini", folder: "/Projects/my-website")))
+            for id in ["claude", "codex", "gemini", "my-bot"] { snap("agent-\(id)", window: true, AgentsView(m: AgentsModel.sample(one: id))) }
             snap("permissions", window: true, PermissionView(p: pm, open: { _ in }, restart: {}, done: {}))
         }
     }
@@ -426,6 +450,7 @@ final class Controller: NSObject, OverlayDelegate {
     }
 
     func settingsChanged() {
+        agents.picture = setModel.picture
         settings.picture = setModel.picture; settings.text_excerpt = setModel.excerpt
         let engineChanged = (settings.dictation_engine ?? "") != setModel.engine
         settings.dictation_engine = setModel.engine.isEmpty ? nil : setModel.engine
@@ -959,7 +984,7 @@ final class Controller: NSObject, OverlayDelegate {
     func refresh() {
         let now = Date(), ended = book.refresh(now: now), pops = SharedSettings.popReplies()
         if !firstRefresh, let r = ended.last(where: { $0.state == .failed || $0.state == .dropped }) {   // a finished change has its card
-            setStatus("✖", "\(r.state.look.word): open Requests to see it", good: false, seconds: 10)
+            setStatus("✖", "\(r.look.word): open Requests to see it", good: false, seconds: 10)
         }
         ringWorkers()
         if let t = book.takeTrouble() { setStatus("✖", t, good: false, seconds: 15) }
@@ -981,12 +1006,12 @@ final class Controller: NSObject, OverlayDelegate {
         // The cards: a new reply, a finished change, an open question. Not for the conversation that is open now.
         var items: [CardItem] = []
         for r in book.requests where !r.queued && !r.cleared && !(panelOpen && model.open == r.id) {
+            let said = book.messages(r).last { $0.from == "agent" }
             func card(_ id: String, _ kind: CardKind, _ text: String, _ q: Store.Question? = nil) {
                 let p = r.note.parts.first
                 items.append(CardItem(id: id, kind: kind, surface: r.surface, note: r.note.id, text: text, choices: q?.choices ?? [], question: q?.text ?? "",
-                                      part: p?.name ?? "", app: p?.state?.app ?? "", you: r.note.text, shot: shot(r), word: r.state == .done ? "DONE" : ""))
+                                      part: p?.name ?? "", app: p?.state?.app ?? "", you: r.note.text, shot: shot(r), word: r.state == .done ? "DONE" : "", ai: kind == .reply ? said?.by ?? "claude" : r.ai))
             }
-            let said = book.messages(r).last { $0.from == "agent" }
             if r.state == .done, !book.resultSeen(r) {       // the done card says it: no second card for the same words
                 let sum = book.row(r)?.summary ?? ""
                 card("d:" + r.id, .done, sum.isEmpty ? said?.text ?? "The change is made." : sum)
@@ -1017,7 +1042,7 @@ final class Controller: NSObject, OverlayDelegate {
         for surface in book.takeRings() {
             wake(surface: surface, count: 1, stop: stops.contains(surface)) { [weak self] why in
                 guard let self, let id, id.hasPrefix(surface + "/"), let b = self.boxes[id], b.error == nil else { return }
-                b.error = "Saved, but Claude did not hear it yet: \(why)"
+                b.error = "Saved, but the AI did not hear it yet: \(why)"
             }
         }
     }
@@ -1038,7 +1063,7 @@ final class Controller: NSObject, OverlayDelegate {
         let up = all.filter { $0.note.isEmpty || CardRules.floats(kind: $0.kind, word: $0.word, pops: pops) }
         var items = up.filter(onScreen)
         for item in up where !items.contains(item) && !firstRefresh && notified.insert(item.id).inserted {
-            notify(item.id, item.kind == .question ? "? Claude asks: \(item.part)" : "✔ DONE: \(item.part)", item.kind == .question ? item.question : item.text)
+            notify(item.id, item.kind == .question ? "? \(AgentLinks.named(item.ai).name) asks: \(item.part)" : "✔ DONE: \(item.part)", item.kind == .question ? item.question : item.text)
         }
         // A card with a half-typed reply keeps its place until the person sends it or leaves it: a newer one would take the keyboard away.
         for (id, c) in cards where c.panel.isKeyWindow && c.box.typed && !items.contains(where: { $0.id == id }) && part(of: c.item) != nil {
@@ -1072,7 +1097,7 @@ final class Controller: NSObject, OverlayDelegate {
             cards[item.id] = (p, item, box, tail)
             if !firstRefresh, !notified.contains(item.id) {
                 notified.insert(item.id)
-                notify(item.id, item.kind == .done ? "✔ DONE" : item.kind == .question ? "? Claude asks" : "✔ DONE", item.kind == .question ? item.question : item.text)
+                notify(item.id, item.kind == .done ? "✔ DONE" : item.kind == .question ? "? \(AgentLinks.named(item.ai).name) asks" : "✔ DONE", item.kind == .question ? item.question : item.text)
             }
         }
         firstRefresh = false

@@ -24,6 +24,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "scripts"))
 import intents  # noqa: E402  (the intent.md status line)
 import doorbell  # noqa: E402  (find, start, and wake a worker the same way the doorbell does)
+import other_ai  # noqa: E402  (another AI than Claude, on a desktop surface)
 from adapters import ToolError, registry, write_atomic  # noqa: E402
 
 NAME = "telic"
@@ -202,7 +203,12 @@ def call_tool(config, name, a):
     if name in ("collect_notes", "answers") and s["adapter"] == "desktop":
         failed = []
         auto_forward(surfaces, s, ad, failed=failed)  # notes on a learned route and replies on handed-off notes go to their owner first
-        return {**(ad.collect() if name == "collect_notes" else ad.answers()), **({"not_delivered": failed} if failed else {})}
+        other_ai.take(s, ad, config)   # and what is for another AI goes there
+        if name == "collect_notes" and other_ai.choice():
+            out = {"notes": [], "delivery": f"The person picked {other_ai.name_of(other_ai.choice()[0])} for new notes. Do not look for them.", **({"replies": r} if (r := ad.replies()) else {})}
+        else:
+            out = ad.collect() if name == "collect_notes" else ad.answers()
+        return {**out, **({"not_delivered": failed} if failed else {})}
     if name == "collect_notes":
         return ad.collect()
     if name == "ask":
@@ -285,13 +291,20 @@ def forward_target(surfaces, s, ad, project):
     if p is None or not p.is_absolute() or not p.is_dir():
         raise ToolError("project must be the absolute path of a folder that exists.")
     rp = p.resolve()
+    if any(t is not s and pathlib.Path(t["project"]).resolve() == rp for t in surfaces):
+        return folder_worker(surfaces, s, ad, rp)
+    root = pathlib.Path(s["project"]).resolve()
+    if not inside(root, rp) and str(rp) not in {str(pathlib.Path(j["folder"]).expanduser().resolve()) for j in other_ai.Jobs(ad).all().values() if j.get("folder")}:
+        raise ToolError(f"project must be a folder inside {root}, or the project of another surface. "
+                        "A note for this folder itself: handle it here.")
+    return folder_worker(surfaces, s, ad, rp)
+
+
+def folder_worker(surfaces, s, ad, rp):
+    """The worker of a folder: the surface whose project it is, else one made for it."""
     for t in surfaces:
         if t is not s and pathlib.Path(t["project"]).resolve() == rp:
             return t
-    root = pathlib.Path(s["project"]).resolve()
-    if not inside(root, rp):
-        raise ToolError(f"project must be a folder inside {root}, or the project of another surface. "
-                        "A note for this folder itself: handle it here.")
     home = ad.store / "forwards" / slug(rp.name)
     return {"id": f"{s['id']}>{slug(rp.name)}", "name": f"{rp.name} (from {s['name']})", "adapter": s["adapter"],
             "worker": f"{rp.name} change (Telic)", "project": str(rp), "state": str(home / "state.md"),
@@ -321,7 +334,7 @@ def auto_forward(surfaces, s, ad, running=False, failed=None):
     running: only replies, and only for an owner that runs (--if-running). A reply on a deleted note always goes that way.
     failed: a list that gets one line for each owner that did not hear: its notes are taken, so nobody else would tell."""
     went, by = 0, {}
-    lines = [] if running else ad.routes()
+    lines = [] if running or other_ai.choice() else ad.routes()
     for n in ad.new_notes() if lines else []:
         line = next((r for r in lines if isinstance(r, dict) and r.get("project") and desktop_route_match(r, n)), None)
         if line:
@@ -479,14 +492,21 @@ def handle(config, m):
 
 
 def one_shot(a, failed):
-    """--wake: hand off what has an owner, then ring the surface's worker for the rest. Returns the result to print;
-    failed gets a line for each hand-off that did not arrive."""
+    """--wake: hand off what has an owner or is for another AI, then ring the surface's worker for the rest. Returns the
+    result to print; failed gets a line for each hand-off that did not arrive. Each way out goes back to main, which waits
+    for the lines that a busy owner still has to get."""
     surfaces = load_surfaces(a.config)
     s = find_surface(surfaces, a.wake)
-    n = max(1, min(a.count, 1000))
+    n, bad = max(1, min(a.count, 1000)), None
     if s["adapter"] == "desktop":
         ad = ADAPTERS["desktop"](s)
         went = auto_forward(surfaces, s, ad, a.if_running, failed)
+        if not a.if_running:
+            took, more, bad = other_ai.take(s, ad, a.config)
+            if bad and not more:
+                raise bad
+            if (took or other_ai.choice()) and not more:
+                return {"action": "other-ai", "notes": took + went}
         left = len(ad.new_notes())
         if (went or failed) and not left and not ad.replies_waiting(stops=a.if_running):
             return {"action": "handed-off", "notes": went}
@@ -494,8 +514,11 @@ def one_shot(a, failed):
             n = max(1, left)
     if a.if_running and not doorbell.can_hear(doorbell.find_claude(), s):
         return {"action": "not-running"}
-    line = f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes, then call answers: the person can have answered a question."
-    return ring(s, line, start=not a.if_running)
+    line = f"A reply or an answer of the person waits on {s['name']}. Call answers." if bad else f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes, then call answers: the person can have answered a question."
+    out = ring(s, line, start=not a.if_running)
+    if bad:  # Claude has its replies now. The new notes for the other AI still wait, and the person must know why
+        failed.append(str(bad))
+    return out
 
 
 def main(argv=None):
@@ -510,8 +533,10 @@ def main(argv=None):
         failed, out = [], {}
         try:
             out = one_shot(a, failed)
-        except ToolError as e:
-            failed.append(str(e))
+        except Exception as e:  # also after a crash: a line that waits for an owner must still go
+            if not isinstance(e, ToolError):
+                print(traceback.format_exc(), file=sys.stderr)
+            failed.append(str(e) or type(e).__name__)
         late = doorbell.wait_queued()  # a busy worker (Windows): this program is the one that waits, also when another ring failed
         failed += [f"The worker did not hear it: it was busy or could not be reached ({r[0]}, {r[1]})."
                    for r in late if r[0] in ("unreached", "error", "held")]

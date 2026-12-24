@@ -132,9 +132,9 @@ extension AppDelegate: NSMenuDelegate {
         }
         if let p = ctl.keyProblem { add("✖ " + p, nil, tip: "The Point key cannot be used. Pick another one in Settings.") }
         if !AXHit.trusted() { add("◐ Accessibility is off: open the permission card", #selector(permissions), tip: "Telic needs Accessibility to see what is under the pointer") }
-        if ctl.needs > 0 { add("✳ For you (\(ctl.needs))", #selector(reviewChanges), tip: "Claude asks you, or has a new reply"); menu.addItem(.separator()) }
+        if ctl.needs > 0 { add("✳ For you (\(ctl.needs))", #selector(reviewChanges), tip: "A question for you, or a new reply"); menu.addItem(.separator()) }
         add("◎ Point on the screen (\(ctl.model.point))", #selector(point), tip: "Point at any part of any app, then write what should change. Esc ends.")
-        add("Requests (\(ctl.model.requests.filter(RequestTab.all.holds).count))", #selector(requests), tip: "Every request and its conversation: what waits, what Claude has, and what is done")
+        add("Requests (\(ctl.model.requests.filter(RequestTab.all.holds).count))", #selector(requests), tip: "Every request and its conversation: what waits, what an AI has, and what is done")
         // The app in front when the menu opens (a menu bar menu does not bring Telic forward).
         if let front = NSWorkspace.shared.frontmostApplication, let b = front.bundleIdentifier, b != Bundle.main.bundleIdentifier {
             let name = front.localizedName ?? b, now = ctl.settings.access(b), own = ctl.settings.app_rules?.contains { $0.bundle_id == b } == true

@@ -176,6 +176,10 @@ BREAKS = {
                          "resume mode: when the surface's own ring fails, a line that waits for another owner still goes, and the exit is 1"),
     "owner did not hear": ("o = server.send_on; server.send_on = lambda *a, **k: dict(o(*a, **k), action='sent')",
                            "resume mode: a handed-off note whose owner waits on a question, or is not reached, exits 1 and names the note"),
+    "other AI way out": ("server.doorbell.wait_queued = lambda: []",
+                         "resume mode: with another AI picked, a busy owner of a handed-off note still gets the reply that waits"),
+    "other AI, late line": ("server.other_ai.choice = lambda: None",
+                            "resume mode: a note for another AI never goes to a Claude worker, also not through a line that waited"),
     "own process": ("server.doorbell.ring_apart = lambda *a: False",
                     "resume mode: a line that the wake tool queued still goes after the MCP server has ended"),
     "wake lock": ("server.doorbell.wake_lock = lambda s: __import__('contextlib').nullcontext()",
@@ -272,7 +276,7 @@ def setup(tmp):
     (tmp / "surfaces.json").write_text(json.dumps(cfg), encoding='utf-8')
     env = dict(os.environ, HOME=str(tmp), USERPROFILE=str(tmp), DOORBELL_STUB=str(tmp),
                PYTHONIOENCODING="utf-8", PYTHONUTF8="1",
-               DOORBELL_PROJECTS=str(tmp / "projects"), TELIC_RESUME_WAIT="0.3", TELIC_RESUME_GIVE_UP="60",  # the resume path reads the worker's transcript
+               DOORBELL_PROJECTS=str(tmp / "projects"), TELIC_AGENTS_DIR=str(tmp / "links"), TELIC_RESUME_WAIT="0.3", TELIC_RESUME_GIVE_UP="60",  # the resume path reads the worker's transcript
                PATHEXT=os.environ.get("PATHEXT", "") + os.pathsep + ".PY",
                PATH=f"{tmp / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}")
     return web, tv, env
@@ -876,10 +880,10 @@ def second_ring_checks(check, patch=None):
         {"type": "assistant", "message": {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "Bash"}]}}) + "\n")
     owner = {"id": "abcd1234", "name": "app1 change (Telic)", "sessionId": "s-idle"}
 
-    def reply_on(notes, *rows):
+    def reply_on(notes, *rows, said=[{"id": "p1", "from": "person", "text": "Blue."}]):
         calls.unlink(missing_ok=True)
         (store / ".kit" / "threads" / ".seen").unlink(missing_ok=True)
-        (store / ".kit" / "threads" / "n1.json").write_text(json.dumps({"note": "n1", "messages": [{"id": "p1", "from": "person", "text": "Blue."}]}))
+        (store / ".kit" / "threads" / "n1.json").write_text(json.dumps({"note": "n1", "messages": said}))
         (store / ".kit" / "notes.json").write_text(json.dumps({"notes": [{"id": i, "status": "sent"} for i in notes]}))
         (store / ".kit" / "collected.json").write_text(json.dumps({"ids": ["n1"]}))
         agents.write_text(json.dumps(rows))
@@ -898,6 +902,37 @@ def second_ring_checks(check, patch=None):
     lost = end(reply_on(["n1"], {**owner, "sessionId": None, "state": "done", "status": "idle"}))
     check(BREAKS["owner did not hear"][1], lambda: held[0] == 1 and "n1 did not reach app1 change (Telic): it waits on a question" in held[1].get("error", "")
           and lost[0] == 1 and "n1 did not reach" in lost[1].get("error", ""))
+
+    def ends():
+        rows = json.loads(agents.read_text())
+        rows[0].update(state="done", status="idle")
+        agents.write_text(json.dumps(rows))
+
+    pick = store.parent.parent / "settings.json"
+    pick.write_text(json.dumps({"agent": "gemini", "agent_folder": str(app1)}))
+    p = reply_on(["n1"], dict(owner, state="working", status="busy"))
+    time.sleep(3)
+    ends()
+    rc13, out13 = end(p)
+    r13 = seen("resume")
+    check(BREAKS["other AI way out"][1], lambda: rc13 == 0 and out13.get("action") == "other-ai" and len(r13) == 1 and "n1" in r13[0][2])
+
+    pick.unlink()
+    desk = {"id": "dddd1234", "name": "Test desktop change", "sessionId": "s-idle", "state": "working", "status": "busy"}
+    p = reply_on(["n1", "n2"], desk, said=[])
+    time.sleep(3)
+    pick.write_text(json.dumps({"agent": "gemini", "agent_folder": str(app1)}))  # the person picks another AI while the line waits
+    ends()
+    end(p)
+    lines = [r[2] for r in seen("resume")]
+    c = Client(cmd[:-2], env)
+    got, bad = c.call("collect_notes", {"surface": "test-desktop"})
+    c.close()
+    calls.unlink(missing_ok=True)
+    late = end(subprocess.Popen(cmd[:-1] + ["test-desktop"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8"))
+    rung = seen("resume") + seen("--bg") + seen("stop")
+    check(BREAKS["other AI, late line"][1], lambda: len(lines) >= 1 and not any("n2" in x for x in lines) and not bad and got["notes"] == []
+          and "n2" not in (store / ".kit" / "collected.json").read_text() and late[0] == 1 and "not linked" in late[1].get("error", "") and not rung)
     shutil.rmtree(tmp, ignore_errors=True)
 
 
