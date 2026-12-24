@@ -11,7 +11,7 @@
 :root{--bg:#F4F3EF;--ink:#1F2A30;--muted:#55626A;--line:#1F2A3033;--card:#FFFFFF;--accent:#0072B2;--good:#0072B2;--bad:#B84F00;--ask:#E69F00;
   --ks:1;--surf:#fff;--on:#fff;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,Menlo,monospace;color-scheme:light;
   --pc-blue:#0A84FF;--pc-label:#0A6CFF;--pc-or:#FF9F0A;--pc-wait:#B25000;--pc-waitb:#E08A2E;--pc-ink:#10141C;--pc-quiet:#5B6577;--pc-ph:#636E82;--pc-field:#F6F9FF;--pc-gb:#CFD6E2;--pc-gt:#39424F;--pc-hi:#FFF1D9;
-  --ink-rgb:31 42 48;--hair:rgb(var(--ink-rgb)/.10);--ksurf:var(--surf);--kcard:var(--card);--kon:var(--on);--kthumb:#fff;--shp:0 8px 24px #10182820;--shc:0 1px 2px #1018280f;--ag-claude:#D97757;--ag-codex:#111;--ag-gemini:#4285F4;--ag-other:#3D4852}
+  --ink-rgb:31 42 48;--hair:rgb(var(--ink-rgb)/.10);--ksurf:var(--surf);--kcard:var(--card);--kon:var(--on);--kthumb:#fff;--shp:0 8px 24px #10182820;--shc:0 1px 2px #1018280f;}
 html,body{height:100%}
 body{margin:0}[hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font:400 calc(15px*var(--ks))/1.4 var(--sans);display:flex;flex-direction:column}
@@ -41,7 +41,7 @@ main{position:relative;flex:1;min-height:0}
 .ibtn{display:inline-flex;align-items:center;gap:6px;min-height:34px}
 .ibtn .ic{width:18px;height:18px;flex:none}
 .lb{display:none}body.labels .lb{display:inline}
-#pointBtn .ic path.f{stroke:none}#qSend{transform-origin:0 50%}
+#qSend{transform-origin:0 50%}
 #qSend b{color:var(--pc-wait);font-weight:800}
 .bump{animation:pcBump .28s ease-out}
 @keyframes pcBump{40%{transform:scale(1.16)}}
@@ -95,9 +95,9 @@ main{position:relative;flex:1;min-height:0}
 /* Look: Light, Dark or Auto. Dark is a real dark set of colors, not an inversion. It dresses only the kit's own bar and popovers, never the site in the frame. */
 .btn,.ibtn{min-height:calc(34px*var(--ks))}.ibtn .ic{width:calc(20px*var(--ks)*var(--kb,1));height:calc(20px*var(--ks)*var(--kb,1))}
 .pop.pcbox .btn.rnd{width:calc(34px*var(--ks));height:calc(34px*var(--ks))}body.labels .pop.pcbox .btn.rnd{width:auto}
-:root[data-kt="dark"]{--bg:#14181E;--ink:#E8ECF0;--muted:#A3ADB8;--line:#4A5563;--card:#1C222A;--surf:#1C222A;--on:#14181E;--accent:#56B4E9;--good:#56B4E9;--bad:#E69F00;color-scheme:dark;--ink-rgb:232 236 240;--kthumb:#4A5563;--ag-codex:#fff;--ag-other:#B8C2CC;
+:root[data-kt="dark"]{--bg:#14181E;--ink:#E8ECF0;--muted:#A3ADB8;--line:#4A5563;--card:#1C222A;--surf:#1C222A;--on:#14181E;--accent:#56B4E9;--good:#56B4E9;--bad:#E69F00;color-scheme:dark;--ink-rgb:232 236 240;--kthumb:#4A5563;
   --pc-blue:#56B4E9;--pc-label:#56B4E9;--pc-or:#E69F00;--pc-wait:#E69F00;--pc-waitb:#E69F00;--pc-ink:#E8ECF0;--pc-quiet:#A3ADB8;--pc-ph:#7C8794;--pc-field:#14181E;--pc-gb:#4A5563;--pc-gt:#E8ECF0;--pc-hi:#3A2C12}
-@media (prefers-color-scheme:dark){:root[data-kt="auto"]{--bg:#14181E;--ink:#E8ECF0;--muted:#A3ADB8;--line:#4A5563;--card:#1C222A;--surf:#1C222A;--on:#14181E;--accent:#56B4E9;--good:#56B4E9;--bad:#E69F00;color-scheme:dark;--ink-rgb:232 236 240;--kthumb:#4A5563;--ag-codex:#fff;--ag-other:#B8C2CC;
+@media (prefers-color-scheme:dark){:root[data-kt="auto"]{--bg:#14181E;--ink:#E8ECF0;--muted:#A3ADB8;--line:#4A5563;--card:#1C222A;--surf:#1C222A;--on:#14181E;--accent:#56B4E9;--good:#56B4E9;--bad:#E69F00;color-scheme:dark;--ink-rgb:232 236 240;--kthumb:#4A5563;
   --pc-blue:#56B4E9;--pc-label:#56B4E9;--pc-or:#E69F00;--pc-wait:#E69F00;--pc-waitb:#E69F00;--pc-ink:#E8ECF0;--pc-quiet:#A3ADB8;--pc-ph:#7C8794;--pc-field:#14181E;--pc-gb:#4A5563;--pc-gt:#E8ECF0;--pc-hi:#3A2C12}}
 /* Look C (hairline bar) with A's buttons (borderless icons, one family, one stroke weight). Shared by the app and Site Review. */
 .bar .dv{flex:none;width:1px;height:calc(16px*var(--ks));margin:0 calc(6px*var(--kd,1));background:rgb(var(--ink-rgb)/.14)}
@@ -156,16 +156,6 @@ body.labels .bar :is(#pointBtn,#toolBtn,#askBtn,#reqBtn,#gearBtn){width:auto;asp
 .look .seg button{position:relative;flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:.33em;min-height:0;padding:0 .17em;border:0;border-radius:.33em;background:transparent;color:var(--muted);font-size:.96em;font-weight:500;white-space:nowrap;cursor:pointer;transition:background-color .08s}
 .look .seg button:hover{background:rgb(var(--ink-rgb)/.05);color:var(--ink)}.look .seg button:active{background:rgb(var(--ink-rgb)/.1)}
 .look .seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px rgb(var(--ink-rgb)/.14)}
-.look .agdd{justify-self:start;min-width:0}
-.look .agbtn{display:inline-flex;align-items:center;gap:.5em;height:2em;padding:0 .67em;border:1px solid rgb(var(--ink-rgb)/.2);border-radius:5px;background:var(--ksurf);color:var(--ink);cursor:pointer}
-.look .agbtn .lg{width:1.3em;height:1.3em;flex:none}.look .agbtn .ca{width:.83em;height:.83em;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
-.look .kr:has(.agdd){align-items:start;padding-top:.17em}.look .kr:has(.agdd) .agl{padding-top:.33em}
-.look .agmenu{display:flex;flex-direction:column;gap:.17em;margin:.33em 0 0;padding:.17em;border-radius:.5em;background:rgb(var(--ink-rgb)/.06)}
-.look .agmenu[hidden]{display:none}
-.look .agmenu button{display:flex;align-items:center;gap:.67em;height:2em;padding:0 .67em;border:0;border-radius:.33em;background:transparent;color:var(--muted);text-align:left;cursor:pointer}
-.look .agmenu button:hover{background:rgb(var(--ink-rgb)/.06);color:var(--ink)}
-.look .agmenu button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--ink);font-weight:700;box-shadow:0 0 0 1px rgb(var(--ink-rgb)/.14)}
-.look .agmenu .lg{width:1.3em;height:1.3em;flex:none}
 .look .seg .lg{display:none;width:1.1em;height:1.1em;flex:none}.look .seg button[aria-pressed="true"] .lg{display:block}
 .look .tg{position:relative;display:grid;grid-template-columns:9.4em auto 1fr;column-gap:.67em;align-items:center;min-height:2.33em;padding:0 1em;cursor:pointer}
 .look .tg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
@@ -244,6 +234,21 @@ body.labels .bar :is(#pointBtn,#toolBtn,#askBtn,#reqBtn,#gearBtn){width:auto;asp
 body:has(:is(#reqPop,#gearPop,#wnCard):not([hidden])) #rqRep,body.touring #rqRep{display:none}
 @media (max-width:760px){body:has(#askPanel:not([hidden])) #rqRep,body:has(#reqPop:not([hidden])) #askPanel{display:none}}
 /* ticket queue css: end */
+/* who does the work css: start (the same text is in templates/index.html and templates/site-review/review.html) */
+.tqw{--tk:calc(var(--ks)*15/13);--tqb:color-mix(in srgb,var(--accent) 13%,transparent);--tqo:color-mix(in srgb,var(--bad) 15%,transparent);--tqg:rgb(var(--ink-rgb)/.07);--tql:rgb(var(--ink-rgb)/.09);font-size:calc(13.5px*var(--tk));line-height:1.4}
+.mkp{fill:var(--ink);stroke:none}.mkt{fill:var(--kcard);stroke:none;font:700 9px system-ui,sans-serif}
+#whoPop{width:min(calc(392px*var(--tk)),calc(100vw - 16px));max-height:calc(100vh - 80px)}#whoB{flex:1;min-height:0;overflow:auto}
+.tq #whoBtn{display:flex;align-items:center;gap:11px;width:calc(100% - 20px);margin:6px 10px;padding:11px 12px;border-radius:10px;background:rgb(var(--ink-rgb)/.055)}
+.tq #whoBtn:hover{background:rgb(var(--ink-rgb)/.09)}.tq #whoBtn>.tq-mk{width:32px;height:32px}.tq #whoBtn>svg:last-child{color:var(--muted)}
+.tq .tq-ar{display:flex;align-items:center;gap:4px;padding:0 12px 0 4px;border-top:1px solid var(--tql)}.tq .tq-ar.on{background:var(--tqb)}
+.tq .tq-ar>.tq-open{flex:1;min-width:0;display:flex;align-items:center;gap:11px;padding:12px 0}.tq .tq-ar .tq-mk{width:34px;height:34px}
+.tq .tq-rd{flex:none;display:flex;align-items:center;justify-content:center;width:36px;height:44px;color:var(--bad)}.tq .tq-rd svg{width:21px;height:21px}
+.tq .tq-rd>i{width:20px;height:20px;border-radius:50%;border:1.5px dashed var(--muted)}.tq .tq-rd[data-r="ready"]>i{border:2px solid var(--muted)}.tq .tq-rd[data-r="on"]>i{border:6px solid var(--accent);background:#fff}
+.tq .tq-an{font-weight:600;font-size:calc(14px*var(--tk));line-height:1.3}.tq .tq-ap{display:flex;flex-wrap:wrap;gap:6px}
+.tq .tq-st[data-c="line"]{background:transparent;box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb)/.25)}
+.tq .tq-one{display:flex;flex-direction:column;align-items:center;gap:9px;padding:8px 20px 18px;text-align:center}.tq .tq-one>.tq-mk{width:58px;height:58px}.tq .tq-one .tq-sub{max-width:290px;font-size:calc(13px*var(--tk));overflow-wrap:anywhere}
+.tq .tq-tell{display:flex;gap:9px;margin:10px;padding:10px 12px;border-radius:10px;background:var(--tqo);font-weight:500}.tq .tq-tell>svg{color:var(--bad);width:17px;height:17px;margin-top:1px}.tq .tq-tell>div{flex:1;min-width:0}
+/* who does the work css: end */
 /* the tool notes list: the same borderless buttons as the bar */
 #tPop .btn{border:0;border-radius:999px;background:rgb(var(--ink-rgb)/.07);color:var(--ink);font-weight:500;transition:background-color .08s,transform .08s}
 #tPop .btn:hover{background:rgb(var(--ink-rgb)/.12)}#tPop .btn:active{background:rgb(var(--ink-rgb)/.16);transform:scale(.97)}
@@ -279,6 +284,7 @@ body:has(:is(#reqPop,#gearPop,#wnCard):not([hidden])) #rqRep,body.touring #rqRep
   <div class="row"><button class="btn primary" id="tSend" type="button">Send to Claude</button><button class="btn" id="tCopy" type="button">Copy for Claude</button><button class="btn" id="tClear" type="button">✕ Clear</button></div>
 </div>
 <div class="pop" id="gearPop" hidden role="dialog" aria-label="Settings">
+  <div class="tq tqw"><button id="whoBtn" type="button" title="Change the AI, or link another one"></button></div>
   <div class="look" role="group" aria-label="Look and behavior">
     <section class="ks" aria-labelledby="khText"><h4 id="khText">Text</h4>
       <div class="kr"><span class="agl">Text size</span><div class="num" role="group" aria-label="Text size in pixels"><input class="pti" id="lookPt" type="number" min="10" max="24" step="1" inputmode="numeric" aria-label="Text size in pixels" autocomplete="off"><span class="un">px</span><span class="ar"><button class="stp" id="lookPtUp" type="button" aria-label="Larger text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button><button class="stp" id="lookPtDn" type="button" aria-label="Smaller text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></span></div></div>
@@ -293,7 +299,6 @@ body:has(:is(#reqPop,#gearPop,#wnCard):not([hidden])) #rqRep,body.touring #rqRep
     </section>
     <section class="ks" aria-labelledby="khColor"><h4 id="khColor">Color</h4>
       <div class="kr"><span class="agl">Theme</span><div class="seg" role="group" aria-label="Theme" id="lookTheme"></div></div>
-      <div class="kr"><span class="agl">AI agent</span><div class="agdd"><button class="agbtn" id="agBtn" type="button" aria-haspopup="true" aria-expanded="false"></button><div class="agmenu" id="agMenu" role="group" aria-label="AI agent" hidden></div></div></div>
     </section>
     <section class="ks" aria-labelledby="khLayout"><h4 id="khLayout">Layout</h4>
       <div class="kr"><span class="agl">Spacing</span><div class="sl"><input type="range" id="kSpace" min="50" max="150" step="5" aria-label="Spacing between bar buttons" autocomplete="off"><output id="kSpaceV" for="kSpace">100%</output></div></div>
@@ -353,6 +358,12 @@ body:has(:is(#reqPop,#gearPop,#wnCard):not([hidden])) #rqRep,body.touring #rqRep
   <div class="tq-in"><input id="rqRepIn" type="text" maxlength="1000" autocomplete="off" aria-label="Reply to the AI" placeholder="Reply" title="Return sends your reply"><button id="rqRepGo" class="tq-rb go" type="button" title="Send your reply (Return)" aria-label="Send your reply" data-tq="send"></button></div>
 </div>
 <!-- ticket queue html: end -->
+<!-- who does the work html: start (the same text is in templates/index.html and templates/site-review/review.html) -->
+<div class="pop tq tqw" id="whoPop" role="dialog" aria-label="Who does the work" hidden>
+  <div class="tq-hd"><button id="whoBk" class="tq-rb" type="button" title="Back" aria-label="Back" data-tq="back"></button><h2 id="whoT">Who does the work</h2><button id="whoX" class="tq-rb" type="button" title="Close (Esc)" aria-label="Close" data-tq="cancel"></button></div>
+  <div id="whoB"></div>
+</div>
+<!-- who does the work html: end -->
 <div class="pop" id="wnCard" hidden role="dialog" aria-label="What's new from the worker">
   <h3>What's new from the worker</h3>
   <div id="wnList"></div>
@@ -411,8 +422,8 @@ const SH = (() => {
   }
   return { get, set, start, pull, flush };
 })();
-const SHARED = ["pointKey", "labels"]; // these Settings are the same in every Telic page; kit.look and kit.agent are shared too
-const SH_KEYS = [...SHARED.map((k) => "kit." + k), "kit.look", "kit.agent", "kit.sendAfter", "kit.popReplies", "kit.outlines"]; // the last three are raw strings, as in the embed block
+const SHARED = ["pointKey", "labels"]; // these Settings are the same in every Telic page; kit.look is shared too
+const SH_KEYS = [...SHARED.map((k) => "kit." + k), "kit.look", "kit.sendAfter", "kit.popReplies", "kit.outlines"]; // the last three are raw strings, as in the embed block
 const shk = (k) => (SHARED.includes(k) ? "kit." + k : null);
 function load(k, d) { try { const s = shk(k), v = (s && SH.get(s)) ?? localStorage.getItem(KEY + k); return v == null ? d : JSON.parse(v); } catch { return d; } } // an older page-only value still loads
 for (const k of SHARED) if (SH.get("kit." + k) == null) try { const v = localStorage.getItem(KEY + k); if (v != null) SH.set("kit." + k, v); } catch {} // a value saved for this page before 0.30 joins the shared Settings; the file still wins
@@ -460,8 +471,8 @@ function pkKey(ev) {
   ev.preventDefault(); setPointing(!pointing);
 }
 function toast(text, ms = 5000) { const t = el("div", "toast", text); document.body.append(t); setTimeout(() => t.remove(), ms); }
-const POPS = [["reqPop", "reqBtn"], ["gearPop", "gearBtn"], ["askPanel", "askBtn"], ["tPop", "tChip"]];
-function syncAria() { for (const [p, b] of POPS) $(b).setAttribute("aria-expanded", String(!$(p).hidden)); $("qSend").setAttribute("aria-expanded", String(!$("reqPop").hidden)); } // the notes chip opens Requests too
+const POPS = [["reqPop", "reqBtn"], ["gearPop", "gearBtn"], ["whoPop", "gearBtn"], ["askPanel", "askBtn"], ["tPop", "tChip"]];
+function syncAria() { for (const [, b] of POPS) $(b).setAttribute("aria-expanded", String(POPS.some(([q, c]) => c === b && !$(q).hidden))); $("qSend").setAttribute("aria-expanded", String(!$("reqPop").hidden)); } // the notes chip opens Requests too
 // Keyboard: a popover opened by a click takes the focus (its first control, or the card itself); closing it gives the focus back to its bar button.
 function focusIn(p) {
   const c = [...p.querySelectorAll("button, input, textarea, select")].filter((x) => x.offsetParent && !x.disabled && !x.closest(".ah"));
@@ -470,7 +481,7 @@ function focusIn(p) {
 }
 function shut(p) { const b = POPS.find(([id]) => id === p.id)?.[1]; if (b && p.contains(document.activeElement)) $(b).focus({ preventScroll: true }); p.hidden = true; }
 function show(pop, on, anchor) {
-  for (const p of ["pop", "reqPop", "gearPop", "askPanel", "tPop"]) $(p).hidden = true;
+  for (const p of ["pop", "reqPop", "gearPop", "whoPop", "askPanel", "tPop"]) $(p).hidden = true;
   pop.hidden = !on; syncAria();
   if (on && anchor) { const r = anchor.getBoundingClientRect(); pop.style.top = r.bottom + 8 + "px"; pop.style.left = Math.max(16, Math.min(r.left, innerWidth - pop.offsetWidth - 16)) + "px"; if (pop.id === "gearPop") fitGear(); }
 }
@@ -922,7 +933,7 @@ function queueText(q, plan) { // plan (from the quick step) groups the notes; wi
     + (g.length > 1 ? `notes ${g.slice(0, -1).map(idOf).join(", ")} and ${idOf(g.at(-1))} belong together; make one change.` : `note ${idOf(g[0])}.`) + "\n\n" + g.map((n) => noteLine(q[n - 1])).join("\n\n")).join("\n\n") + largeRule(q) + LEDGER_RULE;
 }
 function saveQueue() { RQ.persist(); RQ.refresh(); }
-const arm = () => { due = queue.length && RQ.waitMs() ? Date.now() + RQ.waitMs() : 0; needClick = false; paintChip(); };
+const arm = () => { due = queue.length && (RQ.waitMs() || RQ.pressed().length) ? Date.now() + (RQ.waitMs() || window.__review.busyWait) : 0; needClick = false; paintChip(); };
 const waitStops = () => pointing || !$("reqPop").hidden || !$("pop").hidden;
 function paintChip() {
   const n = queue.length, c = $("qSend"), notes = `${n} note${n === 1 ? "" : "s"}`, stuck = sent.filter((x) => Date.now() - RQ.since(x) > window.__review.stuckAfter).length;
@@ -938,54 +949,16 @@ function paintChip() {
   if (c.title !== t) { c.title = t; const qt = el("span", "qt"); qt.append(...(short[0] === "◐" ? [el("b", null, "◐"), short.slice(1)] : [short])); c.replaceChildren(qt, el("span", "lb", "Notes")); } // the ◐ is orange
 }
 function sendTick() {
-  if (!RQ.waitMs()) due = 0; // only a press on Send, also when another window changed the setting
-  if (due && !sending && waitStops()) due = Date.now() + RQ.waitMs();
-  if (due && !sending && Date.now() >= due) { if (ready) RQ.sendAll(); else { due = 0; needClick = true; } }
+  if (!RQ.waitMs() && !RQ.pressed().length) due = 0; // only a press on Send, also when another window changed the setting
+  if (due && !sending && waitStops()) due = Date.now() + (RQ.waitMs() || window.__review.busyWait);
+  if (due && !sending && Date.now() >= due) { if (ready) RQ.sendDue(); else { due = 0; needClick = true; } }
   paintChip();
 }
-// ---- the agent mark and the quick step (0.8) ---------------------------------------------------------------------
-// The AI setting picks the point button's mark and the quick step. The person's choice (saved) wins; the page maker may set
-// data-agent on <html> for the first choice; the default is claude. The worker start command is still Claude only.
-const AGENTS = [["claude", "Claude"], ["codex", "Codex"], ["gemini", "Gemini"], ["other", "Other"]];
-const f20 = (p, fill, k = .8333) => `<g transform="translate(${12 - 12 * k} ${12 - 12 * k}) scale(${k})"><path class="f" style="fill:${fill}" d="${p}"/></g>`; // the brand files fill all 24 units; Lucide strokes fill about 20, so k shrinks them; the thin Gemini star keeps k = 1
-const MARKS = { // Simple Icons (CC0) for openai and googlegemini; the Claude spark and the neutral sparkle are drawn here
-  claude: f20("m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z", "var(--ag-claude)"),
-  codex: f20("M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z", "var(--ag-codex)"),
-  gemini: f20("M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81", "var(--ag-gemini)", 1),
-  other: `<path d="M12 3C12 8.5 14 10 21 12C14 14 12 15.5 12 21C12 15.5 10 14 3 12C10 10 12 8.5 12 3Z" fill="none" style="stroke:var(--ag-other)" stroke-width="2" stroke-linejoin="round"/>`,
-};
-// One row for each agent. {prompt} and {model} fill in. null = TO CONFIRM: that agent skips the quick step.
-// gemini needs a model name: the page maker sets data-quick-model on <html>. With no name, the quick step is skipped.
-const QUICK = {
-  claude: { cmd: "claude", args: ["-p", "--model", "haiku", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "", "{prompt}"] },
-  gemini: { cmd: "gemini", args: ["-p", "{prompt}", "-m", "{model}", "-o", "json"], model: true },
-  codex: null,
-};
-const agentOf = () => { let a = null; a = SH.get("kit.agent"); if (!AGENTS.some((x) => x[0] === a)) a = document.documentElement.dataset.agent; return AGENTS.some((x) => x[0] === a) ? a : "claude"; };
-// The display name of the agent in the AI setting. "Other" reads as "the AI". agn starts a sentence; agm sits in a sentence.
-const agm = () => { const a = agentOf(); return a === "other" ? "the AI" : AGENTS.find((x) => x[0] === a)[1]; };
-const agn = () => { const m = agm(); return m[0].toUpperCase() + m.slice(1); };
-function paintAgentText() { // words that name the worker follow the AI setting; the default is Claude
-  const n = agn(), t = (id, f) => { const e = $(id); if (e) f(e); };
-  t("askBtn", (e) => { e.setAttribute("aria-label", `${n} asks`); e.title = `${n} asks: questions from the change worker${e.title.includes("(Q)") ? " (Q)" : ""}`; });
-  t("askPanel", (e) => e.setAttribute("aria-label", `${n} asks`));
-  t("askX", (e) => e.setAttribute("aria-label", `Close ${n} asks`));
-  t("tCopy", (e) => { e.textContent = `Copy for ${agm()}`; });
-  const h = document.querySelector("#askPanel h3, #askPanel .ah > span"); if (h) h.textContent = `◆ ${n} asks`;
-  const c = document.querySelector("#claude-cursor span"); if (c) c.textContent = n;
-}
-function paintMark() {
-  const a = agentOf(); $("pointBtn").querySelector(".ic").innerHTML = MARKS[a]; $("pointBtn").dataset.agent = a;
-  for (const b of document.querySelectorAll("[data-ag]")) b.setAttribute("aria-pressed", String(b.dataset.ag === a));
-  const nm = AGENTS.find((x) => x[0] === a)[1]; $("agBtn").replaceChildren(); $("agBtn").insertAdjacentHTML("afterbegin", `<svg class="lg" viewBox="0 0 24 24" aria-hidden="true">${MARKS[a]}</svg><svg class="ca" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`); $("agBtn").title = $("agBtn").ariaLabel = "AI agent: " + nm;
-  paintAgentText();
-}
-window.__review.agent = agentOf;
-function setAgent(a) { SH.set("kit.agent", a); paintMark(); }
+// ---- the quick step (0.8) ----------------------------------------------------------------------------------------
 // Wrong or partial answers return null. A valid answer lists every note once in notes (size small or large) and once in groups.
 function parseQuick(out, n) {
   try {
-    let s = String(out || ""); try { const w = JSON.parse(s); if (typeof w?.response === "string") s = w.response; } catch {} // gemini -o json wraps the answer
+    const s = String(out || "");
     const j = JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1));
     const once = (l) => Array.isArray(l) && l.length === n && new Set(l).size === n && l.every((v) => Number.isInteger(v) && v >= 1 && v <= n);
     if (!Array.isArray(j.notes) || !once(j.notes.map((x) => x?.n)) || !j.notes.every((x) => x.size === "small" || x.size === "large")) return null;
@@ -995,16 +968,15 @@ function parseQuick(out, n) {
   } catch { return null; }
 }
 const plainParts = (x) => String(x.where || "").split(" + ").map((p) => (p.match(/"([^"]+)"/) || [])[1] || p.replace(/^.*?<(\w+)[^>]*>.*$/, "$1")).join(", ").slice(0, 200) || "(nothing)";
-// One small-model call for the whole batch, when the wait ends. It never blocks a send: on an error, a wrong answer, no quick
-// model, or more than quickWait ms, the batch goes ungrouped with no sizes. shortcut: a slow call keeps running after we stop
+// One small-model call for the whole batch, when the wait ends. It never blocks a send: on an error, a wrong answer,
+// or more than quickWait ms, the batch goes ungrouped with no sizes. shortcut: a slow call keeps running after we stop
 // waiting for it; upgrade if that holds a process open.
 async function quickStep(q) {
-  const a = QUICK[agentOf()], model = document.documentElement.dataset.quickModel || "";
-  if (!a || !ready && CLAUDE || (a.model && !model)) return null;
+  if (!CLAUDE || AW.isOther(AW.agent())) return null; // another AI gets the notes as they are
   const prompt = `You sort change requests for a website. Answer with JSON only, no other words: {"notes":[{"n":1,"size":"small"},{"n":2,"size":"large"}],"groups":[[1],[2]]}.\nsmall: one tweak to one part (text, size, color, place, or one link).\nlarge: a new page or section, a change to many parts or pages, or to how the site works.\nList every note once in notes. Put notes in one group only when ONE change can do them all (the same part or the same idea). Every note is in exactly one group.\n\n`
     + q.map((x, i) => `Note ${i + 1}\nParts: ${plainParts(x)}\nRequest: ${x.text.slice(0, 1000)}`).join("\n\n");
-  const args = a.args.map((s) => s.replace("{prompt}", () => prompt).replace("{model}", () => model));
-  const r = await Promise.race([run(a.cmd === "claude" ? CLAUDE : a.cmd, args), sleep(__review.quickWait).then(() => null)]).catch(() => null);
+  const args = ["-p", "--model", "haiku", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "", prompt];
+  const r = await Promise.race([run(CLAUDE, args), sleep(__review.quickWait).then(() => null)]).catch(() => null);
   return parseQuick(r?.out, q.length);
 }
 
@@ -1160,7 +1132,7 @@ async function askAnswer(id, answer) {
     const q = JSON.parse(await D.fs.readFile(p, "utf8"));
     q.answer = answer; q.answeredAt = new Date().toISOString();
     await D.fs.writeFile(p + ".page.tmp", JSON.stringify(q, null, 1), "utf8"); await D.fs.rename(p + ".page.tmp", p); // ask.py never reads half a file
-    askFiles.delete(id + ".json"); await askPoll(); toast(`✔ ${agn()} has your answer`); return true;
+    askFiles.delete(id + ".json"); await askPoll(); toast(`✔ Claude has your answer`); return true;
   } catch (e) { toast("✖ The answer was not saved: " + String(e.message || e).split("\n")[0]); return false; }
 }
 // A point is the "Pointed at" text ("/about/ · <h2#team.big> ...") or a CSS selector. Other pages open first.
@@ -1179,7 +1151,7 @@ function askMark(q) {
   e.scrollIntoView({ block: "center" });
   const r = e.getBoundingClientRect();
   const box = inDoc("div", "__rv-mark", { left: r.left - 6, top: r.top - 6, width: r.width + 12, height: r.height + 12 }, ""), lab = doc.createElement("div");
-  box.append(outlineIn(e, "claude", true)); lab.className = "__rv-tag"; lab.textContent = `◆ ${agn()} asks about this`; lab.style.cssText = r.top > 36 ? "left:0;top:-26px" : "left:0;top:calc(100% + 6px)"; box.append(lab);
+  box.append(outlineIn(e, "claude", true)); lab.className = "__rv-tag"; lab.textContent = `◆ Claude asks about this`; lab.style.cssText = r.top > 36 ? "left:0;top:-26px" : "left:0;top:calc(100% + 6px)"; box.append(lab);
   if (!calm()) box.animate([{ filter: "none" }, { filter: "drop-shadow(0 0 6px #FF9F0A)" }, { filter: "none" }], { duration: 1000, iterations: 3 });
   setTimeout(() => box.remove(), 8000);
   // Claude's arrow glides from the card to the part and clicks it.
@@ -1208,6 +1180,248 @@ function parseLedger(md) {
   }
   return rows;
 }
+// The page's own part of "who does the work": its copy for another AI, and how a panel opens.
+const AK = {
+  api: window.__review, kind: "site", sees: "this site's folder", ready: () => ready && !!D?.fs, off: () => (D?.fs ? "Turn on full access first: click Requests." : "Open this page in the desktop app to link an AI."),
+  why: async () => { const r = await run("git", ["-C", abs(SITE.dir), "ls-tree", "--name-only", "HEAD", "."]); return r.code === 0 && r.out.trim() ? "" : "The files of this site are not in a git commit, so another AI cannot get a safe copy. Only Claude can work here."; }, // ls-tree: a folder that git ignores has a history but no files in it
+  copy: async (dir, keep) => { // a git worktree: the last commit of the site's repository, outside the live folder
+    const w = dir + "/files", r = await run("/bin/sh", ["-c", `cd "$0" && ${keep ? "" : 'git worktree prune && { [ ! -e "$1/.git" ] || git worktree remove --force "$1"; } && git worktree add --detach "$1" HEAD && '}echo "IN=$(git rev-parse --show-prefix)"`, abs(SITE.dir), w]), m = r.out.match(/IN=(.*)/);
+    if (r.code !== 0 || !m) throw new Error("No copy of the site could be made: " + (r.err || r.out).trim().slice(0, 400)); return (w + "/" + m[1].trim()).replace(/\/$/, "");
+  },
+  task: (at) => `The folder of the site is ${at}. Change files only there.${SITE.site.startsWith(SITE.dir + "/") ? ` The served pages are in ${at}${SITE.site.slice(SITE.dir.length)}.` : ""} Each "Pointed at" gives the page path and the element. First read CLAUDE.md and README.md there if they exist. If the served pages are built from other files, change those sources and not the built pages.`,
+  where: (dir) => `The change is in the git worktree ${dir}/files. It is not committed. See it with git status and git diff there, and bring what you take into your own branch.`,
+  show: (id) => { if (id) show($(id), true, $("gearBtn")); else { shut($("whoPop")); syncAria(); } },
+};
+// ---- who does the work: start ---- (the same text is in templates/index.html and templates/site-review/review.html: change both. The look and the behavior are those of templates/embed/feedback-embed.html. AK, above it, is the page's own part.)
+// Telic signs nobody in and asks for no account. An AI links itself with one entry in ~/.telic/agents.json, and Check link proves it.
+// Another AI than Claude: each batch is one run of its own command. It works in a copy (~/telic/ai-work/<page>), never in the live folder. Then Claude checks the change and puts it in.
+const AW = (() => {
+  // A plain shape and two letters for each AI. No maker's logo: those need the maker's written yes.
+  const AI = { // the three that everybody sees; any other AI shows when it is linked. tested: Telic made a real change with it
+    claude: { name: "Claude", by: "Claude Code by Anthropic", ab: "Cl", d: "M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22", tested: true },
+    codex: { name: "Codex", by: "Codex by OpenAI", ab: "Cx", d: "M5 1.5h14q3.5 0 3.5 3.500v14q0 3.500-3.500 3.500H5q-3.500 0-3.500-3.500V5q0-3.500 3.500-3.500z" },
+    gemini: { name: "Gemini", by: "Antigravity by Google", ab: "Ge", d: "M12 .2L23.8 12 12 23.8.2 12z", tested: true },
+  };
+  const OTHER = { by: "Linked by you", ab: "AI", d: "M7 1.500h10L22.500 12 17 22.500H7L1.500 12z" }, aiOf = (k) => AI[k] || { ...OTHER, name: k }, isOther = (k) => !!k && k !== "claude";
+  let agent = String(load("worker", "") || "claude"); // the choice for this page. An old kit.agent choice changed only the icon, so it never starts another AI.
+  const agm = (k) => aiOf(k || agent).name, byOf = (x) => x?.by || "claude", now = (x) => (x?.pub ? "claude" : byOf(x)); // now: who has it now; Claude has it after the other AI made the change
+  const NS = "http://www.w3.org/2000/svg", mark = (k) => { const m = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"), t = document.createElementNS(NS, "text"); m.setAttribute("class", "tq-mk"); m.setAttribute("viewBox", "0 0 24 24"); m.setAttribute("aria-hidden", "true"); p.setAttribute("class", "mkp"); p.setAttribute("d", aiOf(k).d); t.setAttribute("class", "mkt"); t.setAttribute("x", "12"); t.setAttribute("y", "15.3"); t.setAttribute("text-anchor", "middle"); t.textContent = aiOf(k).ab; m.append(p, t); return m; };
+  const API = Object.assign(AK.api, { busyWait: 8000, lostAfter: 5000, pubAfter: 90000, linkWait: 180000 });
+  const DIR = () => `${HOME}/telic/ai-work/${AK.kind}-${surfaceId()}`, inDir = (n) => DIR() + "/.kit/" + n;
+
+  // ---- one AI at a time ----
+  const busy = (a, b) => Object.assign(new Error(a === b ? `${agm(a)} finishes its last batch first. These go next.` : `${agm(a)} finishes its requests first. Then ${agm(b)} gets these.`), { busy: true });
+  let ran = load("ran", null), telling = 0; const ranBy = () => ran?.k || agent;
+  async function otherRuns() { // the start time too: after a restart another program can have the number
+    ran = load("ran", ran); let n = 0; try { n = parseInt(await D.fs.readFile(inDir("agent.pid"), "utf8"), 10); } catch {} if (!(n > 1) || ran?.pid !== n || !ran.at) return false;
+    return (await run("/bin/ps", ["-p", String(n), "-o", "lstart="])).out.trim().startsWith(ran.at);
+  }
+  // Where each note of another AI is: one stored list for all windows of this page. Each window has its own copy of a note, so take() reads the list before a decision and put() writes each change.
+  const take = () => { const s = load("runs", {}); for (const x of RQ.known()) Object.assign(x, s[nid(x)]); return s; };
+  const put = (x) => { const s = load("runs", {}), u = nid(x); delete s[u]; s[u] = { by: byOf(x), run: x.run || 0, ready: !!x.ready, hand: !!x.hand, pub: x.pub || 0 }; save("runs", Object.fromEntries(Object.entries(s).slice(-200))); RQ.persist(); }; // hand: Claude gets it now
+  // One window at a time starts an AI or takes a result. A frame that does not permit locks goes on without one.
+  async function locked(opt, fn) { let got = !navigator.locks; if (got) return fn(true); try { return await navigator.locks.request("telic-ai " + DIR(), opt, (l) => { got = true; return fn(l); }); } catch (e) { if (got) throw e; if (e.name === "SecurityError") return fn(true); throw Object.assign(new Error("Another window of this page sends now. Then these go."), { busy: true }); } }
+  const claudeRuns = async () => { const w = CLAUDE && (await findWorker()); return !!w && (w.status ? w.status !== "idle" : w.state !== "blocked"); };
+  // The result of a run is in the copy until watch() took it, so nothing starts before that. Another window's run: wait 15 s for that window, which can be closed.
+  let ended = 0, own = 0; // when this page saw that the run is over; the run that this page started
+  async function free(who) { // throws when `who` cannot start now
+    if (await otherRuns()) { ended = 0; throw busy(ranBy(), who); } take(); if (ran?.open && (sent.some((x) => x.run && !x.done) || (own !== ran.pid && Date.now() - (ended ||= Date.now()) < 15000))) throw busy(ranBy(), who); if (ran?.open) { ran.open = false; save("ran", ran); } if (!isOther(who)) return; if (await claudeRuns()) throw busy("claude", who);
+    await readLinks(); if (WHO[who]?.st === "wait") throw Object.assign(new Error(`${agm(who)} is in a link check. Then it gets these.`), { busy: true }); if (WHO[who]?.st !== "in") throw new Error(`${agm(who)} is not linked, or its link is not checked. Open Settings and click the AI at the top.`);
+  }
+  // Every request and reply goes through here, one at a time. (A comment that the person sends to Claude goes to Claude at once: it works in its own worktree.) only: say it to a worker that runs; never start one.
+  const tell = (who, q, text, words, only, has) => { // has: watch() calls, and it has the lock. The others wait 5 s for it, because watch() can wait behind them in the line.
+    const go = async () => { if (isOther(who)) return start(who, q); await free("claude"); return TQ.start(text, words, only); };
+    telling++; return RQ.inLine(() => (only ? (isOther(who) ? null : TQ.start(text, words, only)) : has ? go() : locked({ signal: AbortSignal.timeout(5000) }, go))).finally(() => { telling--; });
+  };
+
+  // ---- a run of another AI ----
+  const HEAD = "# Change ledger\n\n## Rows\n| # | Request | Status | Where |\n|---|---|---|---|\n", cell = (s) => s.replace(/[|\n]/g, " ").slice(0, 300), KEEP = "keep the old messages and add your own at the end";
+  const ALONE = () => `No person can approve a step while you run. Use only your file tools, only on files in ${DIR()}. Do not run shell commands and do not open files outside that folder: that can end your turn.\n\n`;
+  const brief = (q, at) => [`Change request for ${TQ.place}.`, "", `Batch of ${q.length} note${q.length === 1 ? "" : "s"}:`, "", q.map(noteLine).join("\n\n"), "", "Do only the notes in this message.", "Steps:",
+    `1. ${AK.task(at)}`, "2. Make the change in the file itself.",
+    `3. Each note has a row in ${DIR()}/changes.md: its id (the text after "Note") is in the # column. Change only the word in the Status column of that row: READY when the change is in the file (Claude checks it after that, puts it in, and sets DONE), or FAILED if you cannot do it.`,
+    `4. Answer each note in its thread: write ${inDir("threads/<note id>.json")} as {"note": "<note id>", "messages": [{"id": "a" + 8 hex digits, "from": "agent", "text": "...", "at": "<ISO time>"}]}. If the file is there, ${KEEP}. A message with from "person" is the person's reply to you: answer it there.`,
+    "5. End with one result line that says what changed.",
+    "If you must ask the person, ask in the note's thread: one short question that ends with a question mark, and set its row to NEEDS YOU. Then go on with the next note."].join("\n");
+  const real = (x) => RQ.known().find((y) => nid(y) === nid(x)) || x; // a reply sends a copy of the note with more text
+  async function start(who, q) {
+    await free(who); await D.fs.mkdir(inDir("threads"), { recursive: true });
+    const all = take(), led = await RQ.ledger(), dead = new Set(load("dead", [])), keep = sent.some((x) => !x.done && x.ready) || Object.keys(all).some((u) => all[u].ready && !dead.has(u) && (!led || (led[u] && !/^[DF]/.test(led[u].st)))); // a change that still waits for Claude (not DONE, DROPPED or FAILED) stays in the copy, also one from another window
+    const at = await AK.copy(DIR(), keep);
+    await D.fs.writeFile(DIR() + "/changes.md", HEAD + q.map((x) => `| ${nid(x)} | ${cell(x.text)} | WORKING | |\n`).join(""), "utf8");
+    for (const x of q) { const m = await D.fs.readFile(kitFile(`threads/${nid(x)}.json`), "utf8").catch(() => ""); if (m) await D.fs.writeFile(inDir(`threads/${nid(x)}.json`), m, "utf8"); }
+    const line = REG[who].start.map((v) => v.replaceAll("{brief}", () => ALONE() + brief(q, at)));
+    const r = await run("/bin/sh", ["-c", 'cd "$0" && { nohup "$@" </dev/null >.kit/agent.log 2>&1 & echo $! | tee .kit/agent.pid; }', DIR(), ...line]), pid = parseInt(r.out.trim(), 10);
+    if (r.code !== 0 || !(pid > 1)) throw new Error((r.err || r.out).trim().slice(0, 600) || agm(who) + " did not start.");
+    ended = 0; own = pid; ran = { k: who, pid, open: true, at: (await run("/bin/ps", ["-p", String(pid), "-o", "lstart="])).out.trim() }; save("ran", ran);
+    for (const x of q) { put(Object.assign(real(x), { by: who, run: Date.now(), ready: false, hand: false, pub: 0 })); await setRow(x, "WORKING").catch((e) => toast("✖ changes.md was not saved: " + String(e.message || e))); } // the page writes the rows, so the columns are always right
+    return who;
+  }
+  async function setRow(x, word) { // in the page's own changes.md: the row of this note, or a new one under ## Rows
+    const f = TQ.ledger(); let md = ""; try { md = await D.fs.readFile(f, "utf8"); } catch (e) { if (await D.fs.exists(f).catch(() => false)) throw e; }
+    if (!/^##\s+Rows/im.test(md)) md = md ? md.replace(/\n*$/, "\n\n") + HEAD.slice(HEAD.indexOf("##")) : HEAD;
+    const L = md.split("\n"), i = L.findIndex((l) => l.split("|")[1]?.trim() === nid(x));
+    if (i >= 0) { const c = L[i].split("|"); c[3] = ` ${word} `; L[i] = c.join("|"); }
+    else { let e = L.findIndex((l) => /^##\s+Rows/i.test(l)) + 1; for (let j = e; j < L.length && !/^##\s/.test(L[j]); j++) if (L[j].trim().startsWith("|")) e = j + 1; L.splice(e, 0, `| ${nid(x)} | ${cell(x.text)} | ${word} | |`); }
+    await D.fs.writeFile(f + ".page.tmp", L.join("\n"), "utf8"); await D.fs.rename(f + ".page.tmp", f);
+  }
+  async function pullThread(x) { // the other AI's new messages go to the note's own thread; true when the last word there is its question
+    let m = []; try { m = JSON.parse(await D.fs.readFile(inDir(`threads/${nid(x)}.json`), "utf8")).messages.filter((v) => v && v.from === "agent" && typeof v.text === "string"); } catch {}
+    if (m.length) await RQ.addMsgs(nid(x), m.map((v) => ({ id: String(v.id), from: "agent", text: v.text, at: ISO.test(v.at) ? v.at : new Date().toISOString() }))).catch((e) => once("✖ A message was not saved: " + String(e.message || e))); const l = (await RQ.readThread(nid(x)).catch(() => [])).at(-1); return l?.from === "agent" && /\?\s*$/.test(l.text);
+  }
+  const doneText = (xs) => [`${agm(byOf(xs[0]))} already made this change in a copy. You check it and put it in. Do only the requests in this message, and collect no other notes for this step.`, "", "The requests:", "", xs.map(noteLine).join("\n\n"), "", AK.where(DIR()), "",
+    "Take only what the requests ask for. If there is another change, for example one for a request that the person deleted, leave it out. You can correct a small fault. If you cannot separate the changes, or if there is a script from another site, do not put it in: set the row to FAILED and say why in the note's thread.",
+    "Then do your usual steps for a change, from your worktree to the end. Each request already has its row in changes.md. Leave the copy as it is: Telic removes it before the next run."].join("\n") + LEDGER_RULE;
+
+  // ---- after a run: Claude gets the change, a run that left a note open says so, and the replies that waited go out ----
+  let said = "", watching = false; // the stored key "owed": replies that wait until the run ends. It is read again each time, because another window of this page can add to it.
+  const owed = () => load("owed", []), owe = (uid, text) => save("owed", [...owed(), [uid, text]]), once = (t) => { if (said !== t) toast(said = t); };
+  const watch = () => (AK.ready() ? locked({ ifAvailable: true }, (l) => (l ? watchNow() : null)) : null);
+  async function watchNow() {
+    take(); const mine = () => sent.filter((x) => isOther(x.by) && !x.done), has = (v) => RQ.known().find((x) => nid(x) === v[0]);
+    if (watching || sending || telling || !(owed().some(has) || mine().length)) return; watching = true;
+    try {
+      const runs = await otherRuns(), open = mine().filter((x) => x.run), asks = new Set(); for (const x of open) if (await pullThread(x)) asks.add(x);
+      if (runs || sending || telling) return;
+      const rows = Object.fromEntries(parseLedger(await D.fs.readFile(DIR() + "/changes.md", "utf8").catch(() => "")).map((r) => [r.n, r.status.toUpperCase()]));
+      for (const x of open.filter((o) => Date.now() - o.run > API.lostAfter && sent.includes(o))) {
+        const st = rows[nid(x)] || ""; // run is 0 only after the row is saved, so a file error is tried again
+        if (/^(READY|DONE)/.test(st)) x.ready = true;
+        else if (asks.has(x) || /^(NEEDS|BLOCKED)/.test(st)) await setRow(x, "NEEDS YOU");
+        else { await setRow(x, "FAILED"); if (!st.startsWith("FAIL")) toast(`✖ ${agm(x.by)} stopped before it finished a request. Open Requests to see it.`); }
+        x.run = 0; put(x);
+      }
+      if (ran?.open && open.length && !open.some((x) => x.run)) { ran.open = false; save("ran", ran); }
+      const all = owed().filter(has), first = all.map(has)[0], o = all.filter((v) => now(has(v)) === now(first)); // one AI's replies at a time
+      if (o.length) { // before the change goes to Claude: the AI goes on in the same copy
+        const by = new Map(); for (const [u, w] of o) by.set(u, [...(by.get(u) || []), w]); const each = [...by].map(([u, w]) => [has([u]), w.join("\n\n")]), xs = each.map(([x, w]) => RQ.withReply(x, w));
+        try { await tell(now(first), xs, TQ.text(xs), each.map(([x, w]) => RQ.replyWords(x, w)).join("\n\n"), false, true); said = ""; save("owed", owed().filter((v) => !o.some((w) => w[0] === v[0] && w[1] === v[1]))); RQ.persist(); } // out of the store only after it went, so a reload loses nothing
+        catch (e) { if (!e.busy) once(`◐ A reply waits: ${e.message}`); }
+        return;
+      }
+      const ready = mine().filter((x) => x.ready && !x.pub), go = ready.filter((x) => !x.hand);
+      for (const x of ready) if (x.hand) put(Object.assign(x, { pub: Date.now() })); // a window closed while Claude got it: do not send it again. If Claude does not have it, the "stuck" step below says so.
+      if (go.length) {
+        for (const x of go) put(Object.assign(x, { hand: true }));
+        try { await tell("claude", go, doneText(go), "", false, true); for (const x of go) put(Object.assign(x, { pub: Date.now() })); said = ""; RQ.renderList(); toast("◐ The change is made. Claude checks it and puts it in."); }
+        catch (e) { for (const x of go) put(Object.assign(x, { hand: false })); if (!e.busy) once("✖ The change is made, but it is not in yet. Claude must check it: " + e.message); }
+        return;
+      }
+      const stuck = mine().filter((x) => x.pub && Date.now() - x.pub > API.pubAfter && RQ.row(x)?.st === "WORKING");
+      if (stuck.length && ![...askFiles.values()].some((v) => v.q && v.q.answer == null) && !(await claudeRuns())) for (const x of stuck) { await setRow(x, "FAILED"); toast("✖ Claude stopped before it put a change in. Open Requests to see it."); }
+    } catch (e) { once("✖ " + String(e.message || e)); } finally { watching = false; }
+  }
+  setInterval(watch, 3000);
+
+  // ---- the links ----
+  const LINKS = () => HOME + "/.telic/agents.json", CHECKS = () => HOME + "/.telic/agent-checks.json";
+  // The same text is in docs/link-an-agent.md and in the embed block; site_clicks.mjs compares them.
+  const LINK_TEXT = `Link an AI agent to Telic on this computer. Link yourself, or the AI that the person names.
+
+A person points at a part of a page with Telic and leaves a note. Telic then starts an AI agent with a command, and the agent makes the change. Set up the link, so that Telic can start this AI.
+
+1. Find the command line tool of this AI, and its full path. If it is not installed, or if it is signed out, tell the person what to do and stop. Do not write a password, a key or a token in any file.
+2. Find the command that does one task and then ends, with no person there to answer. Read the help text of the tool. Do not guess. The command must be able to change files in the folder where it starts. Do not use an option that skips all permission checks.
+   This works for Gemini: ["<full path of agy>", "-p", "{brief}", "--mode", "accept-edits"]
+   Not tested, for Codex: ["<full path of codex>", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "{brief}"]
+3. Open the file ~/.telic/agents.json, or make it. Keep the entries that are there. Add the entry of this AI:
+   {"<id>": {"name": "<name of the AI>", "start": ["<full path of the tool>", "<option>", "{brief}"]}}
+   The id has only small letters, digits and hyphens: codex for Codex, gemini for Gemini. Telic puts the task in the place of {brief}. Each option is its own item in the list.
+4. Test it. Make an empty folder, and run the command there with this task: Write the file test.txt with the word telic. Look at the file, then remove the folder.
+5. Tell the person: "The link is ready. In Telic, open Settings, click the AI at the top, click the name of the new AI, and click Check link."`;
+  const WHO = { claude: { st: "look" } }, WS = { // icon, word, color, tooltip
+    look: ["working", "Looking", "", "Telic reads the list of linked AIs"], in: ["done", "Linked", "bl", "Telic started this AI and it answered"], new: ["link", "Not checked", "", "Click Check link to prove that the link works"], bad: ["failed", "Link failed", "or", "The last check did not work"],
+    wait: ["working", "Checking", "or", "Telic starts the AI with a small test"], none: ["link", "Not linked", "", "Give the link instructions to this AI"], no: ["off", "Not for this page", "", "Only Claude can do the work here"], app: ["off", "Not from here", "", "The link needs full access in the desktop app"] };
+  let REG = {}, whoOne = "", whoBusy = "", whoKey = "", whoCopy = "", checking = null, whyNo = null; // whyNo: why only Claude can work here, or ""
+  const jsonOf = async (f) => { try { const j = JSON.parse(await D.fs.readFile(f, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : {}; } catch { return {}; } };
+  const goodLink = ([k, a]) => /^[a-z0-9][a-z0-9-]{0,30}$/.test(k) && k !== "claude" && Array.isArray(a?.start) && a.start.length > 1 && a.start.every((v) => typeof v === "string" && v) && a.start[0][0] === "/" && a.start.some((v) => v.includes("{brief}"));
+  const cmdOf = (k) => (isOther(k) ? JSON.stringify(REG[k]?.start || "") : "claude"); // a changed command needs a new check
+  async function readLinks() {
+    const on = AK.ready(); if (on) { REG = Object.fromEntries(Object.entries(await jsonOf(LINKS())).filter(goodLink)); whyNo ??= await AK.why(); }
+    for (const [k, a] of Object.entries(REG)) if (!AI[k]) AI[k] = { ...OTHER, name: String(a.name || k).slice(0, 30), ab: String(a.name || k).slice(0, 2) };
+    const c = on ? await jsonOf(CHECKS()) : {};
+    for (const k of new Set([...Object.keys(AI), agent])) {
+      const w = (WHO[k] ||= { st: "look" }), o = c[k], same = o && o.cmd === cmdOf(k); if (w.st === "wait") continue;
+      const was = w.st; w.at = same ? o.at : 0; w.why = same ? String(o.why || "") : "";
+      w.st = !on ? "app" : isOther(k) && whyNo ? "no" : isOther(k) && !REG[k] ? "none" : !same ? "new" : o.why ? "bad" : "in";
+      if (was === "none" && w.st !== was && whoCopy === k) whoCopy = "";
+    }
+  }
+  async function look() { // called when Settings opens, and every 3 s while this screen is open, so a new link shows by itself
+    await readLinks();
+    if (AK.ready()) { const o = await otherRuns().catch(() => false), c = !o && isOther(agent) && (await claudeRuns().catch(() => false)); whoBusy = o ? ranBy() : c ? "claude" : ""; if (whoBusy === agent) whoBusy = ""; }
+    draw();
+  }
+  function use(k) { agent = k; save("worker", k); paintMark(); notesDirty(); look(); RQ.renderList(); }
+  async function check(k) { // the proof: the same command that does the work gets a word that only this check knows
+    if (checking) return; const w = WHO[k], me = (checking = { k }), word = "telic-" + Math.random().toString(36).slice(2, 10), f = inDir("link-check.txt"), cmd = cmdOf(k); let why = "", out = "";
+    w.st = "wait"; whoCopy = ""; draw();
+    try {
+      let args; await D.fs.mkdir(DIR() + "/.kit", { recursive: true });
+      if (isOther(k)) { await D.fs.writeFile(f, "", "utf8"); args = REG[k].start.map((v) => v.replaceAll("{brief}", () => ALONE() + `This is a link test from Telic. Write the file ${f} with only this text: ${word}\nThe file is there and it is empty. Change no other file. Then stop.`)); }
+      else { if (!(CLAUDE ||= await findClaude())) throw new Error("Claude Code is not on this computer. Get it from Anthropic, then check again."); args = [CLAUDE, "-p", "--model", "haiku", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "", `Reply with only this text: ${word}`]; }
+      const p = (me.p = D.childProcess.spawn("/bin/zsh", ["-lc", 'exec "$0" "$@" </dev/null', ...args], { cwd: DIR() })); p.stdout.on("data", (c) => { out += c; }); p.stderr.on("data", (c) => { out += c; });
+      const end = await Promise.race([new Promise((r) => { p.on("close", () => r("")); p.on("error", (e) => r(String(e?.message || e || "It did not start."))); }), sleep(API.linkWait).then(() => "It did not answer in time.")]);
+      const got = isOther(k) ? await D.fs.readFile(f, "utf8").catch(() => "") : out; if (!got.includes(word)) why = end || out.trim().slice(-200) || "It gave no answer."; if (end) Promise.resolve(p.kill()).catch(() => {});
+    } catch (e) { why = String(e.message || e); }
+    finally { if (me.stop) return; checking = null; w.st = "look"; try { const c = await jsonOf(CHECKS()); c[k] = { at: Date.now(), cmd, ...(why ? { why: why.slice(0, 200) } : {}) }; await D.fs.mkdir(HOME + "/.telic", { recursive: true }); await D.fs.writeFile(CHECKS(), JSON.stringify(c, null, 1), "utf8"); } catch (e) { toast("✖ The check was not saved: " + String(e.message || e)); } look(); }
+  }
+  function stopCheck() { const c = checking; if (!c) return; c.stop = true; checking = null; WHO[c.k].st = "look"; Promise.resolve(c.p?.kill()).catch(() => {}); look(); }
+
+  // ---- the screen: the row at the top of Settings, the list, and one AI ----
+  const btnOf = (text, ic, tip, go, cls = "") => { const b = el("button", "tq-btn " + cls); b.type = "button"; b.title = tip; b.dataset.k = ic; b.append(RQ.icon(ic), el("span", null, text)); b.onclick = go; return b; };
+  const pillOf = (k) => { const s = WHO[k]?.st || "look", v = WS[s], e = el("span", "tq-st", v[1]); e.dataset.st = s; e.dataset.c = v[2]; e.title = v[3]; e.prepend(RQ.icon(v[0])); return e; };
+  const lineOf = (k) => (WHO[k]?.st === "in" ? "Checked " + new Date(WHO[k].at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : aiOf(k).by);
+  const pills = (k) => { const e = el("span", "tq-ap"); e.append(pillOf(k)); if (!aiOf(k).tested) { const t = el("span", "tq-st", "Not tested"); t.dataset.c = "line"; t.title = "The makers of Telic did not test this AI. Check link shows if it can start on your computer."; t.prepend(RQ.icon("flask")); e.append(t); } return e; };
+  const tellBox = (ic, text) => { const e = el("div", "tq-tell"); e.setAttribute("role", "status"); e.append(RQ.icon(ic), el("div", null, text)); return e; };
+  const copyLink = async (k) => { whoCopy = await navigator.clipboard.writeText(LINK_TEXT).then(() => k, () => ""); if (!whoCopy) toast("✖ Could not copy. The same text is in docs/link-an-agent.md of Telic."); draw(); };
+  const copyBtn = (k, cls) => btnOf("Copy instructions", "copy", `Copies the link instructions. Paste them to ${agm(k)}.`, () => copyLink(k), cls);
+  function actOf(k) { // the one next step
+    const st = WHO[k].st;
+    if (st === "none") return copyBtn(k, "go");
+    if (st === "new" || st === "bad") return btnOf("Check link", "link", `Starts ${agm(k)} with a small test. It uses a little of your plan.`, () => check(k), "go");
+    if (st === "wait") return btnOf("Cancel", "cancel", "Stop this check", stopCheck);
+    if (st === "in" && k !== agent) return btnOf("Use", "use", `Give new requests on this page to ${agm(k)}`, () => use(k), "go");
+    if (k === agent && whoBusy) return btnOf("Undo", "undo", `Keep ${agm(whoBusy)}`, () => use(whoBusy));
+    return null;
+  }
+  function draw() {
+    const key = JSON.stringify([WHO, agent, whoOne, whoCopy, whoBusy, whyNo, $("whoPop").hidden]); if (key === whoKey) return; whoKey = key;
+    const tx = el("span", "tq-tx"), foc = $("whoPop").contains(document.activeElement) ? document.activeElement.dataset.k : ""; tx.append(el("span", "tq-an", agm() + " does the work"), el("span", "tq-sub", lineOf(agent))); $("whoBtn").replaceChildren(mark(agent), tx, pillOf(agent), RQ.icon("next"));
+    $("whoT").textContent = whoOne ? agm(whoOne) : "Who does the work"; $("whoBk").title = $("whoBk").ariaLabel = whoOne ? "Back to the list" : "Back to Settings"; const out = [], next = whoBusy ? tellBox("waiting", `${agm(whoBusy)} finishes its requests. Then ${agm()} starts.`) : null;
+    if (!whoOne) {
+      if (next) out.push(next);
+      for (const k of Object.keys(WHO)) {
+        const row = el("div", "tq-ar"), rd = el("button", "tq-rd"), op = el("button", "tq-open"), t = el("span", "tq-tx"), st = WHO[k].st, on = k === (whoBusy || agent), wait = whoBusy && k === agent, can = st === "in" || k === "claude", bad = on && (st === "bad" || st === "none" || st === "no");
+        row.dataset.ai = k; row.classList.toggle("on", on); rd.type = op.type = "button"; rd.dataset.k = "rd-" + k; op.dataset.k = "ai-" + k; rd.setAttribute("aria-pressed", String(k === agent)); rd.dataset.r = bad ? "bad" : wait ? "next" : on ? "on" : can ? "ready" : "not";
+        rd.title = rd.ariaLabel = bad ? `${agm(k)}: ${WS[st][1]}` : wait ? `${agm(k)} starts next` : on ? `${agm(k)} does the work now` : can ? `Use ${agm(k)}` : `${agm(k)}: ${WS[st][1]}`; rd.append(bad ? RQ.icon("failed") : wait ? RQ.icon("waiting") : el("i"));
+        rd.onclick = () => (can ? use(k) : op.onclick()); op.title = `Open ${agm(k)}: its link, and a check`; op.onclick = () => { whoOne = k; whoCopy = ""; draw(); $("whoBk").focus(); };
+        t.append(el("span", "tq-an", agm(k)), pills(k), el("span", "tq-sub", lineOf(k))); op.append(mark(k), t, RQ.icon("next")); row.append(rd, op); out.push(row);
+      }
+      const f = el("div", "tq-ft"), c = el("span", "tq-sub", "For this page"); c.title = "The choice is for this page. A link is for the whole computer."; f.append(c);
+      if (AK.ready() && !whyNo) f.append(btnOf(whoCopy === "*" ? "Copied" : "Link another AI", "copy", "Copies the link instructions. Paste them to any AI agent on this computer.", () => copyLink("*"))); out.push(f);
+      if (whoCopy === "*") out.push(tellBox("copy", "Copied. Paste it to your AI agent. It shows here when it is linked."));
+    } else {
+      const k = whoOne, st = WHO[k].st, one = el("div", "tq-one"), act = actOf(k); one.append(mark(k), pills(k));
+      one.append(el("span", "tq-sub", { none: `Give the instructions to ${agm(k)}. It sets up the link by itself.`, new: "Telic starts it with a small test, to prove that the link works.", wait: "This can take up to 3 minutes.", bad: `It said: ${WHO[k].why}`, in: isOther(k) ? `${lineOf(k)}. ${agm(k)} makes the change in a copy of ${AK.sees}. Claude checks it and puts it in.` : `${lineOf(k)}.`, no: whyNo, app: AK.off(), look: "One moment." }[st]));
+      if (k === (whoBusy || agent) && st === "in") { const u = el("span", "tq-st", "Does the work now"); u.dataset.c = "bl"; u.prepend(RQ.icon("use")); one.append(u); }
+      if (act) one.append(act); out.push(one); if (next) out.push(next);
+      if (whoCopy === k) out.push(tellBox("copy", `Copied. Paste it to ${agm(k)}. This changes when the link is there.`));
+      if (st === "in" || (isOther(k) && (st === "new" || st === "bad"))) { const f = el("div", "tq-ft"); if (st === "in") f.append(btnOf("Check again", "working", `Starts ${agm(k)} with a small test. It uses a little of your plan.`, () => check(k))); if (isOther(k)) f.append(copyBtn(k, "")); out.push(f); }
+    }
+    $("whoB").replaceChildren(...out); if (foc) [...$("whoB").querySelectorAll("[data-k]")].find((e) => e.dataset.k === foc)?.focus();
+  }
+  $("whoBtn").onclick = () => { whoOne = whoCopy = ""; whyNo = null; AK.show("whoPop"); draw(); look(); $("whoBk").focus(); };
+  $("whoBk").onclick = () => { whoCopy = ""; if (whoOne) { const k = whoOne; whoOne = ""; draw(); $("whoB").querySelector(`[data-k="ai-${k}"]`)?.focus(); } else { AK.show("gearPop"); $("whoBtn").focus(); } };
+  $("whoX").onclick = () => AK.show("");
+  $("gearBtn").addEventListener("click", () => look());
+  setInterval(() => { if (!$("whoPop").hidden) look(); }, 3000);
+  API.aw = { agent: () => agent, watch, look, owed, dir: DIR, ledger: () => TQ.ledger(), text: LINK_TEXT }; // for the tests
+  return { agent: () => agent, agm, byOf, now, isOther, mark, tell, free, setRow, put, owe, draw };
+})();
+const agm = (k) => AW.agm(k);
+function paintMark() { $("pointBtn").querySelector(".ic").replaceChildren(...AW.mark(AW.agent()).childNodes); $("pointBtn").dataset.agent = AW.agent(); AW.draw(); } // who does the work, on the Point button
+// ---- who does the work: end ----
 // The page's own part of the ticket queue: its files, its worker, and how it shows a part.
 const TQ = {
   api: window.__review, place: `the site ${SITE.name}`, text: queueText,
@@ -1229,7 +1443,8 @@ const TQ = {
 const RQ = (() => {
   const ICONS = { waiting: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3.5 2.5", working: "M20.4 13.2A8.5 8.5 0 1 1 14.6 3.9M14 1.6l3.6 3-3 3.6", asks: "M5 3.5h14q2 0 2 2V15q0 2-2 2h-7l-4 3.8V17H5q-2 0-2-2V5.5q0-2 2-2zM9.5 8.2q.2-2.2 2.5-2.2 2.6 0 2.6 2.2 0 1.6-2 2.4-.6.3-.6 1.2M12 14.4v.2", done: "M4.5 12.5l5.3 5L19.5 6.5", failed: "M12 3l9.5 17h-19zM12 9.5v5M12 17.2v.2",
     archive: "M3.5 4h17v4.5h-17zM5 8.5V18q0 2 2 2h10q2 0 2-2V8.5M9.5 12.5h5", all: "M10 6h11M10 12h11M10 18h7M3.5 4.5L6.5 6l-3 1.5zM3.5 10.5l3 1.5-3 1.5zM3.5 16.5l3 1.5-3 1.5z", send: "M3 11L21 3l-7 18-3-8zM11 13L21 3", cancel: "M6 6l12 12M18 6L6 18", delete: "M3.5 6h17M9 6V4q0-1 1-1h4q1 0 1 1v2M5.5 6l1 13q.1 2 2 2h7q1.9 0 2-2l1-13M10 10.5v6M14 10.5v6", edit: "M4 20l.8-4.2 11-11q1.2-1.2 2.4 0l1 1q1.2 1.2 0 2.4l-11 11zM13.8 6.8l3.4 3.4", reply: "M10 6l-6 6 6 6M4 12h10q6 0 6 6v1",
-    back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", undo: "M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3", find: "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14M12 2v5M12 17v5M2 12h5M17 12h5" };
+    back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", undo: "M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3", find: "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14M12 2v5M12 17v5M2 12h5M17 12h5",
+    link: "M10 14a4 4 0 0 0 6 .4l3.500-3.500a4 4 0 0 0-5.700-5.700L12.500 6.500M14 10a4 4 0 0 0-6-.4l-3.500 3.500a4 4 0 0 0 5.700 5.700l1.300-1.300", copy: "M9 8.500h9.500q1.500 0 1.500 1.500v9.500q0 1.500-1.500 1.500H9q-1.500 0-1.500-1.500V10q0-1.500 1.500-1.500zM4.500 15.500H4V4.500Q4 3 5.500 3H15v1.500", use: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 10.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3", flask: "M9 3h6M10 3v6l-5 9q-1 3 2 3h10q3 0 2-3l-5-9V3M7.5 15h9", off: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M5.7 5.7l12.6 12.6" };
   const NS = "http://www.w3.org/2000/svg", icon = (k) => { const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); s.setAttribute("class", "tq-ic"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[k]); s.append(p); return s; };
   for (const b of document.querySelectorAll("[data-tq]")) b.prepend(icon(b.dataset.tq));
   const UID = /^[\w-]+$/, THREAD_KEEP = 200, ENDS = ["DONE", "FAILED", "DROPPED"]; // THREAD_KEEP: the same count as in mcp/adapters/website.py
@@ -1269,8 +1484,9 @@ const RQ = (() => {
     queue = queue.filter(alive); if (!queue.length) { held = false; due = 0; } persist(); refresh();
   }
   const refresh = () => { renderList(); drawPins(); paintChip(); drawReplies(true); };
+  // A waiting note is in the file only when Claude does the work, or a live Claude worker could collect a note that is for another AI.
   const stat = (x) => (sent.includes(x) ? "sent" : x.end === "DONE" ? "done" : "dropped"); // a finished or cleared note keeps its place in the file, so the reply tool still knows it, and is never new work
-  const fileNotes = () => [...queue.filter((x) => !x.hold && waitMs()).map((x) => protoNote(x, "waiting")), ...[...gone, ...ended, ...sent].filter((x) => ROWID.test(nid(x))).map((x) => ({ ...protoNote(x, stat(x)), ...(stat(x) === "done" && /^[0-9a-f]{7,40}$/.test(x.commit || "") ? { commit: x.commit } : {}) }))];
+  const fileNotes = () => [...queue.filter((x) => !x.hold && waitMs() && !AW.isOther(AW.agent())).map((x) => protoNote(x, "waiting")), ...[...gone, ...ended, ...sent].filter((x) => ROWID.test(nid(x))).map((x) => ({ ...protoNote(x, stat(x)), ...(stat(x) === "done" && /^[0-9a-f]{7,40}$/.test(x.commit || "") ? { commit: x.commit } : {}) }))];
 
   // ---- changes.md: the rows by note id. st is DONE, FAILED, DROPPED, ASKS or WORKING; null when the file is there and cannot be read ----
   let ledgerWhy = "";
@@ -1319,25 +1535,28 @@ const RQ = (() => {
 
   // ---- sending ----
   let line = Promise.resolve(); // one text at a time goes to the worker: a batch, a reply, a stop, or a comment
-  const inLine = (fn) => (line = line.catch(() => {}).then(fn)), tell = (...a) => inLine(() => TQ.start(...a));
+  const inLine = (fn) => (line = line.catch(() => {}).then(fn));
+  const pressed = () => queue.filter((x) => x.go), sendDue = () => { const p = pressed(); return sendAll(p.length ? p : undefined, true); }; // x.go: the person pressed Send for it, and it waits for the other AI to finish. It is on the note, so a reload keeps it. These go first.
   // One send at a time: the timer and a click can never start two workers. A failed send holds the notes and does not try again by itself. pick: only these; the rest keep waiting.
-  async function sendAll(pick) {
-    if (sending) return; dropDead(); if (!queue.length) return;
+  async function sendAll(pick, auto) { // auto: by the timer, no one pressed Send
+    if (sending) return; dropDead(); if (!queue.length) return; const who = AW.agent(); let later = false;
+    if (!auto) for (const x of pick || queue) x.go = true;
     if (pick) for (const x of queue) x.hold = !pick.includes(x); // the ones you did not pick stay out of the notes file, or the worker could collect them
     sending = true; due = 0; setErr(""); paintChip(); renderList();
     try {
-      await TQ.connect(); await collectTick(); const all = (pick || queue).filter((x) => queue.includes(x)); if (!all.length) return; // a note the worker already collected is not sent again
+      await TQ.connect(); await AW.free(who); await collectTick(); const all = (pick || queue).filter((x) => queue.includes(x)); if (!all.length) return; // a note the worker already collected is not sent again
       let plan = await quickStep(all); if (plan) all.forEach((x, i) => { x.size = plan.size[i]; });
       const q = all.filter((x) => queue.includes(x)); if (q.length !== all.length) plan = null; if (!q.length) return; // deleted or edited while the sizes came
       const before = (await ledger()) || rows; await writeNotes();
-      const id = await tell(TQ.text(q, plan)), b = Date.now(), now = q.filter((x) => queue.includes(x));
-      for (const x of q) { x.b = b; x.base = before[nid(x)]?.raw || ""; delete x.pre; }
+      const id = await AW.tell(who, q, TQ.text(q, plan)), b = Date.now(), now = q.filter((x) => queue.includes(x));
+      for (const x of q) { x.b = b; x.by = who; x.base = before[nid(x)]?.raw || ""; delete x.pre; delete x.go; }
       for (const x of q) if (![...now, ...sent, ...ended].includes(x)) { const d = trash?.items.find((i) => i.x === x); if (d) d.l = "sent"; else tellStop(x); } // deleted or edited while it went out
       if (trash) keepTrash(trash);
       now.forEach((x) => { x.no = TQ.num(x); }); queue = queue.filter((x) => !now.includes(x)); sent.push(...now); held = false; persist(); // clear only what went, only after it went
-      toast(`✔ Sent to the change worker ${id}. Watch it with: claude attach ${id}`);
-    } catch (e) { held = true; setErr("✖ Not sent: " + String(e.message || e)); if ($("reqPop").hidden) cur = ""; show(true); }
-    finally { sending = false; if (queue.length && !held) arm(); refresh(); }
+      toast(AW.isOther(who) ? `✔ Sent to ${agm(who)}.` : `✔ Sent to the change worker ${id}. Watch it with: claude attach ${id}`);
+    } catch (e) { if (e.busy) { later = true; held = false; persist(); toast("◐ " + e.message); return; }
+      for (const x of queue) delete x.go; held = true; setErr("✖ Not sent: " + String(e.message || e)); if ($("reqPop").hidden) cur = ""; show(true); }
+    finally { sending = false; if (queue.length && !held) arm(); if (later && due) due = Date.now() + TQ.api.busyWait; refresh(); }
   }
   async function tellStop(x, waiting) { // a deleted request: the worker stops that one and goes on with the rest. The page starts no worker for it.
     const uid = nid(x); if (!UID.test(uid)) return;
@@ -1346,8 +1565,9 @@ const RQ = (() => {
       if (!TQ.ready()) throw new Error("full access is off");
       const r = (await ledger())?.[uid]; if (r && ENDS.includes(r.st) && r.raw !== x.base) return; // it ended before Undo was over; a row that did not move since the reply is not an end
       const words = "The person deleted this request. Stop this change, take back what is not finished, and set its row in changes.md to DROPPED. Go on with the other notes.";
-      await putMsg(uid, words); await tell("", `Note ${uid} of ${TQ.place}: ${words}`, true);
-    } catch (e) { toast(`✖ Deleted here, but ${agm()} did not hear it: ` + String(e.message || e)); }
+      await putMsg(uid, words); if (AW.isOther(AW.now(x))) await AW.setRow(x, "DROPPED"); // a run cannot be typed into: Claude leaves this change out
+      else await AW.tell("claude", [x], "", `Note ${uid} of ${TQ.place}: ${words}`, true);
+    } catch (e) { toast(`✖ Deleted here, but ${agm(AW.now(x))} did not hear it: ` + String(e.message || e)); }
   }
   function replaceNote(x) { const w = queue.includes(x); take([x]); dead.add(nid(x)); persist(); refresh(); tellStop(x, w); } // new words are a new note: the worker can already have the old one
 
@@ -1362,14 +1582,20 @@ const RQ = (() => {
   const unread = (uid) => (threads[uid] || []).filter((m) => m.from === "agent" && !read.has(uid + "/" + m.id));
   const seen = (uid) => { const n = unread(uid); if (!n.length) return; for (const m of n) read.add(uid + "/" + m.id); read = new Set([...load("read", []), ...read].slice(-3000)); save("read", [...read]); const x = byId(uid); if (x?.done && !document.hidden) x.seen = true; }; // read after it ended: tidy() can clear it
   let mline = Promise.resolve(); // one write at a time
-  const putMsg = (uid, text) => (mline = mline.catch(() => {}).then(() => writeMsg(uid, text)));
-  async function writeMsg(uid, text) { // adds a message from the person; the file is read again right before the write
-    const cur = await readThread(uid), f = tfile(uid), id = "p" + Array.from(crypto.getRandomValues(new Uint8Array(4)), (n) => n.toString(16).padStart(2, "0")).join("");
+  const addMsgs = (uid, ms) => (mline = mline.catch(() => {}).then(() => writeMsgs(uid, ms)));
+  const putMsg = (uid, text) => {
+    const id = "p" + Array.from(crypto.getRandomValues(new Uint8Array(4)), (n) => n.toString(16).padStart(2, "0")).join("");
+    return addMsgs(uid, [{ id, from: "person", text, at: new Date().toISOString() }]);
+  };
+  async function writeMsgs(uid, ms) { // the file is read again right before the write; a message that is there already stays as it is
+    const cur = await readThread(uid), f = tfile(uid), add = ms.filter((m) => !cur.some((c) => c.id === m.id)); if (!add.length) return;
     await D.fs.mkdir(kitFile("threads"), { recursive: true });
-    await D.fs.writeFile(f + ".page.tmp", JSON.stringify({ note: uid, messages: [...cur, { id, from: "person", text, at: new Date().toISOString() }].slice(-THREAD_KEEP) }, null, 1), "utf8");
+    await D.fs.writeFile(f + ".page.tmp", JSON.stringify({ note: uid, messages: [...cur, ...add].slice(-THREAD_KEEP) }, null, 1), "utf8");
     await D.fs.rename(f + ".page.tmp", f);
   }
   // A reply saves first, then the worker hears of it. A reply on a finished or cleared request opens it again. The text it gives back is the error, or "".
+  const withReply = (x, text) => ({ ...x, text: `${x.text}\n\nThe person's new reply on this note: ${text}` });
+  const replyWords = (x, text) => `The person replied on note ${nid(x)} of ${TQ.place} (the note: ${x.text.slice(0, 200)}):\n\n${text}\n\nSet its row in changes.md to WORKING first. Then do what the reply asks, answer in the note's thread, and set the row again when you end.`;
   async function sendReply(uid, text) {
     text = String(text || "").trim().slice(0, 1000); const q = askOf(byId(uid)); if (!text) return "";
     if (q) return (await askAnswer(q.id, text)) ? "" : "✖ Not saved. Try again."; // the worker waits for this answer
@@ -1379,8 +1605,9 @@ const RQ = (() => {
     if (again) { wake(x); take([x]); Object.assign(x, { done: false, end: null, endAt: 0, stamp: false, keep: false, seen: false, re: Date.now(), opened: Date.now(), base, at: x.at || new Date().toISOString() }); sent.push(x); tab = "all"; }
     seen(uid); persist(); await writeNotes(); await pollThreads(); refresh();
     if (queue.includes(x)) return "";
-    try { await tell(TQ.text([{ ...x, text: `${x.text}\n\nThe person's new reply on this note: ${text}` }]), `The person replied on note ${uid} of ${TQ.place} (the note: ${x.text.slice(0, 200)}):\n\n${text}\n\nSet its row in changes.md to WORKING first. Then do what the reply asks, answer in the note's thread, and set the row again when you end.`); return ""; }
-    catch (e) { return `◐ Saved, but ${agm()} did not hear it yet: ` + String(e.message || e); }
+    const who = again ? AW.agent() : AW.now(x); if (again) AW.put(Object.assign(x, { by: who, run: 0, ready: false, hand: false, pub: 0 })); persist(); // an open note stays with the AI that has it
+    try { await AW.tell(who, [withReply(x, text)], TQ.text([withReply(x, text)]), replyWords(x, text)); persist(); return ""; }
+    catch (e) { if (e.busy) { AW.owe(uid, text); return "◐ Saved. " + e.message; } return `◐ Saved, but ${agm(who)} did not hear it yet: ` + String(e.message || e); }
   }
   let tKey = "", tBusy = false, drafts = {}; // drafts: what the person types and did not send, by note: it never goes to another note
   function drawReplies(force) {
@@ -1391,9 +1618,9 @@ const RQ = (() => {
     if (key === tKey) return; tKey = key;
     $("rqRep").hidden = !uid; if (!uid) return;
     const x = byId(uid); if (uid !== on) { $("rqRep").dataset.uid = uid; setText("rqRepErr", ""); }
-    $("rqRepWho").textContent = `◆ ${agn()} replied`; $("rqRepNote").textContent = x ? x.text.slice(0, 120) : "";
+    $("rqRepWho").textContent = `◆ ${agm(AW.byOf(x))} replied`; $("rqRepNote").textContent = x ? x.text.slice(0, 120) : "";
     const last = (threads[uid] || []).slice(-3), k = uid + last.map((m) => m.id); if (k === repKey) return; repKey = k; repNew = true; // the same messages stay as they are: the text does not move while the person reads
-    $("rqRepMsgs").replaceChildren(...last.map((m) => bubble(m.from === "agent" ? "ai" : "you", m.text))); repTop();
+    $("rqRepMsgs").replaceChildren(...last.map((m) => bubble(m.from === "agent" ? "ai" : "you", m.text, "", AW.byOf(x)))); repTop();
   }
   let repKey = "", repNew = false;
   function repTop() { // a new message shows from its first line, also when an open panel hid the card
@@ -1434,7 +1661,7 @@ const RQ = (() => {
     waiting: ["waiting", "Waiting", "or", "Not sent yet. It goes when the wait ends, or press Send."], held: ["failed", "Not sent", "or", "The send did not work. Press Send to try again."],
     sent: ["send", "Sent", "bl", "It went to the worker. The worker did not say yet that it has it."], working: ["working", "", "bl", "It is with the worker"], asks: ["asks", "Asks you", "or", "The AI needs your answer"],
     answered: ["reply", "Answered", "bl", "The AI answered your last reply and did not change its result"], done: ["done", "Done", "bl", "The change is made"], failed: ["failed", "Failed", "or", "It did not work. Reply to try again."], dropped: ["cancel", "Dropped", "", "This change was stopped"] };
-  const wordOf = (k) => (k === "working" ? "With " + agm() : ST[k][1]);
+  const wordOf = (k, x) => (k === "working" ? "With " + agm(AW.now(x)) : ST[k][1]);
   function kindOf(x) {
     if (x.ask) return "asks"; if (queue.includes(x)) return held && !x.hold ? "held" : "waiting";
     if (x.done) return x.end === "FAILED" ? "failed" : x.end === "DROPPED" ? "dropped" : "done";
@@ -1461,7 +1688,7 @@ const RQ = (() => {
   const inTab = (k, all = everything()) => { const f = TABS.find((t) => t[0] === k)[4]; return all.filter(([x, g]) => f(x, g)).map((e) => e[0]); };
   const byId = (uid) => [...loose, ...notes()].find((x) => nid(x) === uid), selected = () => [...sel].map(byId).filter(Boolean);
   const waitTip = (k) => (k === "waiting" && (held || !waitMs()) ? "Not sent yet. It waits for you: press Send." : ST[k][3]); // the words agree with the timer
-  const pill = (k) => { const e = el("span", "tq-st", wordOf(k)); e.dataset.st = k; e.dataset.c = ST[k][2]; e.title = waitTip(k); e.prepend(icon(ST[k][0])); return e; };
+  const pill = (k, x) => { const e = el("span", "tq-st", wordOf(k, x)); e.dataset.st = k; e.dataset.c = ST[k][2]; e.title = waitTip(k); e.prepend(icon(ST[k][0])); return e; };
   const label = (id, text) => { $(id).hidden = !text; const s = $(id).querySelector("span") || $(id); if (text) s.textContent = text; };
   const setText = (id, text) => { $(id).hidden = !text; $(id).textContent = text; };
   function setErr(text, k) { setText("rqErr", text); $("rqErr").dataset.k = k || ""; }
@@ -1476,15 +1703,15 @@ const RQ = (() => {
     if (cur && !byId(cur)) cur = "";
     $("rqLv").hidden = !!cur; $("rqCv").hidden = !cur; if (cur) return renderTalk();
     const view = inTab(tab, all); for (const u of sel) if (!byId(u)) sel.delete(u);
-    const data = view.map((x) => [nid(x), x.text, kindOf(x), [numOf(x), sizeOf(x), partOfNote(x), ago(x.at)].filter(Boolean).join(" · "), unread(nid(x)).length, sel.has(nid(x)), !!x.ask]), counts = TABS.map((t) => inTab(t[0], all).length), key = JSON.stringify([tab, data, counts, agm(), waitTip("waiting")]);
+    const data = view.map((x) => [nid(x), x.text, kindOf(x), [numOf(x), sizeOf(x), partOfNote(x), ago(x.at)].filter(Boolean).join(" · "), unread(nid(x)).length, sel.has(nid(x)), !!x.ask, AW.now(x), AW.byOf(x)]), counts = TABS.map((t) => inTab(t[0], all).length), key = JSON.stringify([tab, data, counts, waitTip("waiting")]);
     if (key !== seenKey) { // a redraw only when something changed, and the focus stays where it was
       seenKey = key; const f = document.activeElement, fk = $("reqPop").contains(f) ? f.dataset.k : "", top = $("rqList").scrollTop;
       $("rqTabs").replaceChildren(...TABS.map(([k, name, ic, tip], i) => { const b = el("button", "tq-tab"); b.type = "button"; b.dataset.k = "tab-" + k; b.dataset.tab = k; b.title = name + ": " + tip; b.setAttribute("aria-label", `${name}: ${counts[i]}`); b.setAttribute("aria-pressed", String(k === tab)); b.append(icon(ic), ...(k === tab ? [el("span", null, name)] : []), el("span", null, String(counts[i]))); return b; }));
-      $("rqList").replaceChildren(...(data.length ? data.map(([uid, text, k, sub, n, on, ask]) => {
+      $("rqList").replaceChildren(...(data.length ? data.map(([uid, text, k, sub, n, on, ask, , by]) => {
         const li = el("li", "tq-row" + (on ? " on" : "") + (n || k === "asks" ? " new" : "")), ck = el("label", "tq-ck"), c = el("input"), b = el("button", "tq-open"), tx = el("span", "tq-tx"), t2 = el("span", "tq-t2");
         li.dataset.uid = uid; ck.title = ask ? "A question goes away when you answer it" : "Select this request"; c.type = "checkbox"; c.autocomplete = "off"; c.checked = on; c.disabled = ask; c.dataset.k = "ck-" + uid; c.setAttribute("aria-label", "Select: " + text.slice(0, 80)); ck.append(c);
-        b.type = "button"; b.dataset.k = "op-" + uid; b.title = text.length > 48 ? text.slice(0, 300) : "Open this conversation"; t2.append(pill(k), el("span", null, sub)); tx.append(el("span", "tq-t1", text), t2); b.append(tx);
-        if (n) { const u = el("span", "tq-un", String(n)); u.title = `New repl${n === 1 ? "y" : "ies"} from ${agm()}`; b.append(u); }
+        b.type = "button"; b.dataset.k = "op-" + uid; b.title = text.length > 48 ? text.slice(0, 300) : "Open this conversation"; t2.append(pill(k, byId(uid)), el("span", null, sub)); tx.append(el("span", "tq-t1", text), t2); b.append(tx);
+        if (n) { const u = el("span", "tq-un", String(n)); u.title = `New repl${n === 1 ? "y" : "ies"} from ${agm(by)}`; b.append(u); }
         b.append(icon("next")); li.append(ck, b); return li;
       }) : [(() => { const li = el("li", "tq-none"); li.append(icon(tab === "all" ? "find" : "done"), el("span", null, tab === "all" ? "No requests yet. Point at a part and say what to change." : "Nothing here")); return li; })()]));
       $("rqList").scrollTop = top; if (fk) $("reqPop").querySelector(`[data-k="${CSS.escape(fk)}"]`)?.focus();
@@ -1504,23 +1731,21 @@ const RQ = (() => {
     if (unread(cur).length) { seen(cur); paintNeed(); }
     const items = [...(x.ask ? [["ai", x.text, 0]] : [["you", x.text, 0]]), ...(x.b ? [["ev", "Sent " + clock(x.b), x.b, "send"]] : []), ...(threads[cur] || []).map((m) => [m.from === "agent" ? "ai" : "you", m.text, T(m.at)]),
       ...(askBy.get(cur) || []).flatMap((a) => [["ai", a.text, T(a.created)], ...(a.answer != null ? [["you", String(a.answer), T(a.answeredAt)]] : [])])].sort((a, b) => a[2] - b[2]); // an even sort keeps the file's order
-    if (!w && fin(x) && k !== "answered") items.push(["ev", wordOf(k) + (x.endAt ? " " + clock(x.endAt) : ""), 0, ST[k][0]]);
+    if (!w && fin(x) && k !== "answered") items.push(["ev", wordOf(k, x) + (x.endAt ? " " + clock(x.endAt) : ""), 0, ST[k][0]]);
     $("rqCvNow").disabled = sending;
-    const key = JSON.stringify([cur, k, waitTip(k), off, items, agm(), canTalk, canClear(x), q]); if (key === seenKey) return; const fresh = !seenKey.startsWith(`["${cur}"`); seenKey = key;
-    $("rqCvPart").textContent = partOfNote(x) || (x.ask ? "Question" : "Request"); $("rqCvPart").title = partOfNote(x); $("rqCvSt").replaceChildren(pill(k), ...(sizeOf(x) ? [document.createTextNode(" "), el("span", "tq-sub", sizeOf(x))] : []));
-    $("rqMsgs").replaceChildren(...items.map(([who, text, , ic]) => bubble(who, text, ic))); $("rqMsgs").scrollTop = $("rqMsgs").scrollHeight;
+    const key = JSON.stringify([cur, k, waitTip(k), off, items, AW.now(x), AW.byOf(x), canTalk, canClear(x), q]); if (key === seenKey) return; const fresh = !seenKey.startsWith(`["${cur}"`); seenKey = key;
+    $("rqCvPart").textContent = partOfNote(x) || (x.ask ? "Question" : "Request"); $("rqCvPart").title = partOfNote(x); $("rqCvSt").replaceChildren(pill(k, x), ...(sizeOf(x) ? [document.createTextNode(" "), el("span", "tq-sub", sizeOf(x))] : []));
+    $("rqMsgs").replaceChildren(...items.map(([who, text, , ic]) => bubble(who, text, ic, AW.byOf(x)))); $("rqMsgs").scrollTop = $("rqMsgs").scrollHeight;
     const cs = q && Array.isArray(q.choices) ? q.choices.slice(0, 4) : []; $("rqAsk").hidden = !cs.length;
     $("rqAsk").replaceChildren(...cs.map((c) => { const b = el("button", "tq-btn", String(c)); b.type = "button"; b.title = "Answer: " + c; b.onclick = async () => { $("rqCvIn").focus({ preventScroll: true }); for (const o of $("rqAsk").children) o.disabled = true; b.classList.add("ok"); b.textContent = "✔ " + c; if (!(await askAnswer(q.id, String(c)))) { seenKey = ""; renderList(); setText("rqCvErr", "✖ Not saved. Try again."); } }; return b; }));
     $("rqFind").hidden = !((x.sels || []).length || (x.ask && x.ask.point)); $("rqCvClr").hidden = !canClear(x); $("rqCvPut").hidden = !off; $("rqCvDel").hidden = !!x.ask;
     $("rqCvNow").hidden = $("rqCvEdit").hidden = !w; $("rqCvBox").hidden = !canTalk; $("rqCvIn").placeholder = k === "done" || k === "answered" ? "Not right? Reply" : k === "asks" ? "Type your answer" : k === "failed" || k === "dropped" ? "Reply to try again" : "Reply";
     if (fresh) { setText("rqCvErr", ""); $("rqCvIn").value = drafts[cur] || ""; }
   }
-  function bubble(who, text, ic) { // text only: a thread is never read as HTML
+  function bubble(who, text, ic, by) { // text only: a thread is never read as HTML
     if (who === "you") return el("div", "tq-you", text);
     if (who === "ev") { const e = el("div", "tq-ev"); e.append(icon(ic), el("span", null, text)); return e; }
-    const e = el("div", "tq-ai"), i = el("i"), s = document.createElementNS(NS, "svg"); i.title = agn(); s.setAttribute("class", "tq-mk"); s.setAttribute("viewBox", "0 0 24 24");
-    s.innerHTML = MARKS[agentOf()]; // a fixed string, never page text
-    i.append(s); e.append(i, el("span", null, text)); return e;
+    const e = el("div", "tq-ai"), i = el("i"); i.title = agm(by); i.append(AW.mark(by)); e.append(i, el("span", null, text)); return e;
   }
   function fit() { // under its bar button, inside the window
     const p = $("reqPop"), r = $("reqBtn").getBoundingClientRect(); if (p.hidden) return;
@@ -1624,7 +1849,7 @@ const RQ = (() => {
     if (!ev.key || ev.key.startsWith("kit.")) { setPaint(); drawPins(); drawReplies(true); }
   });
   TQ.api.rq = { lists: () => ({ queue, sent, ended, gone, old }), threads: () => threads, poll: pollThreads, save: persist, refresh, file: kitFile }; // for the tests
-  return { sendAll, sentTick, inLine, ledger, persist, refresh, renderList, replaceNote, waitMs, waitText, since, lateTrash, pollThreads, setPaint, setErr, fileNotes, known: () => [...notes(), ...(trash?.items || []).map((t) => t.x)], row: (x) => rows[nid(x)] };
+  return { sendAll, sendDue, pressed, icon, addMsgs, withReply, replyWords, readThread, sentTick, inLine, ledger, persist, refresh, renderList, replaceNote, waitMs, waitText, since, lateTrash, pollThreads, setPaint, setErr, fileNotes, known: () => [...notes(), ...(trash?.items || []).map((t) => t.x)], row: (x) => rows[nid(x)] };
 })();
 // ---- ticket queue: end ----
 
@@ -1634,7 +1859,7 @@ const RQ = (() => {
 const KIT_VERSION = "0.26.0";
 const KIT = { pointBtn: "Point button", toolBtn: "Tool note button", tChip: "Tool notes button", qSend: "Notes chip", askBtn: "Questions button", reqBtn: "Requests button", gearBtn: "Settings button", page: "Page menu",
   pop: "Comment box", popText: "Comment field", popGo: "Send button", popCancel: "Cancel button", rqNow: "Send now button", rqCopy: "Copy all button", rqRep: "Reply card",
-  gearPop: "Settings popover", lblChk: "Labels switch", reqPop: "Requests popover", rqClr: "Clear finished button", rqWait: "Send after menu", rqPops: "Pop up replies switch", rqLines: "Outlines switch", askPanel: "Claude asks card", askX: "Close questions button", tPop: "Tool notes popover", tSend: "Send to Claude button", tErr: "Tool notes result", agBtn: "AI agent menu button", tIssueCopy: "Copy as issue button", tCopy: "Copy for Claude button", tClear: "Clear button" };
+  gearPop: "Settings popover", lblChk: "Labels switch", reqPop: "Requests popover", rqClr: "Clear finished button", rqWait: "Send after menu", rqPops: "Pop up replies switch", rqLines: "Outlines switch", askPanel: "Claude asks card", askX: "Close questions button", tPop: "Tool notes popover", tSend: "Send to Claude button", tErr: "Tool notes result", whoBtn: "Who does the work button", whoPop: "Who does the work popover", tIssueCopy: "Copy as issue button", tCopy: "Copy for Claude button", tClear: "Clear button" };
 let toolMode = false, tools = load("tools", []); tools = Array.isArray(tools) ? tools.filter((x) => x && typeof x.text === "string") : [];
 const CTL = "button, input, select, textarea, label, h3, h4, .agl"; // the controls a tool note can name inside a popover
 function ctlName(c) { // a plain name for one control: its label, then what kind it is
@@ -1838,11 +2063,8 @@ for (const [id, k] of [["kbSize", "kb"], ["kRound", "round"], ["kSpace", "kd"], 
 for (const [id, k] of [["kShadow", "shadow"], ["kMotion", "motion"], ["kOutline", "outline"]]) $(id).onchange = () => { look[k] = $(id).checked; applyLook(); };
 $("lookReset").onclick = () => { look = { ...LOOK_DEF }; $("lblChk").checked = false; $("lblChk").onchange(); applyLook(); }; // back to Small, Light, every control at its start
 applyLook();
-for (const [k, name] of AGENTS) { const b = segBtn($("agMenu"), "ag", k, name, () => { setAgent(k); agOpen(false); }); b.insertAdjacentHTML("afterbegin", `<svg class="lg" viewBox="0 0 24 24" aria-hidden="true">${MARKS[k]}</svg>`); } // each item: the agent's own mark and its name
-function agOpen(on) { $("agMenu").hidden = !on; $("agBtn").setAttribute("aria-expanded", String(on)); }
-$("agBtn").onclick = () => agOpen($("agMenu").hidden);
 paintMark();
-$("gearBtn").onclick = () => { const on = $("gearPop").hidden; show($("gearPop"), on, $("gearBtn")); if (on) focusIn($("gearPop")); };
+$("gearBtn").onclick = () => { const on = $("gearPop").hidden && $("whoPop").hidden; show($("gearPop"), on, $("gearBtn")); if (on) focusIn($("gearPop")); };
 $("popText").addEventListener("input", () => { grow($("popText")); clampBox(); });
 $("popText").addEventListener("input", () => { $("popErr").textContent = ""; });
 $("popCancel").onclick = () => { $("pop").hidden = true; clearGroup(); clearTGroup(); };

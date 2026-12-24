@@ -23,6 +23,9 @@ A person points at a part of a page with Telic and leaves a note. Telic then sta
 ## What Telic does with the link
 - **Check link** runs the command one time with a small test. The agent must write a word that only this check knows. The result is in `~/.telic/agent-checks.json`. If the command changes, Telic asks for a new check.
 - You pick the AI for each page. Claude is the default, and its link is built in.
-- Another AI changes a copy of the page (`~/telic/<page name>/page.html`). Claude compares the copy with the page before the change, and publishes it, because only Claude can publish a Claude artifact.
+- Another AI always works in a copy, never in the live page or folder. Claude then checks the change and puts it in.
+  - A page with the embed block: a copy of the page in `~/telic/<page name>/page.html`. Claude publishes it, because only Claude can publish a Claude artifact.
+  - An app: a copy of its `index.html` in `~/telic/ai-work/app-<name>/`.
+  - Site Review: a git worktree of the site's last commit in `~/telic/ai-work/site-<name>/files`. The AI can read every file of that commit. A site whose files are not in a git commit keeps Claude.
 - A page with its own worker, such as a game with its own app, uses only Claude.
-- The desktop app, the app page and Site Review do not use this list yet. For the MCP server, see `agent.start` in [mcp/README.md](../mcp/README.md).
+- The desktop app does not use this list yet. For the MCP server, see `agent.start` in [mcp/README.md](../mcp/README.md).

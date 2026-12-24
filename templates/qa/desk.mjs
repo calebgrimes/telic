@@ -57,7 +57,7 @@ async function finish(code) { // also on Ctrl-C or a kill, so a stopped run leav
   if (done) return; done = true;
   chrome.kill();
   if (chrome.exitCode === null && chrome.signalCode === null) await new Promise((r) => { chrome.once("exit", r); setTimeout(r, 3000); });
-  rmSync(dir, { recursive: true, force: true }); // each run makes a new Chrome profile; left behind, a test loop fills the disk
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); // each run makes a new Chrome profile; left behind, a test loop fills the disk
   process.exit(code);
 }
 for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, () => finish(130));
