@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.35.1 (2026-12-24)
-- **Site Review: Claude runs no git command in the copy of another AI.** Before, the page told Claude to run git there. The other AI can write in that folder, and git can run a program from files in it. Now Claude makes its own worktree of the same commit and compares the two folders. The app page and the embed block did not have this fault.
+- **Site Review: Claude runs no git command in the copy of another AI.** Before, the page told Claude to run git there. The other AI can write in that folder, and git can run a program from files in it. Now Claude makes its own worktree of the same commit and compares the two folders. The app page and the embed block did not have this fault. A review page that you made before keeps the old text until you make it again.
 
 ## 0.35.0 (2026-12-24)
 The owner's words: "people need to be able to choose which one they want."

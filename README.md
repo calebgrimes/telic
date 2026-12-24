@@ -88,6 +88,7 @@ Claude is the start choice. You can choose Codex, Gemini, or any AI that you [li
 - **From Telic Desktop, this goes to the AI's company, on your own account:** your notes and replies (with the app, window, page address and text of the part), the picture of the part, and every file of the project's last commit.
 - **From a page:** your notes and replies, and a copy of the page. Site Review sends every file of the site's last commit.
 - **Do not use another AI on a project or a site with private client files, unless you want them to go to that company.**
+- **A review page made before version 0.35.1:** use only Claude there, or make the page again. The older page tells Claude to run git in the folder where the other AI worked, and that is not safe.
 - **Limits:** Gemini was tested in small test projects. Codex was not tested. Telic Desktop for Windows does not have this screen yet.
 
 ## Review a website
