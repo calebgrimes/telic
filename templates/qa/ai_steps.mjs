@@ -24,6 +24,7 @@ export const AI_NAMES = {
   turn: "with a Claude worker still at work, the notes for the other AI wait, the screen says so, and Undo keeps Claude",
   old: "an old choice of the icon does not start another AI",
   row: "a new row goes in the table under Rows and keeps the other text of changes.md",
+  nogitrun: "Claude gets the commit that the copy started from, and runs no git in the copy of the other AI",
   nogit: "a site whose files are not in a git commit keeps Claude, and the screen says why",
   fast: "a note that goes out right after a run ends does not delete the finished change: Claude still gets it",
   win: "a second window that loaded before the run sees it, and starts nothing over it",
@@ -42,7 +43,7 @@ const layer = (links, checked) => `eval=((() => { const D = window.__deskFake, S
   D.childProcess.spawn = (sh, args, opts) => { const a = args.slice(2), h = {}, end = (out, code) => { h.out && h.out(out); h.close && h.close(code); }, p = { stdout: { on: (e, f) => (h.out = f) }, stderr: { on: () => {} }, on: (e, f) => (h[e] = f), kill: async () => end("", 1) }, say = (out, code = 0) => (setTimeout(() => end(out, code), 5), p);
     if (a[0] === "/bin/ps") return ai.alive ? say("Wed Dec 23 13:00:00 2026") : say("", 1);
     if (a[0] === "git") return say(ai.git === true ? "index.html" : "", ai.git === false ? 128 : 0);
-    if (a[0] === "/bin/sh" && a[2].includes("show-prefix")) { if (a[2].includes("worktree add")) ai.copies++; return say("IN=" + String.fromCharCode(10)); }
+    if (a[0] === "/bin/sh" && a[2].includes("show-prefix")) { if (a[2].includes("worktree add")) ai.copies++; return say(["IN=", "AT=" + "ab12".repeat(10), ""].join(String.fromCharCode(10))); }
     if (a[0] === "/bin/sh") { ai.starts.push(a.slice(3)); ai.alive = true; __mem[a[3] + "/.kit/agent.pid"] = "4242"; return say("4242"); }
     if (a[0].startsWith("/opt/ai/")) { ai.checks.push({ argv: a, cwd: opts.cwd }); const m = a.join(" ").match(/Write the file (.+?) with only this text: (telic-[a-z0-9]+)/); if (ai.answer) __mem[m[1]] = m[2]; return say(ai.answer ? "ok" : "I would write " + m[2] + ". Please sign in"); }
     return S(sh, args, opts); }; })(), "ok")`;
@@ -82,6 +83,7 @@ export function aiRuns(check, c, linkText) {
     [...start(), ...use("gemini"), N("n-1", "Shorten this"), ...send, says("n-1", "READY"), "wait=3500", js(`window.__b0 = __bg.length`), end, tick, live("busy"), "click=#reqBtn", "wait=1500", js(`window.__b1 = [__bg.length, ${row("n-1")}.textContent, ${md}.includes("| WORKING |")].join()`), "click=#rqX", tick,
       js(`__mem[${mdAt}] = ${md}.replace("| WORKING |", "| DONE abc1234 |")`), "wait=2500",
       check(AI_NAMES.done, `__b0 === 0 && __b1 === "1,With Claude,true" && __bg.length === 1 && !__pty.join("").includes("already made") && ["Gemini already made this change in a copy", ${dir}, "Note n-1: Shorten this"].every((v) => __bg[0].includes(v)) && ${uids("ended")} === "n-1"`),
+      ...(c.kind === "site" ? [check(AI_NAMES.nogitrun, `__bg[0].includes("commit " + "ab12".repeat(10)) && __bg[0].includes("Run no git command and no script in that folder") && !/git (status|diff)/.test(__bg[0])`)] : []),
       js(`(window.__agents = [], __mem[${mdAt}] = "# L\\n\\nintro\\n\\n## Rows\\n| # | Request | Status | Where |\\n|---|---|---|---|\\n| 7 | old | DONE | x |\\n\\n## Notes\\nkeep me\\n")`), N("n-2", "Make it bold", 1), ...send,
       check(AI_NAMES.row, `${md} === "# L\\n\\nintro\\n\\n## Rows\\n| # | Request | Status | Where |\\n|---|---|---|---|\\n| 7 | old | DONE | x |\\n| n-2 | Make it bold | WORKING | |\\n\\n## Notes\\nkeep me\\n"`)],
     // 3: a question, a lost request, a delete, a change that Claude left

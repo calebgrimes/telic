@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { lookSteps, LOOK_NAMES, LOOK_NAMES2 } from "../templates/qa/look_steps.mjs";
 import { quickSteps, QUICK_NAMES } from "../templates/qa/quick_steps.mjs";
 import { waitSteps, WAIT_BREAKS, queueRuns, Q_BREAKS } from "../templates/qa/queue_steps.mjs";
-import { aiRuns, AI_BREAKS } from "../templates/qa/ai_steps.mjs";
+import { aiRuns, AI_BREAKS, AI_NAMES } from "../templates/qa/ai_steps.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), kit = join(here, ".."), BREAK = process.argv.includes("--break");
 const t = mkdtempSync(join(tmpdir(), "site-clicks-")), site = join(t, "site"), out = join(t, "review");
@@ -318,6 +318,8 @@ const BREAKS = [
   ...Q_BREAKS.map(([a, b, name, run, site]) => [site || a, b, name, [], run]),
   // 0.34 (who does the work)
   ...AI_BREAKS.map(([a, b, name, run]) => [a, b, name, [], 22 + run]),
+  ["Run no git command and no script in that folder, and do not open", "See it with git status and git diff there. Do not open", AI_NAMES.nogitrun, [], 24],
+  ['save("aiBase", b[1]);', "{}", AI_NAMES.nogitrun, [], 24],
 ];
 const base = readFileSync(join(out, "review.html"), "utf8");
 const fake = readFileSync(join(kit, "templates", "qa", "fake.js"), "utf8") + '\nwindow.claude = { use: async (n) => (n === "desktop" ? window.__deskFake : null) };\n';
