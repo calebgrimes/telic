@@ -60,6 +60,9 @@ namespace Telic
         public CommentForm DemoComment { get { return comment; } }
         public SettingsForm DemoSettings { get { return setForm; } }
         public void DemoLook() { Look(); }
+        /// <summary>Another AI has these requests, as mcp/other_ai.py writes it.</summary>
+        public void DemoOther(string ai, params string[] ids) { Store.WriteAtomic(store.OtherPath("desktop"), Json.Write(ids.ToDictionary(x => x.Split('/')[1], x => (object)Json.Dict("agent", ai, "todo", "")))); RefreshAll(); }
+        public void DemoRingOther() { RingOther(false); }
         /// <summary>The cards as the app shows them, off the screen, in the order of their kinds.</summary>
         public List<CardForm> DemoCards() { PollCards(); return cards.Values.OrderBy(c => c.Item.Kind).ToList(); }
         /// <summary>Close every window of this store: one that is still open when the program ends can fail in the last moment.</summary>
@@ -91,6 +94,7 @@ namespace Telic
                 string busy = d.DemoId("Dark mode");
                 for (int i = 0; i < 6; i++) d.store.AddPersonMessage("desktop", busy.Split('/')[1], i % 2 == 0 ? "And the toolbar & the menu, please. They have the same grey on every page, and I would like them to follow the sidebar." : "Also https://example.org/a/very/long/address/that/has/no/space/in/it/at/all/and/goes/on/for/a/while");
                 d.OpenTalk(busy); shot("talk-long"); d.BackToList();
+                d.DemoOther("gemini", busy, d.DemoId("Put the legend")); shot("requests-gemini"); d.OpenTalk(d.DemoId("Put the legend")); shot("talk-gemini"); d.BackToList();
                 d.store.SaveAppState(d.store.AppState(), "queue.json was damaged. It is kept as queue.damaged-1800000000.json");
             }
             finally { d.panel.Dispose(); }
@@ -260,6 +264,11 @@ namespace Telic
                 desk("late", 1); legend = c.DemoId("Put the legend"); p.Hide(); card(legend).View.Part("Reply").Focus(); type("On top");
                 string row1 = "| " + legend.Split('/')[1] + " | x | ", table = c.DemoStore.LedgerPath("desktop"); Store.WriteAtomic(table, Store.Read(table).Replace(row1 + "WORKING", row1 + "DONE")); c.RefreshAll(); card(legend); int rings = c.QuietRings; bool done = c.Book.Find(legend).State == RequestState.Done;
                 key(Keys.Enter); check("an answer on a card after the request ended is saved, and the worker is rung", done && c.DemoStore.Questions("desktop")[0].Answer == "On top" && c.QuietRings == rings + 1);
+                desk("other", 1); legend = c.DemoId("Put the legend"); dark = c.DemoId("Dark mode"); c.DemoOther("gemini", legend, dark); p.Hide();
+                check("a request of another AI has its name", !breakIt && StateLook.Of(c.Book.Find(dark)).Word == "With Gemini" && StateLook.Of(c.Book.Find(legend)).Tip == "Gemini needs your answer" && card(legend).Item.Ai == "gemini");
+                rings = c.QuietRings; card(legend).View.Part("Answer Next to the map").Focus(); key(Keys.Enter); check("an answer on the card of another AI rings the worker", c.DemoStore.Questions("desktop")[0].Answer == "Next to the map" && c.QuietRings == rings + 1);
+                rings = c.QuietRings; c.DemoRingOther(); bool still = c.QuietRings == rings; Store.WriteAtomic(c.DemoStore.OtherPath("desktop"), Json.Write(Json.Dict(dark.Split('/')[1], Json.Dict("agent", "gemini", "todo", "run")))); c.DemoRingOther();
+                check("the ring at the start goes to a surface where another AI stopped in the middle", !breakIt && still && c.QuietRings == rings + 1);
                 Agents(root, desk, () => c, key, check, breakIt);
                 using (var f = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-10000, -10000), ShowInTaskbar = false }) using (var combo = new TelicCombo(1))
                 {

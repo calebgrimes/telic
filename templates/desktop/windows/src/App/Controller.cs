@@ -118,7 +118,7 @@ namespace Telic
                 menu.Items.Add(it); return it;
             };
             add("pick", "Point (" + (key == null ? "no key" : key.Text) + ")", "Turn point mode on or off. Click a part on the screen, or drag an area.", TogglePoint);
-            requestsMenu = add("notes", RequestsText(), "Every request: what waits, what Claude has, what needs you, and what is done", ShowRequests);
+            requestsMenu = add("notes", RequestsText(), "Every request: what waits, what an AI has, what needs you, and what is done", ShowRequests);
             add("settings", "Settings\u2026", "Open Settings: the Point key, the wait, the look, dictation", ShowSettings);
             add("cancel", "Quit", "Quit Telic Desktop", Quit);
             var old = tray.ContextMenuStrip; tray.ContextMenuStrip = menu;
@@ -702,8 +702,8 @@ namespace Telic
                 else t = "WAIT  " + count + (w.Kind == Wait.Kind.Manual ? "  \u00B7  press Send" : "  \u00B7  paused");
                 chip.Set(ico, t, true, "The wait before the notes go. Click to open Requests: edit, delete or send them now.");
             }
-            else if (needs > 0) chip.Set("asks", "FOR YOU  " + needs, false, "Claude asks you, or has a new reply or result. Click to open Requests.");
-            else if (working > 0) chip.Set("working", "WORKING  " + working, false, "Claude has these. Click to open Requests.");
+            else if (needs > 0) chip.Set("asks", "FOR YOU  " + needs, false, "A question for you, or a new reply or result. Click to open Requests.");
+            else if (working > 0) chip.Set("working", "WORKING  " + working, false, "An AI works on these. Click to open Requests.");
             else if (chip.Visible) chip.Hide();
         }
 
@@ -712,7 +712,7 @@ namespace Telic
         CardItem MakeItem(string key, string kind, Request r, string text)
         {
             var part = r.FirstPart; var st = part != null && part.ContainsKey("state") ? Json.Obj(part["state"]) : null;
-            var c = new CardItem { Key = key, Kind = kind, Surface = r.Surface, NoteId = r.NoteId, Text = text, Word = r.State == RequestState.Done ? "DONE" : "", You = r.Text, Shot = ShotOf(r) };
+            var c = new CardItem { Key = key, Kind = kind, Surface = r.Surface, NoteId = r.NoteId, Text = text, Word = r.State == RequestState.Done ? "DONE" : "", You = r.Text, Shot = ShotOf(r), Ai = r.Ai };
             if (part != null) { c.Part = Json.Str(part, "name") ?? ""; c.Selector = Json.Str(part, "selector"); c.StoredPx = StoredPx(part); }
             if (st != null) { c.App = Json.Str(st, "app") ?? ""; c.Exe = Json.Str(st, "bundle_id"); string role = Json.Str(st, "role"); c.PicOnly = role == "Spot" || role == "Area"; }
             return c;
@@ -730,7 +730,7 @@ namespace Telic
                     var row = Book.Row(r); string sum = row == null ? "" : row.Summary;
                     all.Add(MakeItem("d:" + r.Id, "done", r, sum.Length > 0 ? sum : said != null ? said.Text : "The change is made."));
                 }
-                else if (r.Unread > 0) all.Add(MakeItem("m:" + r.Id + "/" + said.Id, "agent", r, said.Text));
+                else if (r.Unread > 0) { var c = MakeItem("m:" + r.Id + "/" + said.Id, "agent", r, said.Text); c.Ai = said.By; all.Add(c); }
                 var q = Book.Question(r);
                 if (q != null) { var c = MakeItem("q:" + r.Surface + "/" + q.Id, "question", r, q.Text); c.QuestionId = q.Id; c.Choices = q.Choices; all.Add(c); }
             }
@@ -782,7 +782,7 @@ namespace Telic
 
         void Notify(CardItem c)
         {
-            tray.ShowBalloonTip(5000, "Telic " + (c.Kind == "question" ? "? question" : "\u2714 DONE"), Limits.Trim(c.Text, 120), ToolTipIcon.Info);
+            tray.ShowBalloonTip(5000, "Telic " + (c.Kind == "question" ? "? " + AgentLinks.Named(c.Ai).Name + " asks" : "\u2714 DONE"), Limits.Trim(c.Text, 120), ToolTipIcon.Info);
         }
 
         void NewCard(CardItem item, bool quiet)

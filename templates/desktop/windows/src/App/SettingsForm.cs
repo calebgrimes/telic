@@ -59,7 +59,7 @@ namespace Telic
             Row("Pop up replies", "On: a card opens when a reply comes. Off: only the count changes, and the reply waits in Requests. The Telic pages use the same choice.", 174, popBox, 330, 100, 30);
             Line(24, 218);
             pictureBox = Toggle(); excerptBox = Toggle();
-            Row("Picture of the part", "A small picture of the part goes with the note. It stays on this computer.", 218, pictureBox, 330, 100, 30);
+            Row("Picture of the part", "A small picture of the part goes with the note, to the AI that does the work.", 218, pictureBox, 330, 100, 30);
             Line(24, 262);
             Row("A little of its text", "A short piece of the part's own text goes with the note, so the worker can find it.", 262, excerptBox, 330, 100, 30);
 

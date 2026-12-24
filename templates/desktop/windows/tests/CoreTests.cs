@@ -695,10 +695,10 @@ namespace Telic
             public void Quiet(Dictionary<string, object> n, string status, string sum) { if (status == "DONE") End(n); Write(Store.LedgerPath(Sf), Table(new[] { new[] { Id(n), status, sum } })); }
             /// <summary>The worker edits changes.md itself: no mark_done, so no entry in ends.json.</summary>
             public void Hand(Dictionary<string, object> n, string status, string sum = "x", bool look = true) { Write(Store.LedgerPath(Sf), Table(new[] { new[] { Id(n), status, sum } })); Stamp(); if (look) Look(); }
-            public void Says(Dictionary<string, object> n, string text, bool look = true)
+            public void Says(Dictionary<string, object> n, string text, bool look = true, string by = null)
             {
                 string path = Store.ThreadPath(Sf, Id(n)); var d = Store.ReadJson(path); var ms = d == null ? new List<object>() : Json.Arr(d["messages"]);
-                ms.Add(Json.Dict("id", "a" + ms.Count, "from", "agent", "text", text, "at", Clock.Iso(Now)));
+                var one = Json.Dict("id", "a" + ms.Count, "from", "agent", "text", text, "at", Clock.Iso(Now)); if (by != null) one["by"] = by; ms.Add(one);
                 Write(path, Json.Dict("note", Id(n), "messages", ms)); if (look) Look();
             }
             public void Asks(string point, string text = "Which one?", bool look = true)
@@ -1259,6 +1259,24 @@ namespace Telic
                 var m = d.Note("Another one"); d.Add(m); ok(d.Book.Unheard.Count == 0, "it is not sent"); d.Send(); ok(d.Book.Unheard.SequenceEqual(new[] { Desk.Sf }), "sent, and nobody took it");
                 d.Book.Delete(d.Keys(m), d.Now); ok(d.Book.Unheard.Count == 0, "deleted"); d.Book.UndoLast(); ok(d.Book.Unheard.Count == 1, "undone");
                 d.Write(d.Store.CollectedPath(Desk.Sf), "{broken"); ok(d.Book.Unheard.Count == 0, "a damaged file: it can be any note");
+            });
+            Case("a request and its messages name the AI that has it", (d, ok) =>
+            {
+                Dictionary<string, object> n = d.Sent(), m = d.Sent("Another one"); string f = d.Store.OtherPath(Desk.Sf); ok(d.At(n).Ai == "claude", "Claude");
+                d.Write(f, Json.Dict(Desk.Id(n), Json.Dict("agent", "gemini", "todo", "run"))); d.Look(); d.Says(n, "Done in a copy", by: "gemini"); ok(d.At(n).Ai == "gemini" && d.At(m).Ai == "claude", "Gemini");
+                d.Write(f, "{broken"); d.Look(); ok(d.At(n).Ai == "gemini", "a damaged file keeps what was read");
+                d.Write(f, Json.Dict(Desk.Id(n), Json.Dict("agent", "gemini", "todo", "", "claude", true))); d.Wait(1); d.Says(n, "I checked it"); ok(d.At(n).Ai == "claude", "Claude checks it now");
+                ok(string.Join(",", d.Book.Talk(d.At(n), d.Now).Where(l => l.Who == TalkLine.Kind.Agent).Select(l => l.By).ToArray()) == "gemini,claude", "who wrote each message");
+                ok(AgentLinks.Named("gemini").Name == "Gemini" && AgentLinks.Named("gone-bot").Name == "gone-bot", "a link that is gone");
+            });
+            Case("an answer on the card of another AI rings it, and so does Undo of a delete", (d, ok) =>
+            {
+                var n = d.Sent(); string f = d.Store.OtherPath(Desk.Sf); d.Rings(); Action ask = () => { d.Asks(Desk.Id(n), "Put it in?"); };
+                ask(); d.Book.Choose(d.At(n), d.Book.Question(d.At(n)), "A", d.Now); ok(d.Rings() == "", "Claude's own process waits for it");
+                ask(); d.Book.Reply(d.Key(n), "A", "q-1", d.Now); ok(d.Rings() == "", "the same for typed words"); d.Book.Delete(d.Keys(n), d.Now); d.Book.UndoLast(); ok(d.Rings() == "", "Claude has it still");
+                d.Write(f, Json.Dict(Desk.Id(n), Json.Dict("agent", "gemini", "todo", ""))); d.Look();
+                ask(); d.Book.Choose(d.At(n), d.Book.Question(d.At(n)), "A", d.Now); ok(d.Rings() == Desk.Sf, "a choice"); ask(); d.Book.Reply(d.Key(n), "A", "q-1", d.Now); ok(d.Rings() == Desk.Sf, "typed words");
+                d.Book.Delete(d.Keys(n), d.Now); d.Rings(); d.Book.UndoLast(); ok(d.Rings() == Desk.Sf, "undo");
             });
             Case("work of another AI that stopped in the middle rings", (d, ok) =>
             {

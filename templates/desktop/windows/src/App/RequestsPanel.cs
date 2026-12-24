@@ -28,13 +28,21 @@ namespace Telic
             }
         }
 
+        /// <summary>The look of its state, with the name of the AI that has it.</summary>
+        public static StateLook Of(Request r)
+        {
+            var l = Of(r.State); if (r.Ai == "claude") return l;
+            string n = AgentLinks.Named(r.Ai).Name; l.Word = l.Word.Replace("Claude", n); l.Tip = l.Tip.Replace("Claude", n);
+            return l;
+        }
+
         public static StateLook Of(RequestTab t)
         {
             switch (t)
             {
-                case RequestTab.Needs: return new StateLook("asks", "For you", Theme.Accent, "Claude asks you, or has a new reply");
+                case RequestTab.Needs: return new StateLook("asks", "For you", Theme.Accent, "A question for you, or a new reply");
                 case RequestTab.Waiting: return new StateLook("waiting", "Waiting", Theme.Accent, "Not sent yet: what you can send");
-                case RequestTab.Working: return new StateLook("working", "Working", Theme.Accent, "Claude has these");
+                case RequestTab.Working: return new StateLook("working", "Working", Theme.Accent, "An AI works on these");
                 case RequestTab.Finished: return new StateLook("done", "Finished", Theme.Accent, "Done, failed or dropped");
                 case RequestTab.Cleared: return new StateLook("archive", "Cleared", Theme.Accent, "Older conversations. Open one to read it or to go on.");
                 default: return new StateLook("notes", "All", Theme.Accent, "Every open request");
@@ -504,9 +512,9 @@ namespace Telic
         /// <summary>One row. Its spots are there also when it is scrolled out, so that Tab and a screen reader reach it.</summary>
         void DrawRow(Graphics g, Request r, int y)
         {
-            bool on = Picked.Contains(r.Id), fresh = r.Unread > 0 || r.News || r.State == RequestState.Asks; var k = StateLook.Of(r.State); string id = r.Id;
+            bool on = Picked.Contains(r.Id), fresh = r.Unread > 0 || r.News || r.State == RequestState.Asks; var k = StateLook.Of(r); string id = r.Id;
             string age = Clock.Ago(r.Created, new DateTime(minute * TimeSpan.TicksPerMinute, DateTimeKind.Utc).AddSeconds(59)), text = string.Join(" ", r.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
-            string about = string.Join(" \u00B7 ", new[] { r.Part, age }.Where(s => s.Length > 0).ToArray()), newer = r.Unread > 0 ? "New repl" + (r.Unread == 1 ? "y" : "ies") + " from Claude" : r.News ? "New result: you did not see it yet" : null;
+            string about = string.Join(" \u00B7 ", new[] { r.Part, age }.Where(s => s.Length > 0).ToArray()), newer = r.Unread > 0 ? "New repl" + (r.Unread == 1 ? "y" : "ies") + " from " + AgentLinks.Named(r.Ai).Name : r.News ? "New result: you did not see it yet" : null;
             if (y < bottom && y + S(RowH) > top)
             {
                 if (on) using (var b = new SolidBrush(Soft(Theme.Accent, 0.12))) g.FillRectangle(b, 0, y, Width, S(RowH));
@@ -575,14 +583,14 @@ namespace Telic
             int x = S(46), right = Width - S(38);
             if (thumb != null) { DrawThumb(g, new Rectangle(x, S(12), S(52), S(36))); x += S(60); }
             var tools = new List<Spot>();
-            Ghost(g, tools, "delete", "delete", 14, new Rectangle(right, S(16), S(28), S(28)), Theme.Agent, "Delete this request", "Delete this request (Ctrl+Backspace). If Claude has it, it stops. You can undo.", () => ctl.DeleteRequests(new[] { id }));
+            Ghost(g, tools, "delete", "delete", 14, new Rectangle(right, S(16), S(28), S(28)), Theme.Agent, "Delete this request", "Delete this request (Ctrl+Backspace). If an AI has it, it stops. You can undo.", () => ctl.DeleteRequests(new[] { id }));
             if (r.Cleared || r.State.Finished()) right -= S(36);
             var tool = new Rectangle(right, S(16), S(28), S(28));
             if (r.Cleared) Ghost(g, tools, "back", "undo", 14, tool, Theme.Mute, "Bring it back to the list", "Bring it back to the list (Ctrl+B)", () => ctl.BringBack(new[] { id }));
             else if (r.State.Finished()) Ghost(g, tools, "clear", "archive", 14, tool, Theme.Mute, "Clear", "Clear: move it to Cleared (Ctrl+K). You can open it again there.", () => ctl.ClearRequests(new[] { id }));
             string part = r.Part.Length == 0 ? "Request" : r.Part; var tr = new Rectangle(x, S(9), right - S(8) - x, S(20));
             TextRenderer.DrawText(g, part, name, tr, Theme.Ink, One); Add(head, "part", tr, part, part, null).Role = AccessibleRole.StaticText;
-            Badge(g, head, StateLook.Of(r.State), x, S(32));
+            Badge(g, head, StateLook.Of(r), x, S(32));
             tools.Reverse(); head.AddRange(tools); FocusRing(g, head);
 
             if (error != null) ErrorLine(g, error, S(10), bottom + S(9), Width - S(20));
@@ -626,6 +634,12 @@ namespace Telic
             using (var b = new SolidBrush(Ui.Orange)) g.FillPolygon(b, at(Down));
         }
 
+        /// <summary>Who wrote it: Telic's own mark for Claude, the plain mark of the AI for another one.</summary>
+        public static void WorkerMark(Graphics g, string ai, float x, float y, double scale)
+        {
+            if (ai == "claude") TelicMark(g, x, y, scale); else AgentRow.Mark(g, AgentLinks.Named(ai), new RectangleF(x, y - (float)(1.5 * scale), (float)(19 * scale), (float)(19 * scale)));
+        }
+
         /// <summary>The person's words, the replies, what happened, and the choices of an open question. Returns the height of it all.</summary>
         int DrawLines(Graphics g, Request r, int y0, bool draw)
         {
@@ -648,9 +662,9 @@ namespace Telic
                 if (draw)
                 {
                     using (var p = Rounded(b, S(14), S(14), you ? S(4) : S(14), you ? S(14) : S(4))) using (var f = new SolidBrush(you ? Theme.Accent : Theme.Ghost)) g.FillPath(f, p);
-                    if (!you) TelicMark(g, S(12), b.Bottom - S(16), scale);
+                    if (!you) WorkerMark(g, l.By, S(12), b.Bottom - S(16), scale);
                     TextRenderer.DrawText(g, l.Text, normal, new Rectangle(b.X + S(12), b.Y + S(8), b.Width - S(24), t.Height), you ? Theme.AccentInk : Theme.Ink, Many);
-                    Add(body, "line" + i, b, (you ? "You: " : "Claude: ") + l.Text, you ? "You" : "Claude", null).Role = AccessibleRole.StaticText;
+                    string who = you ? "You" : AgentLinks.Named(l.By).Name; Add(body, "line" + i, b, who + ": " + l.Text, who, null).Role = AccessibleRole.StaticText;
                 }
                 y += b.Height + S(10);
             }
@@ -832,7 +846,7 @@ namespace Telic
                 Wake(surface, 1, stops.Contains(surface), why =>
                 {
                     if (id == null || !id.StartsWith(surface + "/", StringComparison.Ordinal)) return;
-                    var d = DraftOf(id); if (d.Error == null) { d.Error = "Saved, but Claude did not hear it yet: " + why; if (panel != null) panel.Redraw(); }
+                    var d = DraftOf(id); if (d.Error == null) { d.Error = "Saved, but the AI did not hear it yet: " + why; if (panel != null) panel.Redraw(); }
                 });
             }
         }

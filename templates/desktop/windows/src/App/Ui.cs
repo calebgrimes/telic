@@ -304,7 +304,7 @@ namespace Telic
             Ui.Tip(tb, "Write what should change. Enter makes a new line; Ctrl+Enter sends.");
             err = Ui.Say("", "", 12 * scale, true, Theme.Agent, scale);
             send = Ui.Primary("send", "Send  (Ctrl+Enter)", scale);
-            Ui.Tip(send, "Send the note (Ctrl+Enter). It waits in Requests, then goes to Claude when the wait ends.");
+            Ui.Tip(send, "Send the note (Ctrl+Enter). It waits in Requests, then goes to your AI when the wait ends.");
             cancel = Ui.Soft("cancel", "Cancel", scale);
             Ui.Tip(cancel, "Cancel this note (Esc). Nothing is sent.");
             body.Controls.AddRange(new Control[] { head, chips, tb, err, send, cancel });
