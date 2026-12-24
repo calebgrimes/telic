@@ -310,7 +310,7 @@ namespace Telic
             Drag.Attach(this);
         }
 
-        static int TextHeight(string text, Font f, int width)
+        public static int TextHeight(string text, Font f, int width)
         {
             return TextRenderer.MeasureText(text, f, new Size(width, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Height + 4;
         }

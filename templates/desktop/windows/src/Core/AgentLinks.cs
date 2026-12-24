@@ -124,11 +124,13 @@ namespace Telic
             catch (Exception) { return null; }
         }
 
+        public static string FolderName(string folder) { string n = Path.GetFileName(folder.TrimEnd('\\', '/')); return n.Length == 0 ? folder : n; }
+
         /// <summary>Why another AI cannot get a copy of this folder, or null. The same rule as folder_ok in mcp/other_ai.py: the top of one git project with a commit.</summary>
         public static string FolderProblem(string folder)
         {
             if (DirectRun.OnPath("git.exe") == null) return "Git is not on this computer, so another AI cannot get a safe copy of a project. Install Git, then choose the folder again.";
-            string n = Path.GetFileName(folder.TrimEnd('\\', '/')); if (n.Length == 0) n = folder;
+            string n = FolderName(folder);
             // At the top of the project the prefix is empty. git compares the folders itself, so a short name or a link in the path is no fault.
             if (Git(folder, "rev-parse", "--is-inside-work-tree", "--show-prefix") != "true") return n + " is not one project with a git history, so another AI cannot get a safe copy of it. Choose another folder.";
             return string.IsNullOrEmpty(Git(folder, "ls-tree", "--name-only", "HEAD")) ? n + " has no files in a git commit, so another AI cannot get a safe copy of it. Choose another folder." : null;

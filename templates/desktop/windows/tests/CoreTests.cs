@@ -38,7 +38,7 @@ namespace Telic
             try { Console.OutputEncoding = new System.Text.UTF8Encoding(false); } catch (Exception) { }
             if (args.Length > 1 && args[0] == "--bot") return Bot(args);
             if (args.Length > 0) repoRoot = args[0];
-            Paths(); Parts(); Routing(); Keys(); Waiting(); Geometry(); StoreCases(); Overlay(); Look(); RequestCases(); Links();
+            Paths(); Parts(); Routing(); Keys(); Waiting(); Geometry(); StoreCases(); Overlay(); Look(); RequestCases(); OtherAi(); Links();
             Console.WriteLine((fail == 0 ? "\u2714 " : "\u2716 ") + pass + " passed, " + fail + " failed");
             return fail == 0 ? 0 : 1;
         }
@@ -1246,6 +1246,24 @@ namespace Telic
                 string path = Environment.GetEnvironmentVariable("PATH");
                 try { Environment.SetEnvironmentVariable("PATH", l.Dir); Check("folder: it says so when git is missing", (AgentLinks.FolderProblem(p) ?? "").StartsWith("Git is not on this computer")); } finally { Environment.SetEnvironmentVariable("PATH", path); }
             }
+        }
+
+        static void OtherAi()
+        {
+            Case("a change of the AI rings for the notes that no worker took", (d, ok) =>
+            {
+                var n = d.Sent(); ok(d.Book.Unheard.Count == 0, "a worker has it");
+                var m = d.Note("Another one"); d.Add(m); ok(d.Book.Unheard.Count == 0, "it is not sent"); d.Send(); ok(d.Book.Unheard.SequenceEqual(new[] { Desk.Sf }), "sent, and nobody took it");
+                d.Book.Delete(d.Keys(m), d.Now); ok(d.Book.Unheard.Count == 0, "deleted"); d.Book.UndoLast(); ok(d.Book.Unheard.Count == 1, "undone");
+                d.Write(d.Store.CollectedPath(Desk.Sf), "{broken"); ok(d.Book.Unheard.Count == 0, "a damaged file: it can be any note");
+            });
+            Case("work of another AI that stopped in the middle rings", (d, ok) =>
+            {
+                var n = d.Sent(); string f = d.Store.OtherPath(Desk.Sf); ok(d.Book.Stalled.Count == 0, "no other AI");
+                d.Write(f, Json.Dict(Desk.Id(n), Json.Dict("agent", "gemini", "todo", ""))); ok(d.Book.Stalled.Count == 0, "it waits for the person");
+                d.Write(f, Json.Dict(Desk.Id(n), Json.Dict("agent", "gemini", "todo", "put"))); ok(d.Book.Stalled.SequenceEqual(new[] { Desk.Sf }), "something is not done");
+                d.Write(f, "{broken"); ok(d.Book.Stalled.Count == 0, "a damaged file");
+            });
         }
 
         static void OlderVersion()

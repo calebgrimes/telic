@@ -757,6 +757,14 @@ namespace Telic
 
         static string RowText(LedgerRow r, NoteEnd e) { return r == null ? null : r.Raw + "|" + (e == null ? 0 : e.Count); }
 
+        /// <summary>The surfaces where another AI stopped in the middle: the computer went off, or its link broke.</summary>
+        public List<string> Stalled { get { return shelves.Keys.Where(Store.Waits).ToList(); } }
+        /// <summary>The surfaces with a sent note that no worker took yet: they ring again when the person changes the AI.</summary>
+        public List<string> Unheard
+        {
+            get { return shelves.Where(kv => { var has = Collected(kv.Key); return has != null && kv.Value.Live.Any(n => !has.Contains(IdOf(n)) && (kv.Value.Row(IdOf(n)) == null || kv.Value.Row(IdOf(n)).End == null)); }).Select(kv => kv.Key).ToList(); }
+        }
+
         /// <summary>The notes that a worker took, or null when the file cannot be read (then it can be any note).</summary>
         HashSet<string> Collected(string name)
         {

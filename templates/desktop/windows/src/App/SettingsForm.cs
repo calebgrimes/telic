@@ -20,6 +20,9 @@ namespace Telic
         readonly IconText problem, keyStatus, uiaStatus;
         readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer();
         Control host; int hostX, hostY;     // rows are drawn inside a group panel; Add takes screen-of-the-form positions
+        readonly Panel main, who;           // the rows of Settings; the row at the top: who does the work
+        AgentsView agents;                  // the list of the AIs, in the place of the rows
+        const int Who = 64;                 // the room of the top row: every position below it counts from there
         bool loading;
         int ticks;
 
@@ -28,13 +31,13 @@ namespace Telic
             ctl = c; scale = Ui.ScaleAtRect(Screen.PrimaryScreen.WorkingArea);
             Text = "Telic settings"; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; MinimizeBox = false; Ui.Skin(this);
-            ClientSize = new Size(S(460), S(592));
-            host = this;
+            main = new Panel { Size = new Size(S(460), S(592 + Who)) }; Controls.Add(main); host = main;
 
             var head = Ui.Say("settings", "Settings", 18 * scale, true, Theme.Ink, scale); head.Tint = Theme.Accent; head.IconPx = S(22);
             Add(head, 16, 12, 428, 28); Ui.Tip(head, "Telic settings. They save as you change them.");
             var sub = Ui.Lbl("Telic Desktop \u00B7 hover a row to see what it does", 12 * scale, false, Theme.Mute); Add(sub, 16, 40, 428, 18);
 
+            Group(64 - Who, Who - 10); who = (Panel)host;
             Group(64, 242);
             string keyWhy = "Press this key over any app to point at a part. It is the same key in every Telic page. Click the button, then press the new key. Esc cancels.";
             keyBtn = Ui.Soft("", "", scale);
@@ -74,20 +77,47 @@ namespace Telic
             dictBtn.Click += (s, e) => { if (dictRec) StopRecording(); else StartDictRecording(); };
             Row("Dictation key", "The key your dictation app listens for. Click the button, then press it (Ctrl or Alt with a letter or digit, or F1 to F12). Esc cancels.", 450, dictBtn, 306, 124, 30);
 
-            host = this; hostX = 0; hostY = 0;
-            var need = Ui.Lbl("What Telic needs on this computer", 13 * scale, true, Theme.Ink); Add(need, 16, 508, 428, 22);
+            host = main; hostX = 0; hostY = 0;
+            var need = Ui.Lbl("What Telic needs on this computer", 13 * scale, true, Theme.Ink); Add(need, 16, 508 + Who, 428, 22);
             keyStatus = Ui.Say("done", "", 14 * scale, true, Theme.Accent, scale); uiaStatus = Ui.Say("done", "", 14 * scale, true, Theme.Accent, scale);
-            Add(keyStatus, 16, 534, 428, 24); Add(uiaStatus, 16, 560, 428, 24);
+            Add(keyStatus, 16, 534 + Who, 428, 24); Add(uiaStatus, 16, 560 + Who, 428, 24);
             Ui.Tip(need, "Windows gives Telic no permission screens. These two lines show that Telic can use its key and read other apps.");
             Ui.Tip(keyStatus, "Windows gives the Point key to one app. If another app has it, Telic keeps the old key and says so here.");
             Ui.Tip(uiaStatus, "UI Automation is how Telic reads the part under the pointer. Windows asks for no permission. It cannot read an app that runs as administrator, unless Telic runs as administrator too.");
 
             Deactivate += (s, e) => StopRecording();
             FormClosing += (s, e) => StopRecording();
-            tick.Interval = 1000; tick.Tick += (s, e) => { ticks++; Refresh(); };
+            tick.Interval = 1000; tick.Tick += (s, e) => { ticks++; Refresh(); if (ticks % 3 == 0) ctl.Agents.Look(); };      // a new link shows by itself
             Load += (s, e) => { Refresh(); tick.Start(); };
-            FormClosed += (s, e) => { tick.Stop(); tick.Dispose(); };
+            Follow(); ctl.Agents.Changed += Later;
+            FormClosed += (s, e) => { tick.Stop(); tick.Dispose(); ctl.Agents.Changed -= Later; };
         }
+
+        /// <summary>After the click that asked for it: the button of that click goes away.</summary>
+        void Later() { if (IsHandleCreated) BeginInvoke((Action)Follow); else Follow(); }
+
+        /// <summary>Show what the AI screen says now: the row at the top of Settings, or the list and its pages in the place of the rows.</summary>
+        void Follow()
+        {
+            if (IsDisposed) return;
+            var m = ctl.Agents; bool had = who.ContainsFocus, came = false; if (m.Open != (agents != null)) AutoScrollPosition = Point.Empty;
+            if (m.Open && agents != null) agents.Build();
+            else if (m.Open) { main.Hide(); agents = new AgentsView(m, scale); Controls.Add(agents); came = true; }
+            else
+            {
+                if (agents != null) { had = agents.ContainsFocus; Controls.Remove(agents); agents.Dispose(); agents = null; main.Show(); }
+                foreach (Control c in new System.Collections.ArrayList(who.Controls)) { who.Controls.Remove(c); c.Dispose(); }
+                var a = m.Worker; var row = new AgentRow(a, a.Name + " does the work", a.By, m, true, who.Width, scale, "Who does the work: see each AI and check its link");
+                row.Click += (s, e) => m.Go(true, null); who.Controls.Add(row); if (had) row.Focus();
+            }
+            // The window is as high as what it shows. On a small screen it scrolls.
+            var area = (IsHandleCreated ? Screen.FromControl(this) : Screen.PrimaryScreen).WorkingArea; int h = m.Open ? agents.Height : main.Height, most = area.Height - (Height - ClientSize.Height);
+            AutoScroll = h > most; ClientSize = new Size(S(460) + (AutoScroll ? SystemInformation.VerticalScrollBarWidth : 0), Math.Min(h, most));
+            if (Visible && !ctl.Quiet && Bottom > area.Bottom) Top = Math.Max(area.Top, area.Bottom - Height);
+            if (came && Visible) agents.SelectNextControl(null, true, true, true, false);
+        }
+
+        protected override bool ShowWithoutActivation { get { return ctl.Quiet; } }
 
         int S(double v) { return Ui.S(v, scale); }
 
@@ -98,7 +128,7 @@ namespace Telic
         void Group(int y, int h)
         {
             var g = new Panel { BackColor = Theme.Well };
-            g.SetBounds(S(12), S(y), S(436), S(h)); Controls.Add(g); Ui.RoundCtl(g, S(8));
+            g.SetBounds(S(12), S(y + Who), S(436), S(h)); main.Controls.Add(g); Ui.RoundCtl(g, S(8));
             host = g; hostX = 12; hostY = y;
         }
 
@@ -163,6 +193,7 @@ namespace Telic
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            if (!ctl.Recording && keyData == Keys.Escape && ctl.Agents.Open) { ctl.Agents.Back(); return true; }
             if (!ctl.Recording) return base.ProcessCmdKey(ref msg, keyData);
             Keys code = keyData & Keys.KeyCode;
             if (code == Keys.Escape) { StopRecording(); return true; }

@@ -51,17 +51,19 @@ namespace Telic
             marks[id(old2)].Cleared = at(4300); marks[id(old1)].Cleared = at(2900); marks[id(seen)].Keep = true; marks[id(seen)].Seen = true; marks[id(answered)].Base = "DONE|The column filled";
             json(st.RequestsPath(sf), Json.Dict("surface", sf, "updated", at(0), "requests", marks.ToDictionary(kv => kv.Key, kv => (object)kv.Value.ToJson())));
             st.SaveAppState(new List<string> { "m:" + sf + "/" + id(failed) + "/m0", "m:" + sf + "/" + id(answered) + "/m1", "m:" + sf + "/" + id(working) + "/m0", "m:" + sf + "/" + id(done) + "/m0", "m:" + sf + "/" + id(old1) + "/m0", "d:" + sf + "/" + id(seen), "d:" + sf + "/" + id(done) });
-            return new Controller(st) { Quiet = true };
+            var c = new Controller(st) { Quiet = true }; var h = c.sync.Handle;      // Check link gives its answer to this thread
+            return c;
         }
 
         public string DemoId(string text) { var r = Book.Requests.Find(x => x.Text.StartsWith(text)); return r == null ? "" : r.Id; }
         public Store DemoStore { get { return store; } }
         public CommentForm DemoComment { get { return comment; } }
+        public SettingsForm DemoSettings { get { return setForm; } }
         public void DemoLook() { Look(); }
         /// <summary>The cards as the app shows them, off the screen, in the order of their kinds.</summary>
         public List<CardForm> DemoCards() { PollCards(); return cards.Values.OrderBy(c => c.Item.Kind).ToList(); }
         /// <summary>Close every window of this store: one that is still open when the program ends can fail in the last moment.</summary>
-        public void DemoClose() { foreach (var k in cards.Keys.ToList()) CloseCard(k); if (comment != null) comment.Dispose(); if (panel != null) panel.Dispose(); }
+        public void DemoClose() { foreach (var k in cards.Keys.ToList()) CloseCard(k); if (comment != null) comment.Dispose(); if (panel != null) panel.Dispose(); if (setForm != null) setForm.Close(); }
         public void DemoKeys() { Ui.OnEscape = EscapeFrom; }
         public void DemoNewBox() { NewComment(new Rectangle(0, 0, 10, 10)); }
 
@@ -125,6 +127,36 @@ namespace Telic
     /// </summary>
     static class RequestsCheck
     {
+        /// <summary>Settings, who does the work: the rules of the screen, with made-up links in a temporary folder. No AI starts: where.exe of Windows takes the place of one.</summary>
+        static void Agents(string root, Action<string, double> desk, Func<Controller> now, Action<Keys> key, Action<string, bool> check, bool breakIt)
+        {
+            string links = Path.Combine(root, "links"), project = Path.Combine(root, "my-website"); Directory.CreateDirectory(links); Directory.CreateDirectory(project);
+            Environment.SetEnvironmentVariable("TELIC_AGENTS_DIR", links); Environment.SetEnvironmentVariable("TELIC_AI_WORK", Path.Combine(root, "ai-work"));
+            desk("agents", 1); var c = now(); string why; c.Book.Send(null, DateTime.UtcNow, out why); c.Panel.Hide(); c.ShowSettings(); var set = c.DemoSettings; var m = c.Agents; Application.DoEvents();
+            Func<string, bool> on = name => AgentsView.Part(set, name) != null;
+            Action<string> press = name => { var b = AgentsView.Part(set, name); if (b != null) { b.Focus(); key(Keys.Enter); Application.DoEvents(); } };
+            Func<string, string> saved = k => Json.Str(Json.Parse(Store.Read(c.DemoStore.SettingsPath) ?? ""), k);
+            Action look = () => { m.Look(); Application.DoEvents(); };
+
+            press("Claude does the work"); check("the row at the top of Settings opens the list of the AIs", m.Open && on("Gemini. Not linked"));
+            press("Gemini"); check("a row opens the page of its AI, with no Use and no check before the link", m.One == "gemini" && on("Copy instructions") && !on("Check link") && !on("Use Gemini"));
+            Store.WriteAtomic(Path.Combine(links, "agents.json"), Json.Write(Json.Dict("gemini", Json.Dict("name", "Gemini", "start", new List<object> { Path.Combine(Environment.SystemDirectory, "where.exe"), "{brief}" })))); look();
+            check("a new link shows by itself, and Use waits for a check", !breakIt && on("Check link") && !on("Use Gemini"));
+            press("Check link"); bool busy = m.Checking == "gemini"; for (int i = 0; i < 200 && m.Checking != null; i++) { System.Threading.Thread.Sleep(50); Application.DoEvents(); }
+            check("Check link starts the program, and a wrong answer is a failed link", busy && m.Checking == null && m.State("gemini").Kind == LinkKind.Failed && !on("Use Gemini"));
+            var gemini = m.List.Find(a => a.Id == "gemini"); Store.WriteAtomic(Path.Combine(links, "agent-checks.json"), Json.Write(Json.Dict("gemini", Json.Dict("at", 1798120000000, "cmd", gemini.Command)))); look();
+            check("Use is off until a project is chosen", !breakIt && on("Check again") && on("Choose the project") && !on("Use Gemini"));
+            m.Pick(gemini, project); Application.DoEvents(); check("a folder with no git history is refused with the reason", !breakIt && (m.Trouble ?? "").Contains("git history") && !on("Use Gemini"));
+            File.WriteAllText(Path.Combine(project, "a.txt"), "x"); AgentLinks.Git(project, "init", "-q"); AgentLinks.Git(project, "add", "-A"); AgentLinks.Git(project, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-qm", "one");
+            m.Pick(gemini, project); Application.DoEvents(); check("a chosen project waits for the Use button", !breakIt && m.Trouble == null && on("Use Gemini") && saved("agent") == null && m.Use == "claude");
+            int rings = c.QuietRings; press("Use Gemini"); check("Use saves the AI and its project, and rings for the notes that wait", saved("agent") == "gemini" && saved("agent_folder") == project && c.QuietRings == rings + 1);
+            c.SaveSettings(false, true, "system", "", ""); check("a change of another setting keeps both", saved("agent") == "gemini" && saved("agent_folder") == project);
+            key(Keys.Escape); Application.DoEvents(); bool list = m.Open && m.One == null; key(Keys.Escape); Application.DoEvents(); check("Escape goes back to the list, then to Settings, and the row has the new name", list && !m.Open && on("Gemini does the work"));
+            Store.WriteAtomic(Path.Combine(links, "agents.json"), "{}"); look(); press("Gemini does the work"); press("Claude"); rings = c.QuietRings; press("Use Claude");
+            check("Claude needs no check and is always the way back", saved("agent") == null && saved("agent_folder") == project && c.QuietRings == rings + 1 && m.Use == "claude" && !breakIt);
+            foreach (var f in Directory.GetFiles(project, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);      // git makes its files read-only
+        }
+
         public static int Run(bool breakIt)
         {
             string root = Path.Combine(Path.GetTempPath(), "telic-requests-" + Guid.NewGuid().ToString("N")); int fails = 0;
@@ -228,6 +260,7 @@ namespace Telic
                 desk("late", 1); legend = c.DemoId("Put the legend"); p.Hide(); card(legend).View.Part("Reply").Focus(); type("On top");
                 string row1 = "| " + legend.Split('/')[1] + " | x | ", table = c.DemoStore.LedgerPath("desktop"); Store.WriteAtomic(table, Store.Read(table).Replace(row1 + "WORKING", row1 + "DONE")); c.RefreshAll(); card(legend); int rings = c.QuietRings; bool done = c.Book.Find(legend).State == RequestState.Done;
                 key(Keys.Enter); check("an answer on a card after the request ended is saved, and the worker is rung", done && c.DemoStore.Questions("desktop")[0].Answer == "On top" && c.QuietRings == rings + 1);
+                Agents(root, desk, () => c, key, check, breakIt);
                 using (var f = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-10000, -10000), ShowInTaskbar = false }) using (var combo = new TelicCombo(1))
                 {
                     combo.Items.AddRange(new object[] { "System", "Light", "Dark" }); combo.SelectedIndex = 0; f.Controls.Add(new Label { Text = "Appearance" }); f.Controls.Add(combo); f.Show(); combo.Focus(); key(Keys.Down);

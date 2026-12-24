@@ -50,7 +50,14 @@ namespace Telic
                         var card = new CardForm(it, it.Kind == "notice" ? null : new Draft { Text = it.Key == "e" ? "Ask first & keep the name" : "", Error = it.Key == "e" ? "Not saved: The question file is gone or damaged." : null }, 1.0, 1.0, it.Key == "d" ? mic : null, x => null); card.Location = new Point(40, 40); Snap(card, dir, "card-" + (it.Key == "e" ? "error" : it.Key == "l" ? "long" : it.Kind), mode); n++;
                     }
                     n += RequestsPng(dir, mode, pic);
-                    Snap(new SettingsForm(this), dir, "settings", mode); n++;
+                    Action<string, bool, AgentsModel> agents = (name, open, m) => { Agents = m; m.Open = open; Snap(new SettingsForm(this), dir, name, mode); n++; };
+                    const string site = "C:\\Projects\\my-website";
+                    agents("settings", false, AgentsModel.Sample(null, true, "claude", null));
+                    agents("agents", true, AgentsModel.Sample(null, true, "claude", null)); agents("agents-used", true, AgentsModel.Sample(null, true, "gemini", site));
+                    agents("agent-claude-back", true, AgentsModel.Sample("claude", false, "gemini", site)); agents("settings-gemini", false, AgentsModel.Sample(null, true, "gemini", site));
+                    agents("agent-gemini-used", true, AgentsModel.Sample("gemini", true, "gemini", site));
+                    foreach (var id in new[] { "claude", "codex", "gemini", "my-bot" }) agents("agent-" + id, true, AgentsModel.Sample(id, true, "claude", null));
+                    var script = AgentsModel.Sample("my-bot", true, "claude", null); script.List[3].Start[0] = "C:\\x.cmd"; script.States["my-bot"].Why = AgentLinks.NotSafe; agents("agent-cmd-file", true, script);
                     using (var open = new TelicCombo(1)) using (var on = new Panel { Size = new Size(184, 144) })
                     {
                         open.Items.AddRange(new object[] { "Normal (20 s)", "5 s", "15 s", "30 s", "60 s", "Only when I press Send" }); open.SelectedIndex = 0;

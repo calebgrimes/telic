@@ -62,6 +62,15 @@ namespace Telic
         public string EndsPath(string surface) { return Path.Combine(Dir(surface), ".kit", "ends.json"); }
         /// <summary>The messages of the person that a worker has read: "&lt;note id&gt;/&lt;message id&gt;".</summary>
         public string HeardPath(string surface) { return Path.Combine(Dir(surface), ".kit", "threads", ".seen"); }
+        /// <summary>The notes that another AI than Claude has (mcp/other_ai.py).</summary>
+        public string OtherPath(string surface) { return Path.Combine(Dir(surface), ".kit", "other.json"); }
+        /// <summary>Another AI has something in there that is not done.</summary>
+        public bool Waits(string surface)
+        {
+            var d = Json.Obj(Json.Parse(ReadText(OtherPath(surface)) ?? "")); if (d == null) return false;
+            foreach (var j in d.Values) if (!string.IsNullOrEmpty(Json.Str(j, "todo"))) return true;
+            return false;
+        }
         public string LedgerPath(string surface) { return Path.Combine(Dir(surface), "changes.md"); }
         public string ThreadPath(string surface, string note) { return Path.Combine(Dir(surface), ".kit", "threads", note + ".json"); }
         public string AskDir(string surface) { return Path.Combine(Dir(surface), "ask"); }

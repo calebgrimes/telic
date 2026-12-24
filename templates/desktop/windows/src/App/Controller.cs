@@ -64,7 +64,14 @@ namespace Telic
         ToolStripMenuItem requestsMenu;
         DateTime routesStamp = DateTime.MinValue;
 
-        public Controller(Store s) { store = s; Book = new RequestBook(s, DateTime.UtcNow); }
+        /// <summary>The AI that does the work, and the links. A picture can put made-up data in its place.</summary>
+        public AgentsModel Agents;
+
+        public Controller(Store s)
+        {
+            store = s; Book = new RequestBook(s, DateTime.UtcNow);
+            Agents = new AgentsModel { Save = SetAgent, LinkGood = () => RingOther(false), Post = a => sync.BeginInvoke(a) };
+        }
 
         public bool NoWake { get { return Environment.GetEnvironmentVariable("TELIC_NO_WAKE") == "1"; } }
 
@@ -94,6 +101,7 @@ namespace Telic
             tray.Icon = IconArt.TrayIcon(); tray.Text = TrayText(); tray.Visible = true;
             BuildMenu();
             timer.Interval = 1000; timer.Tick += (s, e) => Tick(); timer.Start();
+            RingOther(false);
             if (OpenSettingsAtStart) ShowSettings();
             if (ShotTestDir != null) ShotStart();
             return 0;
@@ -162,14 +170,32 @@ namespace Telic
         public string DictationKeyText { get { var k = settings.DictationKey == null ? null : PointKey.Parse(settings.DictationKey); return k == null ? "none" : k.Text; } }
         public string KeyText { get { return (keyWanted ?? PointKey.Default()).Text; } }
 
+        /// <summary>The AI that does the work, and its project. The server reads both (mcp/other_ai.py). Notes that no worker took yet ring again.</summary>
+        string SetAgent(string id, string folder)
+        {
+            string a = settings.Agent, f = settings.AgentFolder; settings.Agent = id == "claude" ? null : id; settings.AgentFolder = folder;
+            try { settings.Save(store.SettingsPath); }
+            catch (Exception ex) { settings.Agent = a; settings.AgentFolder = f; return "Not saved: " + ex.Message; }
+            RingOther(true);
+            return null;
+        }
+
+        /// <summary>Ring for notes that no worker took, and for work of another AI that stopped in the middle.</summary>
+        /// <param name="changed">the person picked an AI just now</param>
+        void RingOther(bool changed)
+        {
+            foreach (var s in Book.Stalled.Union(changed || settings.Agent != null ? Book.Unheard : new List<string>())) Wake(s, 1, false, null);
+        }
+
         public void ShowSettings()
         {
+            Agents.Start(settings.Agent, settings.AgentFolder, settings.Picture);
             if (setForm == null || setForm.IsDisposed)
             {
-                setForm = new SettingsForm(this);
+                setForm = new SettingsForm(this); if (Quiet) { setForm.StartPosition = FormStartPosition.Manual; setForm.Location = new Point(-10000, -10000); }
                 setForm.FormClosed += (s, e) => setForm = null;
             }
-            setForm.Show(); setForm.Activate();
+            setForm.Show(); if (!Quiet) setForm.Activate();
         }
 
         /// <summary>While the person presses the new key, the old key must be free: let go of it. RecordStop takes a key again.</summary>
@@ -230,7 +256,7 @@ namespace Telic
 
         public string SaveSettings(bool picture, bool excerpt, string cardText, string engine, string appearance)
         {
-            settings.Picture = picture; settings.TextExcerpt = excerpt;
+            settings.Picture = picture; settings.TextExcerpt = excerpt; Agents.Picture = picture;
             bool redraw = CardTextSize.Normalize(cardText) != CardText || (engine.Length == 0 ? null : engine) != settings.DictationEngine;
             settings.Appearance = AppearanceRule.Normalize(appearance); Theme.Setting = settings.Appearance;   // the next tick builds the panels again in the new look
             settings.CardText = CardTextSize.Normalize(cardText); settings.DictationEngine = engine.Length == 0 ? null : engine;
@@ -301,7 +327,7 @@ namespace Telic
 
         public void Quit()
         {
-            timer.Stop(); EndPoint("quit");
+            timer.Stop(); EndPoint("quit"); Agents.StopCheck();     // nobody would end an AI that hangs
             if (setForm != null) setForm.Close();     // before the key is let go: closing ends a key recording
             hot.Unregister();
             foreach (var c in new List<CardForm>(cards.Values)) c.Close();
