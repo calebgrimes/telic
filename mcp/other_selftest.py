@@ -477,7 +477,7 @@ BREAKS = [
     ("a yes after the history", (O, '"--is-ancestor", j["base"], "HEAD"', '"--is-ancestor", "HEAD", "HEAD"')),
     ("a reply after a no", (O, 'todo="", base="", commit="")  # a later reply does not', 'todo="")  # a later reply does not')),
     ("rings that come together", (O, '    with locked(ad.kit / "other.take"):\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}',
-     '    if 1:\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}\n    time.sleep(1)  # so that the rings meet')),
+     '    if 1:\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}\n    time.sleep(os.getpid() % 6 * 0.5)  # so that one ring comes late')),
     ("a broken link of the other", ("mcp/server.py", "if bad and not more:", "if bad:")),
     ("a reply for Claude during", (O, 'if now.get("claude"):', "if False:")),
     ("after a conflict", (O, '    jobs.set(nid, base="", commit="")  # a later', "    # a later")),
