@@ -118,7 +118,7 @@ Other switches of `TelicDesktop.exe`:
 - No screen reader was tried. Each button has a name, and the panel tells where the keyboard is.
 - The words of a conversation cannot be selected with the mouse.
 - The administrator card is unverified. It needs a UAC prompt to test. The app treats "access denied" on the target process as "runs as administrator".
-- The wake (`python <kit>/mcp/server.py --wake`) is not proven on Windows. The selftest rows for it fail here because the fake `claude` is a file with no extension, and `shutil.which` does not find it on Windows.
+- The wake (`python <kit>/mcp/server.py --wake`) was run on Windows 10 with Claude Code 2.1.354 and a real worker: three notes in a row, one of them while the worker was busy, reached the same worker. A reply from a card and the app's own Send use the same command, but nobody ran them with a real worker yet. A worker that waits on a question gets nothing, and the app does not say so.
 - `state.url` is empty. The app does not read the address of a browser window yet. Routes by `port` use the window title only.
 - The mic key press (the dictation app) is not tested. The card has no speech-bubble pointer toward the part. Esc needs the keyboard on the panel: there is no global Esc key.
 - A frame drag does up to 64 hit tests on the UI thread (the Mac build does up to 196).

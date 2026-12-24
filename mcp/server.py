@@ -459,6 +459,25 @@ def handle(config, m):
         reply(mid, error={"code": -32601, "message": f"Method not found: {method}"})
 
 
+def one_shot(a):
+    """--wake: hand off what has an owner, then ring the surface's worker for the rest. Returns the result to print."""
+    surfaces = load_surfaces(a.config)
+    s = find_surface(surfaces, a.wake)
+    n = max(1, min(a.count, 1000))
+    if s["adapter"] == "desktop":
+        ad = ADAPTERS["desktop"](s)
+        went = auto_forward(surfaces, s, ad, a.if_running)
+        left = len(ad.new_notes())
+        if went and not left and not ad.replies_waiting(stops=a.if_running):
+            return {"action": "handed-off", "notes": went}
+        if went:
+            n = max(1, left)
+    if a.if_running and not doorbell.can_hear(doorbell.find_claude(), s):
+        return {"action": "not-running"}
+    line = f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes, then call answers: the person can have answered a question."
+    return call_tool(a.config, "wake", {"surface": s["id"], "message": line})
+
+
 def main(argv=None):
     global OUT
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -469,25 +488,17 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.wake:
         try:
-            surfaces = load_surfaces(a.config)
-            s = find_surface(surfaces, a.wake)
-            n = max(1, min(a.count, 1000))
-            if s["adapter"] == "desktop":
-                ad = ADAPTERS["desktop"](s)
-                went = auto_forward(surfaces, s, ad, a.if_running)
-                left = len(ad.new_notes())
-                if went and not left and not ad.replies_waiting(stops=a.if_running):
-                    print(json.dumps({"action": "handed-off", "notes": went}))
-                    return
-                if went:
-                    n = max(1, left)
-            if a.if_running and not doorbell.can_hear(doorbell.find_claude(), s):
-                print(json.dumps({"action": "not-running"}))
-                return
-            line = f"{n} new note{'s are' if n != 1 else ' is'} waiting on {s['name']}. Collect them with collect_notes, then call answers: the person can have answered a question."
-            print(json.dumps(call_tool(a.config, "wake", {"surface": s["id"], "message": line}), ensure_ascii=False))
+            out = one_shot(a)
+            late = doorbell.wait_queued()  # a busy worker (Windows): this program is the one that waits, so it stays until the line is sent
+            bad = next((r for r in late if r[0] in ("unreached", "error", "held")), None)
+            if bad:
+                raise ToolError(f"The worker did not hear it: it was busy or could not be reached ({bad[0]}, {bad[1]}).")
+            if out.get("action") == "queued":
+                out.update(action=late[-1][0], worker_session=late[-1][1], waited=True)
+            print(json.dumps(out, ensure_ascii=False))
         except ToolError as e:
             print(json.dumps({"error": str(e)}, ensure_ascii=False))
+            print(str(e), file=sys.stderr)  # the overlay shows this line
             sys.exit(1)
         return
     OUT, sys.stdout = sys.stdout, sys.stderr  # stdout is for JSON-RPC only: a stray print goes to stderr

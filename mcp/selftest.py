@@ -154,6 +154,22 @@ BREAKS = {
                   "route learns nothing before the person picks the first choice, nor for a host app with no window or name"),
     "owner replies": ("server.auto_forward = lambda surfaces, s, ad: 0",
                       "a person reply on a handed-off note rings its owner, and the dispatcher's collect does not get it"),
+    "ended worker": ("server.doorbell.turn_over = lambda w: w.get('state') == 'blocked'",
+                     "resume mode: --wake reaches a worker that shows done, at once and as the same worker"),
+    "idle worker": ("d = server.doorbell; o = d.turn_over; d.turn_over = lambda w: w.get('status') != 'idle' and o(w) or w.get('state') == 'done'",
+                    "resume mode: --wake reaches a worker that shows working and idle when its transcript shows an ended turn"),
+    "just started": ("d = server.doorbell; o = d.turn_over; d.turn_over = lambda w: w.get('status') == 'idle' or o(w)",
+                     "resume mode: --wake does not stop a worker that shows idle before its first turn"),
+    "stop before resume": ("d = server.doorbell; o = d.run_claude; d.run_claude = lambda c, a, p: d.subprocess.CompletedProcess(a, 0, '', '') if a[0] == 'stop' else o(c, a, p)",
+                           "resume mode: --wake leaves no copy of a worker that is still open"),
+    "program closed": ("server.doorbell.program_open = lambda pid: False",
+                       "resume mode: --wake waits until the stopped worker's program has closed before it resumes"),
+    "one-shot wait": ("server.doorbell.wait_queued = lambda: [('sent', 'abcd1234')]",
+                      "resume mode: --wake on a busy worker stays until the turn ends, does not stop it, and then sends the line once"),
+    "give up": ("server.doorbell.wait_queued = lambda: [('sent', 'abcd1234')]",
+                "resume mode: --wake that never reaches a busy worker exits 1 with a plain reason"),
+    "wake lock": ("server.doorbell.wake_lock = lambda s: __import__('contextlib').nullcontext()",
+                  "resume mode: two --wake at the same moment both reach the one worker, with no copy and no second start"),
 }
 
 
@@ -602,6 +618,7 @@ def run(patch=None):
               lambda: bad and len(stub_calls("--bg")) == 1)
         desktop_wake_check(check, tmp, env, stub_calls)
         handoff_checks(c, check, tmp, env, stub_calls)
+        second_ring_checks(check, patch)
         e, bad = c.call("collect_notes", {"surface": "No such surface"})
         check(BREAKS["surface lookup"][1],
               lambda: bad and "No such surface" in json.dumps(e) and c.rpc("ping")["result"] == {})
@@ -714,6 +731,104 @@ def desktop_wake_check(check, tmp, env, stub_calls):
           and r2.returncode == 1 and "No surface named" in r2.stdout)
 
 
+def second_ring_checks(check, patch=None):
+    """server.py --wake where the program cannot type into a worker (Windows; TELIC_WAKE_MODE=resume elsewhere)."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="afl-mcp-ring-"))
+    _, tv, env = setup(tmp)
+    env.update(TELIC_WAKE_MODE="resume")
+    (tmp / "projects" / "-x").mkdir(parents=True)
+    code = f"import sys; sys.path.insert(0, {str(MCP)!r}); import server; {patch or 'pass'}; server.main(sys.argv[1:])"
+    cmd = [sys.executable, "-c", code, "--config", str(tmp / "surfaces.json"), "--wake", "test-tv"]
+    agents, calls = tmp / "agents.json", tmp / "calls.jsonl"
+
+    def worker(state, status, pid=99999999):  # no such process
+        agents.write_text(json.dumps([{"id": "abcd1234", "sessionId": "s-idle", "name": "Test TV change", "state": state, "status": status, "pid": pid}]))
+
+    def begin(state, status, kit=None):
+        worker(state, status)
+        calls.unlink(missing_ok=True)
+        (tv / ".kit").mkdir(exist_ok=True)
+        (tv / ".kit" / "worker-kit.json").write_text(json.dumps({"id": "abcd1234", "version": kit or doorbell.version()}))
+
+    def ring(**more):
+        return subprocess.Popen(cmd, env=dict(env, **more), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+
+    def end(p, seconds=40):
+        try:
+            out, _ = p.communicate(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            return None, {}
+        return p.returncode, json.loads(out) if out.strip().startswith("{") else {}
+
+    def seen(kind):
+        rows = [json.loads(x) for x in calls.read_text(encoding="utf-8").splitlines()] if calls.exists() else []
+        return [r for r in rows if r[:1] == [kind] and (kind != "stop" or r[1] == "abcd1234")]
+
+    def ids():
+        return [x["id"] for x in json.loads(agents.read_text())]
+
+    begin("done", "idle")
+    rc, out = end(ring(TELIC_RESUME_GIVE_UP="2"))
+    r, st, bg, who = seen("resume"), seen("stop"), seen("--bg"), ids()
+    check(BREAKS["ended worker"][1], lambda: rc == 0 and out.get("action") == "sent" and not out.get("waited")
+          and [x[1] for x in r] == ["s-idle"] and "1 new note is waiting on Test TV." in r[0][2] and len(st) == 1 and not bg)
+    check(BREAKS["stop before resume"][1], lambda: who == ["abcd1234"])
+
+    begin("working", "idle")
+    rc7, out7 = end(ring(TELIC_RESUME_GIVE_UP="1"))
+    r7, st7 = seen("resume"), seen("stop")
+    check(BREAKS["just started"][1], lambda: rc7 == 1 and "did not hear it" in out7.get("error", "") and not r7 and not st7)
+    (tmp / "projects" / "-x" / "s-idle.jsonl").write_text(json.dumps(
+        {"type": "assistant", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "done"}]}}) + "\n")
+    begin("working", "idle")
+    rc8, out8 = end(ring(TELIC_RESUME_GIVE_UP="1"))
+    r8, bg8, who8 = seen("resume"), seen("--bg"), ids()
+    check(BREAKS["idle worker"][1], lambda: rc8 == 0 and out8.get("action") == "sent" and len(r8) == 1 and not bg8 and who8 == ["abcd1234"])
+
+    begin("done", "idle")
+    slow = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(6)"])  # a program that is slow to close
+    worker("done", "idle", slow.pid)
+    rc6, _ = end(ring())
+    closed = slow.poll() is not None
+    slow.wait()
+    check(BREAKS["program closed"][1], lambda: rc6 == 0 and closed)
+
+    begin("working", "busy")
+    p = ring()
+    time.sleep(3)
+    early = p.poll() is None and not seen("resume") and not seen("stop")
+    worker("done", "idle")
+    rc2, out2 = end(p)
+    r2, bg2 = seen("resume"), seen("--bg")
+    check(BREAKS["one-shot wait"][1], lambda: early and rc2 == 0 and out2.get("action") == "sent" and out2.get("waited") is True
+          and len(r2) == 1 and not bg2)
+
+    begin("working", "busy")
+    rc3, out3 = end(ring(TELIC_RESUME_GIVE_UP="1"))
+    r3, st3 = seen("resume"), seen("stop")
+    check(BREAKS["give up"][1], lambda: rc3 == 1 and "did not hear it" in out3.get("error", "") and not r3 and not st3)
+
+    begin("done", "idle")
+    both = [ring(), ring()]
+    for _ in range(150):  # each line starts a turn; end the turn, so the other ring can go
+        if all(x.poll() is not None for x in both):
+            break
+        if json.loads(agents.read_text() or "[]")[0].get("state") == "working":
+            worker("done", "idle")
+        time.sleep(0.2)
+    res = [end(x, 5) for x in both]
+    r4, bg4, who4 = seen("resume"), seen("--bg"), ids()
+    check(BREAKS["wake lock"][1], lambda: [x[0] for x in res] == [0, 0] and len(r4) == 2 and not bg4 and who4 == ["abcd1234"])
+
+    begin("done", "idle", kit="0.0.1")
+    rc5, out5 = end(ring())
+    st5, bg5, r5 = seen("stop"), seen("--bg"), seen("resume")
+    check("resume mode: an ended worker from an older kit is stopped, and one fresh worker starts",
+          lambda: rc5 == 0 and out5.get("action") == "replaced" and len(st5) == 1 and len(bg5) == 1 and not r5)
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
 def handoff_checks(c, check, tmp, env, stub_calls):
     """The dispatcher: read_note, forward to a project worker, replies to the owner, and a learned route."""
     store = tmp / ".config" / "telic" / "desktop" / "surfaces" / "test-desktop"
@@ -740,11 +855,14 @@ def handoff_checks(c, check, tmp, env, stub_calls):
     t = json.loads(th.read_text(encoding='utf-8'))
     t["messages"].append({"id": "p9", "from": "person", "text": "Make it blue.", "at": "2026-12-20T10:00:00Z"})
     th.write_text(json.dumps(t), encoding='utf-8')
+    if doorbell.resume_mode():  # a busy worker would only be queued: end its turn first
+        (tmp / "agents.json").write_text(json.dumps([{"id": "abcd1234", "sessionId": "s-idle", "name": "app1 change (Telic)", "state": "blocked"}]), encoding='utf-8')
+        (store / "forwards" / "app1" / "worker-kit.json").write_text(json.dumps({"id": "abcd1234", "version": doorbell.version()}), encoding='utf-8')
     n_calls = len((tmp / "calls.jsonl").read_text(encoding='utf-8').splitlines())
     a, bad = c.call("answers", {"surface": "test-desktop"})
     rung = (tmp / "calls.jsonl").read_text(encoding='utf-8').splitlines()[n_calls:]
     check(BREAKS["owner replies"][1],
-          lambda: not bad and not any(x.get("id") == "p9" for x in a.get("answers", [])) and any(x.startswith(("[\"attach\"", "[\"--bg\"")) for x in rung))
+          lambda: not bad and not any(x.get("id") == "p9" for x in a.get("answers", [])) and any(x.startswith(("[\"attach\"", "[\"--bg\"", "[\"resume\"")) for x in rung))
     nf = store / ".kit" / "notes.json"
     keep = nf.read_text(encoding='utf-8')
     nf.write_text(json.dumps({"notes": [dict(n, status="dropped") if n["id"] == ids[1] else n for n in json.loads(keep)["notes"]]}), encoding='utf-8')

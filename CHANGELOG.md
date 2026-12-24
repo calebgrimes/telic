@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- **The second note reaches the worker (Windows).** A worker whose turn has ended gets the next note at once, in the same session. Before, the note was lost: Claude Code on Windows shows such a worker as "done" or "idle", and the wake took it for busy.
+- **A busy worker (Windows):** the wake stays until the turn ends and then sends the line. If the turn does not end in 15 minutes, the wake ends with an error that the app shows.
+- **One worker, no copies (Windows).** The wake waits until the old program has closed before it resumes the session, and two wakes at the same moment take turns.
+
 ## 0.34.1 (2026-12-24)
 Telic Desktop for Windows gets the ticket queue. Now every part of Telic has it.
 - **One Requests panel (Windows)** replaces the notes list and the review list: the same six views, select all, Send, Clear, Delete with Undo, Bring back, and conversations as on the Mac. The keys are the same, with Ctrl.
