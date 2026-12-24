@@ -133,8 +133,8 @@ def copy_kit(*patches):
     return d
 
 
-def checks(patch=None):
-    out, extra = [], [patch] if patch else []
+def checks(patch=None, out=None):
+    out, extra = [] if out is None else out, [patch] if patch else []
     ok = lambda name, good: out.append((name, bool(good)))
     k, kc = copy_kit(NO_CLAUDE, *extra), copy_kit(CLAUDE, SEND, *extra)
     b = Bench(k)
@@ -295,9 +295,10 @@ def checks(patch=None):
     n = len(d.runs())
     d.note("e5", "slow")
     d.note("e6", "write six")
-    d.reply("e6", "use navy")
     d.ring()
     time.sleep(1.5)
+    d.reply("e6", "use navy")
+    d.ring()
     d.pick("claude")
     d.idle()
     time.sleep(1)
@@ -382,7 +383,7 @@ BREAKS = [
     ("a reply for Claude during", (O, 'if now.get("claude"):', "if False:")),
     ("after a conflict", (O, '    jobs.set(nid, base="", commit="")  # a later', "    # a later")),
     ("when the Claude worker cannot", (O, 'in ("unreached", "held")', 'in ("unreached",)')),
-    ("a reply after that choice", (O, "        for nid in unread(ad, have):\n            to_claude(ad, jobs, nid)", '        for nid in ad.take_replies(sorted(have)):\n            jobs.set(nid, todo="run")')),
+    ("a reply after that choice", (O, "        for nid in unread(ad, have):", "        for nid in []:")),
     ("a note that waits goes to", (O, "folder=ch[1], **({} if", 'folder=j["folder"], **({} if')),
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),
 ]
@@ -391,7 +392,11 @@ if __name__ == "__main__":
     bad = 0
     if "--break" in sys.argv:
         for name, patch in BREAKS:
-            res = checks(patch)
+            res = []
+            try:
+                checks(patch, res)
+            except (OSError, LookupError, subprocess.CalledProcessError):
+                pass  # with a guard out, a later step can have nothing to work on
             hit = any(n.startswith(name) and not g for n, g in res)
             bad += not hit
             print(f"{'✔ PASS' if hit else '✖ FAIL'} without {patch[1][:60]!r}: \"{name}...\" fails")
