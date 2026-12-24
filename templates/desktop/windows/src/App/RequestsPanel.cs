@@ -184,7 +184,7 @@ namespace Telic
         public void Open(string id)
         {
             Zoom.Hide();
-            OpenId = id; talk = new List<TalkLine>(); question = null; talkScroll = int.MaxValue; focus = null; down = null; typed = false; if (id != null) field.Text = ctl.DraftOf(id).Text;
+            OpenId = id; talk = new List<TalkLine>(); question = null; talkScroll = int.MaxValue; focus = null; down = null; if (id != null) field.Text = ctl.DraftOf(id).Text; typed = id != null && field.TextLength > 0;
             if (id != null && RowCursor != null) RowCursor = id;    // only a person who uses the keys sees the frame around a row
             requests = ctl.Book.Requests;
             SyncField(); FocusBest(); Redraw();
@@ -710,6 +710,7 @@ namespace Telic
         /// <summary>A made-up store (the pictures and the check): no card, no worker, and no window takes the keyboard from another app.</summary>
         public bool Quiet;
         public double QuietScale = 1;
+        public int QuietRings;               // how many times a worker was asked for; none is rung
         RequestsForm panel;
         readonly Dictionary<string, Draft> drafts = new Dictionary<string, Draft>();     // what the person types, by request
         string editing;                                                                  // the waiting request whose words are in the comment box

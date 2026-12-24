@@ -70,7 +70,21 @@ namespace Telic
         /// <summary>A temp file in the same folder, then a rename: a reader never sees half a file.</summary>
         public static void WriteAtomic(string path, string text) { WriteAtomicBytes(path, Limits.Bytes(text)); }
 
-        public static void WriteAtomicBytes(string path, byte[] data)
+        public static void WriteAtomicBytes(string path, byte[] data) { Again(() => WriteOnce(path, data)); }
+
+        /// <summary>Try again, 5 times, 40 ms apart: the server can have the file open for a moment.</summary>
+        static void Again(Action f)
+        {
+            for (int left = 5; ; left--)
+                try { f(); return; }
+                catch (Exception e)
+                {
+                    if (left == 0 || !(e is IOException || e is UnauthorizedAccessException)) throw;
+                    System.Threading.Thread.Sleep(40);
+                }
+        }
+
+        static void WriteOnce(string path, byte[] data)
         {
             string dir = Path.GetDirectoryName(path);
             Directory.CreateDirectory(dir);
@@ -78,13 +92,7 @@ namespace Telic
             try
             {
                 File.WriteAllBytes(tmp, data);
-                for (int left = 5; ; left--)       // the server can have the file open for a moment
-                    try { if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path); break; }
-                    catch (Exception e)
-                    {
-                        if (left == 0 || !(e is IOException || e is UnauthorizedAccessException)) throw;
-                        System.Threading.Thread.Sleep(40);
-                    }
+                if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
             }
             catch (Exception)
             {
@@ -289,7 +297,7 @@ namespace Telic
             return ms;
         }
 
-        /// <summary>Add one person message. The file is read again right before the write, so the worker's message is kept.</summary>
+        /// <summary>Add one person message. The file is read again right before each try of the write, so the worker's message is kept.</summary>
         public void AddPersonMessage(string surface, string note, string text) { AddPersonMessage(surface, note, text, DateTime.UtcNow); }
         public void AddPersonMessage(string surface, string note, string text, DateTime now)
         {
@@ -297,11 +305,15 @@ namespace Telic
             if (t.Length > Limits.ThreadChars) throw new InvalidOperationException("1,000 characters at most.");
             if (t.Length == 0) throw new InvalidOperationException("The reply has no words.");
             string path = ThreadPath(surface, note);
-            List<object> msgs;
-            try { msgs = RawThread(path); } catch (DamagedFile) { throw new InvalidOperationException("The thread file is damaged. Nothing was written."); }
-            msgs.Add(Json.Dict("id", "p" + Guid.NewGuid().ToString("N").Substring(0, 8), "from", "person", "text", t, "at", Clock.Iso(now)));
-            if (msgs.Count > 200) msgs = msgs.GetRange(msgs.Count - 200, 200);
-            WriteAtomic(path, Json.Write(Json.Dict("note", note, "messages", msgs)));
+            var mine = Json.Dict("id", "p" + Guid.NewGuid().ToString("N").Substring(0, 8), "from", "person", "text", t, "at", Clock.Iso(now));
+            Again(() =>
+            {
+                List<object> msgs;
+                try { msgs = RawThread(path); } catch (DamagedFile) { throw new InvalidOperationException("The thread file is damaged. Nothing was written."); }
+                msgs.Add(mine);
+                if (msgs.Count > 200) msgs = msgs.GetRange(msgs.Count - 200, 200);
+                WriteOnce(path, Limits.Bytes(Json.Write(Json.Dict("note", note, "messages", msgs))));
+            });
         }
 
         // Questions: ask/<id>.json in the ask.py form. The server writes them; the overlay adds answer and answeredAt.
