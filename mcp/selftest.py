@@ -186,7 +186,8 @@ BREAKS = {
                    "one owner that hangs does not lose the reply for the next owner"),
     "own process": ("server.doorbell.ring_apart = lambda *a: False",
                     "resume mode: a line that the wake tool queued still goes after the MCP server has ended"),
-    "wake lock": ("server.doorbell.wake_lock = lambda s: __import__('contextlib').nullcontext()",
+    "wake lock": ("import os, time, contextlib; f = os.path.join(os.environ['DOORBELL_STUB'], 'agents.json'); "  # both rings go at one moment, or they can miss each other by luck
+                  "server.doorbell.wake_lock = lambda s: (time.sleep(max(0, os.path.getmtime(f) + 3 - time.time())) if os.path.exists(f) else None, contextlib.nullcontext())[1]",
                   "resume mode: two --wake at the same moment both reach the one worker, with no copy and no second start"),
 }
 
@@ -836,9 +837,11 @@ def second_ring_checks(check, patch=None):
         if rows and rows[0].get("state") == "working":
             worker("done", "idle")
         time.sleep(0.2)
-    res = [end(x, 5) for x in both]
+    res = [end(x, 45) for x in both]
     r4, bg4, who4 = seen("resume"), seen("--bg"), ids()
-    check(BREAKS["wake lock"][1], lambda: [x[0] for x in res] == [0, 0] and len(r4) == 2 and not bg4 and who4 == ["abcd1234"])
+    order = [x[0] for x in map(json.loads, calls.read_text(encoding="utf-8").splitlines()) if x[0] in ("stop", "resume")]  # one ring at a time
+    check(BREAKS["wake lock"][1], lambda: [x[0] for x in res] == [0, 0] and len(r4) == 2 and not bg4 and who4 == ["abcd1234"]
+          and order == ["stop", "resume"] * 2)
 
     begin("done", "idle", kit="0.0.1")
     rc5, out5 = end(ring())
