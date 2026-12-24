@@ -43,8 +43,10 @@ public struct Request: Identifiable, Equatable {
     public var state: RequestState
     public var cleared = false
     public var unread = 0              // new replies from the worker
+    public var ai = "claude"           // the AI that has it
     public var news = false            // a result with no unread reply that was not on the screen yet
-    public init(surface: String, note: Note, state: RequestState, cleared: Bool = false, unread: Int = 0, news: Bool = false) {
+    public init(surface: String, note: Note, state: RequestState, cleared: Bool = false, unread: Int = 0, news: Bool = false, ai: String = "claude") {
+        self.ai = ai
         id = surface + "/" + note.id; self.news = news; self.surface = surface; self.note = note; self.state = state; self.cleared = cleared; self.unread = unread
     }
     public var queued: Bool { state == .waiting || state == .held }
@@ -90,7 +92,7 @@ public enum Sight {
 /// One line of a conversation.
 public struct TalkLine: Equatable, Identifiable {
     public enum Who: Equatable { case you, agent, sent, end(RequestState) }
-    public var id: Int, who: Who, text: String
+    public var id: Int, who: Who, text: String, by = "claude"   // by: the AI that wrote it
 }
 
 /// All requests of all surfaces, and every rule of the Requests panel: send picked, clear, bring back, delete with Undo, reply, and the move to Cleared.
@@ -107,7 +109,7 @@ public final class RequestBook {
         var items: [Item]
     }
     struct File: Codable, Equatable { var surface: String; var updated = ""; var requests: [String: Mark] = [:]; var trash: Trash? }
-    struct Shelf { var file: File; var queue: [Note] = [], sent: [Note] = []; var ledger: [String: LedgerRow] = [:], ends: [String: Store.End] = [:], threads: [String: [Store.Message]] = [:], questions: [Store.Question] = [] }
+    struct Shelf { var file: File; var queue: [Note] = [], sent: [Note] = []; var others: [String: String] = [:]; var ledger: [String: LedgerRow] = [:], ends: [String: Store.End] = [:], threads: [String: [Store.Message]] = [:], questions: [Store.Question] = [] }
     public struct Undo: Equatable { public var text: String; public var until: Date; var cleared: [String: Mark]?; var read: [String] = [] }   // cleared: the marks from before (nil: a delete); read: the keys that the clear marked as read
 
     public let store: Store
@@ -191,7 +193,7 @@ public final class RequestBook {
                 let m = s.file.requests[n.id] ?? Mark()
                 let st = state(n, s), un = unread(name, n.id, s)
                 return Request(surface: name, note: n, state: st, cleared: m.cleared != nil, unread: un,
-                               news: (st == .done || st == .failed) && un == 0 && m.seen != true && m.shown != true && m.cleared == nil)
+                               news: (st == .done || st == .failed) && un == 0 && m.seen != true && m.shown != true && m.cleared == nil, ai: s.others[n.id] ?? "claude")
             }
         }.sorted { ($0.note.created, $0.id) > ($1.note.created, $1.id) }
     }
@@ -286,6 +288,7 @@ public final class RequestBook {
             if let m = cached(store.threadURL(name, note: n.id), { try store.readThread(name, note: n.id) }) { s.threads[n.id] = m }
         }
         s.questions = store.questions(name)
+        s.others = cached(store.otherURL(name)) { store.others(name) } ?? s.others
         shelves[name] = s
     }
 
@@ -526,6 +529,13 @@ public final class RequestBook {
     private static func row(_ r: LedgerRow?, _ e: Store.End?) -> String? { r.map { "\($0.raw)|\(e?.count ?? 0)" } }
 
     /// The notes that a worker took, or nil when the file cannot be read (then it can be any note).
+    /// The surfaces with a sent note that no worker took yet: they ring again when the person changes the AI.
+    public var unheard: [String] {
+        shelves.filter { name, s in
+            guard let has = collected(name) else { return false }
+            return s.sent.contains { $0.status != "dropped" && !has.contains($0.id) && s.ledger[$0.id]?.end == nil }
+        }.keys.sorted()
+    }
     private func collected(_ name: String) -> Set<String>? {
         guard let d = try? Store.data(store.collectedURL(name)) else { return FileManager.default.fileExists(atPath: store.collectedURL(name).path) ? nil : [] }
         return ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["ids"].flatMap { $0 as? [String] }.map(Set.init)
@@ -589,20 +599,20 @@ public final class RequestBook {
     /// The person's words, the replies, the questions and answers, and what happened, by time.
     public func talk(_ r: Request, now: Date) -> [TalkLine] {
         let m = shelves[r.surface]?.file.requests[r.note.id] ?? Mark(), s = shelves[r.surface]
-        var out: [(at: Date, who: TalkLine.Who, text: String)] = [(.distantPast, .you, r.note.text)]
-        if let at = m.sentAt { out.append((Clock.date(at) ?? .distantPast, .sent, "Sent " + Clock.time(at, now: now))) }
-        for x in messages(r) { out.append((Clock.date(x.at) ?? .distantPast, x.from == "agent" ? .agent : .you, x.text)) }
+        var out: [(at: Date, who: TalkLine.Who, text: String, by: String)] = [(.distantPast, .you, r.note.text, "")]
+        if let at = m.sentAt { out.append((Clock.date(at) ?? .distantPast, .sent, "Sent " + Clock.time(at, now: now), "")) }
+        for x in messages(r) { out.append((Clock.date(x.at) ?? .distantPast, x.from == "agent" ? .agent : .you, x.text, x.by ?? "claude")) }
         for q in s?.questions ?? [] where owner(q, s!)?.id == r.note.id {
-            out.append((Clock.date(q.created) ?? .distantPast, .agent, q.text))
-            if let a = q.answer { out.append((Clock.date(q.answeredAt) ?? .distantPast, .you, a)) }
+            out.append((Clock.date(q.created) ?? .distantPast, .agent, q.text, r.ai))
+            if let a = q.answer { out.append((Clock.date(q.answeredAt) ?? .distantPast, .you, a, "")) }
         }
         if let end = m.end {
             let at = Clock.date(m.endAt) ?? .distantFuture
-            out.append((at, .end(end), [end.rawValue.capitalized, Clock.time(m.endAt, now: now)].filter { !$0.isEmpty }.joined(separator: " ")))
-            if let sum = row(r)?.summary, !sum.isEmpty, !out.contains(where: { $0.text == sum }) { out.append((at, .agent, sum)) }
+            out.append((at, .end(end), [end.rawValue.capitalized, Clock.time(m.endAt, now: now)].filter { !$0.isEmpty }.joined(separator: " "), ""))
+            if let sum = row(r)?.summary, !sum.isEmpty, !out.contains(where: { $0.text == sum }) { out.append((at, .agent, sum, r.ai)) }
         }
         // An even sort keeps the file's order.
-        return out.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.enumerated().map { TalkLine(id: $0.offset, who: $0.element.element.who, text: $0.element.element.text) }
+        return out.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.enumerated().map { TalkLine(id: $0.offset, who: $0.element.element.who, text: $0.element.element.text, by: $0.element.element.by) }
     }
     /// Why the messages of a request could not be read, or nil.
     public func unreadable(_ r: Request) -> String? {

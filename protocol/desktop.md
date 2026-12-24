@@ -19,7 +19,7 @@ Home folder: `~` on the Mac, `%USERPROFILE%` on Windows. Config folder `<cfg>`: 
 - **Mac only:** Carbon `RegisterEventHotKey` (needs no permission).
 - **Windows only:** `RegisterHotKey` on a message-only window.
 - Two more shared keys, as plain text: `kit.sendAfter` (`""` = Normal, the app's own `debounce_seconds`; `"5"`, `"15"`, `"30"`, `"60"` seconds; `"0"` = only when the person presses Send) and `kit.popReplies` (`"0"` = no card and no system notice, only the count changes; a question that belongs to no request still shows its card, because it has no other place). Read them at least once a second: a change counts at once. `kit.outlines` has no effect here, because the app draws no outlines of open requests. The test variable `TELIC_SHARED_SETTINGS` replaces the shared file.
-- Other keys of `settings.json`: `debounce_seconds` (default 20, from 1 to 600), `picture` (false = never take a picture), `text_excerpt` (false = never copy part text), `kit_dir` (the kit folder, to find `mcp/server.py`).
+- Other keys of `settings.json`: `debounce_seconds` (default 20, from 1 to 600), `picture` (false = never take a picture), `text_excerpt` (false = never copy part text), `kit_dir` (the kit folder, to find `mcp/server.py`), `agent` (the id of the AI that does the work; missing = Claude) and `agent_folder` (the one project that this AI gets a copy of). The app writes the last two from its Settings screen, and the server reads them.
 
 ## 3. Point mode
 - The key turns point mode on and off. Esc leaves.
@@ -118,6 +118,14 @@ After a send, the app rings each surface that got notes, once:
 - The app finds `<kit>` from `kit_dir` in `settings.json`, then the `TELIC_KIT` variable, then by walking up from its own file to a folder that holds `mcp/server.py`.
 - If the command is missing or fails, the chip shows "✖ not rung" and the reason. The notes stay in `.kit/notes.json`; the worker finds them at the next `collect_notes`.
 - `TELIC_NO_WAKE=1` turns the ring off (tests).
+
+### 7a. Another AI than Claude
+If `agent` in `settings.json` is not Claude, `--wake` gives the new notes to that AI (`mcp/other_ai.py`) and prints `{"action": "other-ai"}`.
+- The link is in `~/.telic/agents.json`, and `~/.telic/agent-checks.json` MUST hold a good check of exactly that command. If not, `--wake` fails with the reason, and the notes stay for the next ring.
+- `agent_folder` MUST be the top of one git project with a commit. The AI works in a worktree of the last commit, never in the folder itself.
+- `.kit/other.json` of the surface holds `{<note id>: {agent, todo, claude, ...}}`. The app shows that AI's name on a note with an entry, until `claude` is true: then Claude checks the change. A thread message of another AI has `by: <AI id>`.
+- With no Claude on the computer, a question asks the person: "Put it in", "No, leave it out", or words for the AI.
+- The screen MUST say what goes to the AI's company: the note, its picture, and a copy of the project.
 
 ## 8. The answer: cards
 The app reads the threads, the ask files and the ledger of each surface about once a second.

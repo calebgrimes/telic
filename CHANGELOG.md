@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.35.0 (2026-12-24)
+The owner's words: "people need to be able to choose which one they want."
+- **Telic Desktop for the Mac shows who does the work.** The top row of Settings opens the same list as in the Telic pages: Claude, Codex, Gemini, and any AI that you linked, with its link state and Check link.
+- **You choose the AI and one project.** The page of the AI has three rows that say what leaves the Mac: your note, the picture of the part, and a copy of one project. Claude stays the start choice.
+- **Another AI works in a copy of the last commit, never in your folder.** A folder with many projects is refused. Claude checks each change and puts it in. With no Claude on the Mac, a card asks you.
+- **Requests, messages and cards show the name and the mark of the AI that has the note.** Your reply goes to the AI that has it.
+- **A private project is your choice.** Telic does not know what is in a project. It says what goes out, and it does not stop you.
+- **Limits.** Gemini made one real change in a small test project. Nobody tested Codex, and the screen says so. Windows does not have the screen yet.
+- Checks: `mcp/other_selftest.py` (15 checks, each proven with a break).
+
 ## 0.34.1 (2026-12-24)
 Telic Desktop for Windows gets the ticket queue. Now every part of Telic has it.
 - **One Requests panel (Windows)** replaces the notes list and the review list: the same six views, select all, Send, Clear, Delete with Undo, Bring back, and conversations as on the Mac. The keys are the same, with Ctrl.

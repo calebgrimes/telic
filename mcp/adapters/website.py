@@ -201,7 +201,7 @@ class Website(Adapter):
             raise ToolError(f"{f} is damaged. Fix or delete it, then try again. Nothing was written.")
         return d
 
-    def reply(self, note_id, text):
+    def reply(self, note_id, text, by=None):
         """Add an agent message to the thread of a note in notes.json. The file is read again right before it is written,
         so a person message written a moment ago is kept. shortcut: the add-on can still write between our read and our
         rename, and its message is then lost; upgrade to a lock file if that shows up."""
@@ -213,7 +213,7 @@ class Website(Adapter):
         thread_ok(ids, note_id, text)
         f = self.threads / (note_id + ".json")
         msgs = self.read_thread(f, note_id)["messages"]
-        new = {"id": "a" + secrets.token_hex(4), "from": "agent", "text": text, "at": now_iso()}
+        new = {"id": "a" + secrets.token_hex(4), "from": "agent", "text": text, "at": now_iso(), **({"by": by} if by else {})}
         f.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(f, json.dumps({"note": note_id, "messages": (msgs + [new])[-THREAD_KEEP:]}, ensure_ascii=False, indent=1))
         return {"id": new["id"], "note_id": note_id, "messages": min(len(msgs) + 1, THREAD_KEEP), "shown": "the page or add-on reads .kit/threads/"}

@@ -24,6 +24,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "scripts"))
 import intents  # noqa: E402  (the intent.md status line)
 import doorbell  # noqa: E402  (find, start, and wake a worker the same way the doorbell does)
+import other_ai  # noqa: E402  (another AI than Claude, on a desktop surface)
 from adapters import ToolError, registry, write_atomic  # noqa: E402
 
 NAME = "telic"
@@ -279,13 +280,20 @@ def forward_target(surfaces, s, ad, project):
     if p is None or not p.is_absolute() or not p.is_dir():
         raise ToolError("project must be the absolute path of a folder that exists.")
     rp = p.resolve()
+    if any(t is not s and pathlib.Path(t["project"]).resolve() == rp for t in surfaces):
+        return folder_worker(surfaces, s, ad, rp)
+    root = pathlib.Path(s["project"]).resolve()
+    if not inside(root, rp) and str(rp) not in {str(pathlib.Path(j["folder"]).expanduser().resolve()) for j in other_ai.Jobs(ad).all().values() if j.get("folder")}:
+        raise ToolError(f"project must be a folder inside {root}, or the project of another surface. "
+                        "A note for this folder itself: handle it here.")
+    return folder_worker(surfaces, s, ad, rp)
+
+
+def folder_worker(surfaces, s, ad, rp):
+    """The worker of a folder: the surface whose project it is, else one made for it."""
     for t in surfaces:
         if t is not s and pathlib.Path(t["project"]).resolve() == rp:
             return t
-    root = pathlib.Path(s["project"]).resolve()
-    if not inside(root, rp):
-        raise ToolError(f"project must be a folder inside {root}, or the project of another surface. "
-                        "A note for this folder itself: handle it here.")
     home = ad.store / "forwards" / slug(rp.name)
     return {"id": f"{s['id']}>{slug(rp.name)}", "name": f"{rp.name} (from {s['name']})", "adapter": s["adapter"],
             "worker": f"{rp.name} change (Telic)", "project": str(rp), "state": str(home / "state.md"),
@@ -314,7 +322,7 @@ def auto_forward(surfaces, s, ad, running=False):
     handed-off notes, go to their owner. Returns how many notes went. A failure leaves the note for the dispatcher.
     running: only replies, and only for an owner that runs (--if-running). A reply on a deleted note always goes that way."""
     went, by = 0, {}
-    lines = [] if running else ad.routes()
+    lines = [] if running or other_ai.choice() else ad.routes()
     for n in ad.new_notes() if lines else []:
         line = next((r for r in lines if isinstance(r, dict) and r.get("project") and desktop_route_match(r, n)), None)
         if line:
@@ -475,6 +483,11 @@ def main(argv=None):
             if s["adapter"] == "desktop":
                 ad = ADAPTERS["desktop"](s)
                 went = auto_forward(surfaces, s, ad, a.if_running)
+                if not a.if_running:
+                    took, more = other_ai.take(s, ad, a.config)
+                    if (took or other_ai.choice()) and not more:
+                        print(json.dumps({"action": "other-ai", "notes": took + went}))
+                        return
                 left = len(ad.new_notes())
                 if went and not left and not ad.replies_waiting(stops=a.if_running):
                     print(json.dumps({"action": "handed-off", "notes": went}))

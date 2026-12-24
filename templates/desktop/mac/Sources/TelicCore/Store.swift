@@ -129,11 +129,17 @@ public struct Store {
     public struct End: Codable, Equatable { public var at: String; public var count: Int }
     /// The messages of the person that a worker has read (mcp/replies: "<note id>/<message id>").
     public func heardURL(_ surface: String) -> URL { dir(surface).appendingPathComponent(".kit/threads/.seen") }
+    /// The notes that another AI than Claude has (mcp/other_ai.py): note id to AI id.
+    public func otherURL(_ surface: String) -> URL { dir(surface).appendingPathComponent(".kit/other.json") }
+    public func others(_ surface: String) -> [String: String] {
+        let o = (try? Store.data(otherURL(surface))).flatMap { $0 }.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: [String: Any]] ?? [:]
+        return o.compactMapValues { $0["claude"] as? Bool == true ? nil : $0["agent"] as? String }
+    }
     public func endsURL(_ surface: String) -> URL { dir(surface).appendingPathComponent(".kit/ends.json") }
     public func ends(_ surface: String) -> [String: End] { (try? Store.decode([String: End].self, endsURL(surface))) ?? [:] }
 
     // Threads: {"note": id, "messages": [{id, from, text, at}]}. The person writes the "person" messages.
-    public struct Message: Equatable { public var id, from, text, at: String }
+    public struct Message: Equatable { public var id, from, text, at: String; public var by: String? = nil }   // by: the AI that wrote it, when it is not Claude
 
     public func thread(_ surface: String, note: String) -> [Message] { (try? readThread(surface, note: note)) ?? [] }
 
@@ -146,7 +152,7 @@ public struct Store {
         }
         return ms.compactMap { m in
             guard let id = m["id"] as? String, let f = m["from"] as? String, let t = m["text"] as? String else { return nil }
-            return Message(id: id, from: f, text: t, at: (m["at"] as? String) ?? "")
+            return Message(id: id, from: f, text: t, at: (m["at"] as? String) ?? "", by: m["by"] as? String)
         }
     }
 
