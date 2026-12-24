@@ -1704,6 +1704,7 @@ A person points at a part of a page with Telic and leaves a note. Telic then sta
 3. Open the file ~/.telic/agents.json, or make it. Keep the entries that are there. Add the entry of this AI:
    {"<id>": {"name": "<name of the AI>", "start": ["<full path of the tool>", "<option>", "{brief}"]}}
    The id has only small letters, digits and hyphens: codex for Codex, gemini for Gemini. Telic puts the task in the place of {brief}. Each option is its own item in the list.
+   On Windows, use the .exe file of the tool, never a .cmd or .bat file. Write each backslash in the path two times, and save the file as UTF-8 with no BOM.
 4. Test it. Make an empty folder, and run the command there with this task: Write the file test.txt with the word telic. Look at the file, then remove the folder.
 5. Tell the person: "The link is ready. In Telic, open Settings, click the AI at the top, click the name of the new AI, and click Check link."`;
   const WHO = { claude: { st: "look" } }, WS = { // icon, word, color, tooltip
