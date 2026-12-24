@@ -124,8 +124,10 @@ If `agent` in `settings.json` is not Claude, `--wake` gives the new notes to tha
 - The link is in `~/.telic/agents.json`, and `~/.telic/agent-checks.json` MUST hold a good check of exactly that command. If not, `--wake` fails with the reason, and the notes stay for the next ring.
 - `agent_folder` MUST be the top of one git project with a commit. The AI works in a worktree of the last commit, never in the folder itself.
 - `.kit/other.json` of the surface holds `{<note id>: {agent, todo, claude, ...}}`. The app shows that AI's name on a note with an entry, until `claude` is true: then Claude checks the change. A thread message of another AI has `by: <AI id>`.
-- With no Claude on the computer, a question asks the person: "Put it in", "No, leave it out", or words for the AI.
-- The screen MUST say what goes to the AI's company: the note, its picture, and a copy of the project.
+- With no Claude on the computer, a question asks the person: "Put it in", "No, leave it out", or words for the AI. The answer MUST ring the worker again, because no process waits for it. A reply takes the card away.
+- A run follows the choice of now: a note that waits goes to the AI and the project that the person picked last.
+- At its start, the app rings each surface with a `todo` in `.kit/other.json`.
+- The screen MUST say what goes to the AI's company: the notes and replies with the app, window, page address and text of the part, the picture, and a copy of the project.
 
 ## 8. The answer: cards
 The app reads the threads, the ask files and the ledger of each surface about once a second.

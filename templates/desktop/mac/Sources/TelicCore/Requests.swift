@@ -440,6 +440,7 @@ public final class RequestBook {
         guard let r = request(id), !r.queued else { throw NSError(domain: "telic", code: 6, userInfo: [NSLocalizedDescriptionKey: "That request is gone."]) }
         if let q = question(r), q.id == answering {
             try store.answer(r.surface, question: q.id, text: text, now: now)
+            if r.ai != "claude" { rings[r.surface] = true }        // no process of that AI waits for the answer
         } else {
             let raw = store.ledger(r.surface)[r.note.id]?.raw, ends = store.ends(r.surface)[r.note.id]
             try store.addPersonMessage(r.surface, note: r.note.id, text: text, now: now)
@@ -457,8 +458,8 @@ public final class RequestBook {
     }
     /// The answer to a question that has no request.
     public func answer(_ surface: String, question: String, _ text: String, now: Date) throws {
-        // A result came first (also while the person typed on the card): the worker does not wait for this answer, so it is rung.
-        let late = shelves[surface].map { s in s.questions.contains { q in q.id == question && owner(q, s).map { !asks(q, $0.id, s) } == true } } == true
+        // Another AI than Claude does not run while its card waits. Or a result came first (also while the person typed on the card): the worker does not wait for this answer, so it is rung.
+        let late = shelves[surface].map { s in s.questions.contains { q in q.id == question && owner(q, s).map { !asks(q, $0.id, s) || s.others[$0.id] != nil } == true } } == true
         try store.answer(surface, question: question, text: text, now: now)
         if late { rings[surface] = true }
         refresh(now: now)
@@ -512,7 +513,7 @@ public final class RequestBook {
         } else {
             for name in shelves.keys.sorted() {
                 // The worker was rung for these when they went out, and it can have looked while they were away.
-                let has = collected(name), again = shelves[name]!.file.trash?.items.contains { $0.note == nil && has?.contains($0.id) != true && shelves[name]!.ledger[$0.id] == nil } == true
+                let has = collected(name), again = shelves[name]!.file.trash?.items.contains { $0.note == nil && (shelves[name]!.others[$0.id] != nil || has?.contains($0.id) != true && shelves[name]!.ledger[$0.id] == nil) } == true
                 try change(name, last: true) { s in
                     guard let t = s.file.trash else { return }
                     let ids = Set(t.items.map(\.id))
@@ -528,7 +529,8 @@ public final class RequestBook {
 
     private static func row(_ r: LedgerRow?, _ e: Store.End?) -> String? { r.map { "\($0.raw)|\(e?.count ?? 0)" } }
 
-    /// The notes that a worker took, or nil when the file cannot be read (then it can be any note).
+    /// The surfaces where another AI stopped in the middle: the computer went off, or its link broke.
+    public var stalled: [String] { shelves.keys.filter { store.waits($0) }.sorted() }
     /// The surfaces with a sent note that no worker took yet: they ring again when the person changes the AI.
     public var unheard: [String] {
         shelves.filter { name, s in
@@ -536,6 +538,7 @@ public final class RequestBook {
             return s.sent.contains { $0.status != "dropped" && !has.contains($0.id) && s.ledger[$0.id]?.end == nil }
         }.keys.sorted()
     }
+    /// The notes that a worker took, or nil when the file cannot be read (then it can be any note).
     private func collected(_ name: String) -> Set<String>? {
         guard let d = try? Store.data(store.collectedURL(name)) else { return FileManager.default.fileExists(atPath: store.collectedURL(name).path) ? nil : [] }
         return ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["ids"].flatMap { $0 as? [String] }.map(Set.init)

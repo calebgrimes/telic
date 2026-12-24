@@ -14,17 +14,18 @@ final class AgentsModel: ObservableObject {
     @Published var use = "claude"             // the AI that does the work
     @Published var folder: String? = nil      // the project that another AI gets a copy of
     @Published private var drafts: [String: String] = [:]   // a project that waits for the Use button
-    var picture = true                        // the picture switch of Settings
+    @Published var picture = true                        // the picture switch of Settings
+    var checked: () -> Void = {}              // the link of the AI that does the work is good again
     var save: (String, String?) -> String? = { _, _ in nil }   // it gives back why it was not saved
     private var check: AgentLinks.Check?
     private var madeUp = false
 
     /// Made-up data for the pictures of `--panels-png`.
-    static func sample(one: String? = nil, use: String = "claude", folder: String? = nil) -> AgentsModel {
+    static func sample(one: String? = nil, claude: Bool = true, use: String = "claude", folder: String? = nil) -> AgentsModel {
         let m = AgentsModel(); m.madeUp = true; m.one = one; m.use = use; m.folder = folder
         m.list = AgentLinks.list(URL(fileURLWithPath: "/nowhere")) + [AgentLink(id: "my-bot", name: "My bot", by: "Linked by you", short: "My", tested: false, start: ["/x", "{brief}"])]
         let at = Date(timeIntervalSince1970: 1_798_120_000)
-        m.states = ["claude": .linked(at), "codex": .none, "gemini": .linked(at), "my-bot": .failed("Please sign in first.")]
+        m.states = ["claude": claude ? .linked(at) : .new, "codex": .none, "gemini": .linked(at), "my-bot": .failed("Please sign in first.")]
         return m
     }
     func look() {
@@ -42,11 +43,14 @@ final class AgentsModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let s = self, s.check === c else { return }
                 s.check = nil; s.checking = nil; s.look()
+                if why == "", a.id == s.use { s.checked() }
                 if let why, why.hasPrefix("The check was not saved") { s.trouble = why }
             }
         }
     }
     var isLinked: (String) -> Bool { { [states] in if case .linked = states[$0] { true } else { false } } }
+    /// Claude needs no check first: it is the start choice, and the way back.
+    func canUse(_ a: AgentLink) -> Bool { a.id == "claude" || isLinked(a.id) }
     var worker: AgentLink { list.first { $0.id == use } ?? AgentLinks.named(use) }
     private func set(_ id: String, _ f: String?) { trouble = save(id, f); if trouble == nil { use = id; folder = f; drafts = [:] } }
     func project(_ id: String) -> String? { drafts[id] ?? folder }
@@ -152,10 +156,10 @@ struct AgentsView: View {
         }.padding(16).frame(maxWidth: .infinity).background(RoundedRectangle(cornerRadius: 8).fill(Theme.well))
         if m.copied == a.id { box(.copy, "Copied. Paste it to \(a.name). This changes when the link is there.") }
         if a.id != "claude", m.isLinked(a.id) || a.id == m.use { goes(a) }
-        if a.id != m.use, m.isLinked(a.id) {
+        if a.id != m.use, m.canUse(a) {
             let ready = a.id == "claude" || m.project(a.id) != nil
             Button { m.choose(a) } label: { Text("Use \(a.name)").frame(maxWidth: .infinity) }.buttonStyle(SoftStyle(tint: ready ? Theme.accent : Theme.mute)).disabled(!ready)
-                .help(ready ? "\(a.name) gets each new note from this app" : "Choose a project first")
+                .help(ready ? "\(a.name) gets each new note from this app, and the notes that wait now" : "Choose a project first")
         } else if a.id == m.use, a.id != "claude", !m.isLinked(a.id) { box(.failed, "New notes wait until the link of \(a.name) works.", Theme.agent) }
     }
 
@@ -164,7 +168,7 @@ struct AgentsView: View {
         let f = m.project(a.id)
         Text("What goes to \(a.company)").font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
         VStack(spacing: 0) {
-            row(.note, "Your note", "The words and the part that you pointed at", "Each new note from this app") { EmptyView() }
+            row(.note, "Your notes and replies", "Also the app, window, page address and text of the part", "Each new note from this app, and the notes that wait now. Settings > Apps says how much Telic takes from each app.") { EmptyView() }
             line
             row(.picture, "The picture of the part", m.picture ? "A small picture, not the whole screen" : "Off in Settings: no picture goes", "You can turn pictures off in Settings") { EmptyView() }
             line

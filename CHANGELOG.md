@@ -3,12 +3,14 @@
 ## 0.35.0 (2026-12-24)
 The owner's words: "people need to be able to choose which one they want."
 - **Telic Desktop for the Mac shows who does the work.** The top row of Settings opens the same list as in the Telic pages: Claude, Codex, Gemini, and any AI that you linked, with its link state and Check link.
-- **You choose the AI and one project.** The page of the AI has three rows that say what leaves the Mac: your note, the picture of the part, and a copy of one project. Claude stays the start choice.
+- **You choose the AI and one project.** The page of the AI has three rows that say what leaves the Mac: your notes and replies (with the app, the window, the page address and the text of the part), the picture of the part, and a copy of one project. Claude stays the start choice.
 - **Another AI works in a copy of the last commit, never in your folder.** A folder with many projects is refused. Claude checks each change and puts it in. With no Claude on the Mac, a card asks you.
 - **Requests, messages and cards show the name and the mark of the AI that has the note.** Your reply goes to the AI that has it.
 - **A private project is your choice.** Telic does not know what is in a project. It says what goes out, and it does not stop you.
-- **Limits.** Gemini made one real change in a small test project. Nobody tested Codex, and the screen says so. Windows does not have the screen yet.
-- Checks: `mcp/other_selftest.py` (15 checks, each proven with a break).
+- **You can change the choice at any time.** A note that waits follows the new choice. The note that the AI works on now stays with it.
+- **"Put it in" is careful.** It does not go in if you have changes that you did not commit, a merge that you did not end, or another branch.
+- **Limits.** Two real trials in a small test project: Gemini made the change; one time a card asked, one time a Claude worker checked it and put it in. Nobody tested Codex, and the screen says so. If a Claude worker already runs for the app's notes, it can take a new note before the other AI gets it. If the Mac goes off during a run, the note starts again when Telic Desktop opens. Windows does not have the screen yet.
+- Checks: `mcp/other_selftest.py` (23 checks, each proven with a break).
 
 ## 0.34.1 (2026-12-24)
 Telic Desktop for Windows gets the ticket queue. Now every part of Telic has it.

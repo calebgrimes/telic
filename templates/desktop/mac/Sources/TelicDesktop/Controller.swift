@@ -144,6 +144,7 @@ final class Controller: NSObject, OverlayDelegate {
         }
         if !AXHit.trusted(), !isTestCopy { showPermissions(); permAuto = true }
         refresh()
+        ringOther()
     }
 
     func loadConfig() {
@@ -185,8 +186,12 @@ final class Controller: NSObject, OverlayDelegate {
         let was = settings
         settings.agent = id == "claude" ? nil : id; settings.agent_folder = folder
         do { try settings.save(store.settingsURL) } catch { settings = was; return "Not saved: \(error.localizedDescription)" }
-        for surface in book.unheard { wake(surface: surface, count: 1) }
+        ringOther(changed: true)
         return nil
+    }
+    /// Notes that no worker took, and work of another AI that stopped in the middle. `changed`: the person picked an AI just now.
+    private func ringOther(changed: Bool = false) {
+        for surface in Set(book.stalled + (changed || settings.agent != nil ? book.unheard : [])).sorted() { wake(surface: surface, count: 1) }
     }
 
     func showSettings() {
@@ -199,6 +204,7 @@ final class Controller: NSObject, OverlayDelegate {
         setModel.problem = keyProblem; agents.open = false; agents.look(); agents.trouble = nil
         agents.use = settings.agent ?? "claude"; agents.folder = settings.agent_folder; agents.picture = settings.picture != false
         agents.save = { [weak self] in self?.setAgent($0, $1) }
+        agents.checked = { [weak self] in self?.ringOther() }
         if setPanel == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Telic"
@@ -289,6 +295,7 @@ final class Controller: NSObject, OverlayDelegate {
             snap("settings", window: true, SettingsView(s: sm, p: pm, agents: AgentsModel.sample(), record: {}, reset: {}, changed: {}, permissions: {}))
             snap("agents", window: true, AgentsView(m: AgentsModel.sample()))
             snap("agents-used", window: true, AgentsView(m: AgentsModel.sample(use: "gemini", folder: "/Projects/my-website")))
+            snap("agent-claude-back", window: true, AgentsView(m: AgentsModel.sample(one: "claude", claude: false, use: "gemini", folder: "/Projects/my-website")))
             snap("settings-gemini", window: true, SettingsView(s: sm, p: pm, agents: AgentsModel.sample(use: "gemini", folder: "/Projects/my-website"), record: {}, reset: {}, changed: {}, permissions: {}))
             snap("agent-gemini-used", window: true, AgentsView(m: AgentsModel.sample(one: "gemini", use: "gemini", folder: "/Projects/my-website")))
             for id in ["claude", "codex", "gemini", "my-bot"] { snap("agent-\(id)", window: true, AgentsView(m: AgentsModel.sample(one: id))) }
@@ -443,6 +450,7 @@ final class Controller: NSObject, OverlayDelegate {
     }
 
     func settingsChanged() {
+        agents.picture = setModel.picture
         settings.picture = setModel.picture; settings.text_excerpt = setModel.excerpt
         let engineChanged = (settings.dictation_engine ?? "") != setModel.engine
         settings.dictation_engine = setModel.engine.isEmpty ? nil : setModel.engine

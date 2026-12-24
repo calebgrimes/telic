@@ -99,3 +99,30 @@ f=$(printf '%s' "$1" | sed -n 's/.*Write the file \(.*\) with only this text: .*
     #expect(AgentLinks.folderProblem(p) == nil)
     #expect(AgentLinks.folderProblem(sub) != nil && AgentLinks.folderProblem(l.dir) != nil)   // a part of it, and the folder that holds it
 }
+
+@Test func anAnswerOnTheCardOfAnotherAIRingsIt() throws {
+    let d = Desk(), n = d.sent()
+    func other(_ json: String) { d.now += 1; try! writeAtomic(Data(json.utf8), to: d.store.otherURL(d.sf)); d.look() }
+    _ = d.book.takeRings()
+    d.asks(n.id, "Put it in?", choices: ["Put it in", "No, leave it out"])
+    try d.book.answer(d.sf, question: "q-1", "Put it in", now: d.now)
+    #expect(d.book.takeRings() == [])                                    // Claude's own process waits for it
+    other(#"{"\#(n.id)": {"agent": "gemini", "todo": ""}}"#)
+    #expect(d.book.stalled == [])
+    d.asks(n.id, "Put it in?", choices: ["Put it in", "No, leave it out"])
+    try d.book.answer(d.sf, question: "q-1", "Put it in", now: d.now)
+    #expect(d.book.takeRings() == [d.sf])
+    d.asks(n.id, "Put it in?", choices: ["Put it in", "No, leave it out"])
+    try d.book.reply(d.key(n), "Put it in", answering: "q-1", now: d.now)
+    #expect(d.book.takeRings() == [d.sf])
+    other(#"{"\#(n.id)": {"agent": "gemini", "todo": "put"}}"#)
+    #expect(d.book.stalled == [d.sf])
+}
+
+@Test func undoOfADeleteRingsTheOtherAI() throws {
+    let d = Desk(), n = d.sent()
+    try writeAtomic(Data(#"{"\#(n.id)": {"agent": "gemini", "cut": true}}"#.utf8), to: d.store.otherURL(d.sf)); d.now += 1; d.look()
+    try d.book.delete([d.key(n)], now: d.now); _ = d.book.takeRings()
+    try d.book.undoLast()
+    #expect(d.book.takeRings() == [d.sf])
+}

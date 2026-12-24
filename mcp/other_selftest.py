@@ -194,7 +194,7 @@ def checks(patch=None):
     notes = [x["note"] for x in b.runs()]
     ok("a note and a reply that come during a run wait for it, and both are done", notes[-3:] in (["slow", "slow", "write nine"], ["slow", "write nine", "slow"]) and b.row("n8") == b.row("n9") == "NEEDS YOU" and sum(1 for _, q in b.ask() if q["point"] == "n8") == 1)
     n = len(b.runs())
-    ends = lambda: len(pathlib.Path(b.env["AI_LOG"] + ".end").read_text())
+    ends = lambda: len((b.t / "ai.log.end").read_text()) if (b.t / "ai.log.end").is_file() else 0
     e = ends()
     b.note("n10", "slow")
     b.ring()
@@ -229,7 +229,94 @@ def checks(patch=None):
     c.ring()
     c.idle()
     ok("with Claude as the choice, another AI gets nothing", len(c.runs()) == 1)
-    for d in (b.t, c.t, k, kc):
+    d = Bench(k)
+    g = lambda *a: d.sh("git", "-c", "user.name=t", "-c", "user.email=t@t", *a)
+    cards = lambda nid: [(p, q) for p, q in d.ask() if q["point"] == nid and q.get("answer") is None]
+    d.note("e1", "write one")
+    d.ring()
+    d.idle()
+    g("branch", "side", "HEAD")
+    (d.p / "b.txt").write_text("main\n")
+    g("add", "-A")
+    g("commit", "-qm", "b main")
+    g("checkout", "-q", "side")
+    (d.p / "b.txt").write_text("side\n")
+    g("add", "-A")
+    g("commit", "-qm", "b side")
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "merge", "main"], cwd=d.p, capture_output=True)
+    (d.p / "b.txt").write_text("solved by hand\n")
+    g("add", "-A")
+    d.answer("Put it in")
+    d.ring()
+    d.idle()
+    ok("the person's own merge stays as it is, and the reason is on the note", (d.p / ".git" / "MERGE_HEAD").exists() and (d.p / "b.txt").read_text() == "solved by hand\n" and d.row("e1") == "FAILED" and "middle of a merge" in "".join(d.said("e1")[-1:]))
+    g("commit", "-qm", "merged")
+    g("checkout", "-q", "-b", "feature")
+    (d.p / "c.txt").write_text("not ready\n")
+    g("add", "-A")
+    g("commit", "-qm", "not ready")
+    d.note("e2", "write two")
+    d.ring()
+    d.idle()
+    g("checkout", "-q", "side")
+    d.answer("Put it in")
+    d.ring()
+    d.idle()
+    ok("a change does not bring the work of another branch with it", not (d.p / "c.txt").exists() and d.row("e2") == "FAILED" and "another branch" in "".join(d.said("e2")[-1:]))
+    d.note("e3", "write three")
+    d.ring()
+    d.idle()
+    old = cards("e3")
+    d.reply("e3", "use navy")
+    d.ring()
+    gone = not cards("e3")
+    d.idle()
+    d.answer("Put it in")
+    d.ring()
+    d.idle()
+    ok("a reply takes the old card away, and a yes puts in only what its own card showed", len(old) == 1 and gone and d.text() == "navy" and d.jobs()["e3"]["asked"] in d.sh("git", "log", "--format=%H"))
+    n = len(d.runs())
+    d.note("e4", "slow")
+    d.ring()
+    time.sleep(1.5)
+    d.note("e4", "slow", status="dropped")
+    d.idle()
+    d.note("e4", "slow")
+    d.ring()
+    d.idle()
+    ok("Undo after a delete starts the note again", len(d.runs()) == n + 2 and len(cards("e4")) == 1)
+    d.link(d.start + ["--new"], checked=d.start)
+    d.answer("Put it in")
+    d.note("e5", "write five")
+    r = d.ring()
+    d.idle()
+    ok("a yes goes in also when the link of the AI is broken", d.text() == "slow" and "not checked" in r)
+    d.link(d.start)
+    n = len(d.runs())
+    d.note("e5", "slow")
+    d.note("e6", "write six")
+    d.ring()
+    time.sleep(1.5)
+    d.pick("claude")
+    d.idle()
+    time.sleep(1)
+    seen = json.loads((d.store / ".kit" / "collected.json").read_text())["ids"]
+    ok("a note that waits does not go to the old AI after the person picks Claude, and Claude can collect it", len(d.runs()) == n + 1 and "e5" in seen and "e6" not in seen and d.jobs()["e6"].get("claude"))
+    d.reply("e5", "use navy")
+    d.ring()
+    d.idle()
+    ok("a reply after that choice goes to Claude too, and the old card is gone", len(d.runs()) == n + 1 and d.jobs()["e5"].get("claude") and not cards("e5"))
+    q2 = d.t / "second"
+    shutil.copytree(d.p, q2)
+    d.pick()
+    d.note("e7", "slow")
+    d.note("e8", "write eight")
+    d.ring()
+    time.sleep(1.5)
+    d.pick(folder=q2)
+    d.idle()
+    ok("a note that waits goes to the project that the person picked last", d.jobs()["e8"]["folder"] == str(q2) and "second" in cards("e8")[0][1]["text"])
+    for d in (b.t, c.t, d.t, k, kc):
         shutil.rmtree(d, ignore_errors=True)
     return out
 
@@ -251,6 +338,14 @@ BREAKS = [
     ("a link that is not checked", (O, "if top.returncode or", "if False and")),
     ("with Claude on the computer", (O, "    if doorbell.find_claude():\n        import server", "    if False:\n        import server")),
     ("a reply after that", (O, 'ad.record_forward([nid], t["project"], t["worker"])', "pass")),
+    ("the person's own merge", (O, '"MERGE_HEAD", check=False).returncode == 0', '"MERGE_HEAD", check=False).returncode == 9')),
+    ("a change does not bring", (O, '"--is-ancestor", j["base"], "HEAD"', '"--is-ancestor", "HEAD", "HEAD"')),
+    ("a reply takes the old card", (O, '        (ad.askdir / f"{q}.json").unlink(missing_ok=True)', "        return")),
+    ("Undo after a delete", (O, 'elif j.get("cut"):', "elif False:")),
+    ("a yes goes in also", (O, "            bad = e", "            raise")),
+    ("a note that waits does not go", (O, "                    ch = choice()", '                    ch = (j["agent"], j["folder"])')),
+    ("a reply after that choice", (O, "        for nid in unread(ad, have):\n            to_claude(ad, jobs, nid)", '        for nid in ad.take_replies(sorted(have)):\n            jobs.set(nid, todo="run")')),
+    ("a note that waits goes to", (O, "folder=ch[1], **({} if", 'folder=j["folder"], **({} if')),
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),
 ]
 

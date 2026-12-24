@@ -131,9 +131,13 @@ public struct Store {
     public func heardURL(_ surface: String) -> URL { dir(surface).appendingPathComponent(".kit/threads/.seen") }
     /// The notes that another AI than Claude has (mcp/other_ai.py): note id to AI id.
     public func otherURL(_ surface: String) -> URL { dir(surface).appendingPathComponent(".kit/other.json") }
+    private func jobs(_ surface: String) -> [String: [String: Any]] {
+        (try? Store.data(otherURL(surface))).flatMap { $0 }.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: [String: Any]] ?? [:]
+    }
+    /// Something in there is not done.
+    public func waits(_ surface: String) -> Bool { jobs(surface).values.contains { ($0["todo"] as? String ?? "") != "" } }
     public func others(_ surface: String) -> [String: String] {
-        let o = (try? Store.data(otherURL(surface))).flatMap { $0 }.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: [String: Any]] ?? [:]
-        return o.compactMapValues { $0["claude"] as? Bool == true ? nil : $0["agent"] as? String }
+        jobs(surface).compactMapValues { $0["claude"] as? Bool == true ? nil : $0["agent"] as? String }
     }
     public func endsURL(_ surface: String) -> URL { dir(surface).appendingPathComponent(".kit/ends.json") }
     public func ends(_ surface: String) -> [String: End] { (try? Store.decode([String: End].self, endsURL(surface))) ?? [:] }

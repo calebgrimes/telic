@@ -115,7 +115,7 @@ def locked(f, wait=True):
 
 
 class Jobs:
-    """.kit/other.json: {note id: {agent, folder, todo, turn, words, base, commit, ask, claude}}. todo: run, put (the person said yes), or "" (it waits). turn: when todo was set. claude: Claude has it now."""
+    """.kit/other.json: {note id: {agent, folder, todo, turn, words, base, commit, ask, asked, cut, claude}}. todo: run, put (the person said yes), or "" (it waits). turn: when todo was set. asked: the commit that the card is about. cut: a delete stopped it. claude: Claude has it now."""
 
     def __init__(self, ad):
         self.f, self.lock = ad.kit / "other.json", ad.kit / "other.lock"
@@ -167,37 +167,85 @@ def answers_waiting(ad, mine):
     return any(read_json(p).get("answer") is not None and p.stem not in seen for p in (ad.askdir.glob("*.json") if ad.askdir.is_dir() else []))
 
 
+def close_ask(ad, jobs, nid):
+    """The card is about an older commit now: a yes must never put in something that the person did not see."""
+    q = jobs.all().get(nid, {}).get("ask")
+    if q:
+        (ad.askdir / f"{q}.json").unlink(missing_ok=True)
+        jobs.set(nid, ask="", asked="")
+
+
+def to_claude(ad, jobs, nid, again=False):
+    """The person picked Claude after this note went to another AI. again: Claude must collect the note, as no reply tells it."""
+    close_ask(ad, jobs, nid)
+    j = jobs.set(nid, claude=True, words="")
+    row(ad, nid, "WORKING", f"{name_of(j['agent'])} made a first try in {j['folder']}: commit {j['commit'][:10]}" if j.get("commit") else None)
+    if again:
+        f = ad.kit / "collected.json"
+        write_atomic(f, json.dumps({**read_json(f), "ids": [x for x in read_json(f).get("ids") or [] if x != nid]}))
+
+
+def aim(jobs, nid, ch):
+    """A run always goes to the AI and the project that the person picked last. A first try in another project does not go along."""
+    j = jobs.all()[nid]
+    return jobs.set(nid, agent=ch[0], folder=ch[1], **({} if j["folder"] == ch[1] else {"base": "", "commit": ""}))
+
+
 def take(s, ad, config=None):
     """What another AI must do goes into other.json, and the process starts. Returns (how many, if something is left for Claude)."""
-    jobs, ch, n, gone = Jobs(ad), choice(), 0, dropped(ad)
-    have = jobs.all()
-    mine = {j["ask"] for j in have.values() if j.get("ask")}
+    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()
+    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}
+    mine = {j["ask"] for j in jobs.all().values() if j.get("ask")}
     for nid, j in have.items():
         a = read_json(ad.askdir / f"{j['ask']}.json").get("answer") if j.get("ask") else None
-        if a is not None and nid not in gone:
+        if a is not None:
             ad.mark_seen([j["ask"]])
             n += 1
             if a == NO:
                 row(ad, nid, "DROPPED", "You left this change out")
                 jobs.set(nid, ask="", todo="")
+            elif a == YES:
+                jobs.set(nid, ask="", todo="put")
+            elif ch:
+                jobs.set(nid, ask="", todo="run", words=str(a))
             else:
-                jobs.set(nid, ask="", **({"todo": "put"} if a == YES else {"todo": "run", "words": str(a)}))
-    fw = ad.forwards()
-    for nid in ad.take_replies(sorted(i for i in have if i not in fw and i not in gone)):  # the thread goes with the note, so the words are there
-        jobs.set(nid, todo="run", **({"agent": ch[0], "folder": ch[1]} if ch and not have[nid].get("commit") else {}))
-        n += 1
-    if ch:
-        start_of(ch[0])
-        folder_ok(ch[1])
-        for nid in ad.claim([str(x["id"]) for x in ad.new_notes()]):
-            jobs.set(nid, agent=ch[0], folder=ch[1], todo="run")
+                ad_person(ad, nid, str(a), read=False)  # Claude gets these words as a reply
+        elif j.get("cut"):  # Undo brought back a note whose run the delete stopped
+            jobs.set(nid, cut=False, todo="run")
             n += 1
-    if any(j.get("todo") for j in jobs.all().values()):
+    if ch:
+        for nid in ad.take_replies(sorted(have)):  # the thread goes with the note, so the words are there
+            close_ask(ad, jobs, nid)
+            jobs.set(nid, todo="run")
+            n += 1
+    else:
+        for nid in unread(ad, have):
+            to_claude(ad, jobs, nid)
+    bad = None
+    if ch:
+        try:
+            start_of(ch[0])
+            folder_ok(ch[1])
+            for nid in ad.claim([str(x["id"]) for x in ad.new_notes()]):
+                jobs.set(nid, agent=ch[0], folder=ch[1], todo="run", claude=False, base="", commit="")
+                n += 1
+        except ToolError as e:
+            bad = e
+    if any(j.get("todo") for j in jobs.all().values()):  # also with a bad link: a yes needs no AI
         log = open(ad.kit / "other.log", "ab")
         flags = {"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}  # detached
         subprocess.Popen([sys.executable, str(HERE / "other_ai.py"), "--run", s["id"], *(["--config", str(config)] if config else [])],
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, **flags)
+    if bad and ad.new_notes():
+        raise bad
     return n, bool(ad.new_notes() or ad.replies_waiting() or answers_waiting(ad, mine))
+
+
+def unread(ad, ids):
+    """The notes with a reply that nobody read."""
+    f = ad.threads / ".seen"
+    seen = set(f.read_text().split()) if f.is_file() else set()
+    return [i for i in ids if any(isinstance(m, dict) and m.get("from") == "person" and f"{i}/{m.get('id')}" not in seen for m in read_json(ad.threads / f"{i}.json").get("messages") or [])]
 
 
 def brief(ad, nid, home, files):
@@ -235,6 +283,7 @@ def run_note(ad, s, jobs, nid, j):
         shutil.rmtree(home, ignore_errors=True)
         git(folder, "worktree", "prune", check=False)
     clear()
+    close_ask(ad, jobs, nid)
     home.mkdir(parents=True)
     try:
         git(folder, "worktree", "add", "--detach", str(files), j.get("commit") or base)
@@ -243,15 +292,18 @@ def run_note(ad, s, jobs, nid, j):
         shell = ["/bin/zsh", "-lc", 'exec "$0" "$@"'] if os.path.exists("/bin/zsh") else []  # the same start as Check link
         with open(home / "log.txt", "wb") as log:
             p = subprocess.Popen(shell + [x.replace("{brief}", text) for x in start], cwd=home, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=os.name != "nt")
-            end, cut = time.time() + LIMIT, ""
+            end, cut = time.monotonic() + LIMIT, ""
             while p.poll() is None and not cut:
                 time.sleep(0.3)
-                cut = "dropped" if nid in dropped(ad) else "late" if time.time() > end else ""
+                cut = "dropped" if nid in dropped(ad) else "late" if time.monotonic() > end else ""
             if cut:
-                with contextlib.suppress(OSError):
-                    os.killpg(p.pid, 15) if os.name != "nt" else p.kill()
-                p.wait()
+                for sig in (15, 9):  # an AI that does not listen must not hold the next notes
+                    with contextlib.suppress(OSError):
+                        os.killpg(p.pid, sig) if os.name != "nt" else p.kill()
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        p.wait(5)
         if cut == "dropped" or nid in dropped(ad):
+            jobs.set(nid, cut=True)
             return row(ad, nid, "DROPPED")
         a = read_json(home / "answer.json")
         st, words = str(a.get("status")).upper(), str(a.get("text") or "").strip()
@@ -259,9 +311,10 @@ def run_note(ad, s, jobs, nid, j):
         if git(files, "diff", "--cached", "--quiet", check=False).returncode:
             git(files, "commit", "--no-verify", "-q", "-m", f"{who}: {ad.note(nid)['note']['text'][:60]}".replace("\n", " "))
         commit = git(files, "rev-parse", "HEAD").stdout.strip()
-        if commit != base:
+        new = bool(git(folder, "diff", "--name-only", base, commit).stdout.strip())
+        if new:
             git(folder, "update-ref", ref, commit)
-        if jobs.set(nid, base=base, commit=commit)["turn"] != j["turn"]:
+        if jobs.set(nid, base=base if new else "", commit=commit if new else "")["turn"] != j["turn"]:
             return None  # the person wrote again: the AI goes on with this commit before anybody checks it
         if st == "ASK" and words:
             say(ad, nid, words if words.endswith("?") else words + "?")
@@ -270,7 +323,7 @@ def run_note(ad, s, jobs, nid, j):
             tail = (home / "log.txt").read_text(encoding="utf-8", errors="replace").strip()[-200:]
             say(ad, nid, words if st == "FAILED" and words else f"{who} {'did not end in time' if cut else 'stopped before it finished'}. {tail}")
             row(ad, nid, "FAILED")
-        elif not git(folder, "diff", "--name-only", base, commit).stdout.strip():
+        elif not new:
             say(ad, nid, words or "No change was necessary.")
             ad.mark_done([nid], None, None, words or "No change was necessary.")
         else:
@@ -286,8 +339,10 @@ def check(ad, s, jobs, nid, folder, base, commit, who):
         import server
         try:
             t = server.folder_worker(jobs.surfaces, s, ad, folder)
-            server.send_on(s, t, [nid], f"{who} already made this change in a copy: commit {commit} of this repository (see it with: git diff {base} {commit}). You check it and put it in. Take only what the note asks for, "
+            got = server.send_on(s, t, [nid], f"{who} already made this change in a copy: commit {commit} of this repository (see it with: git diff {base} {commit}). You check it and put it in. Take only the difference between those two commits, and only what the note asks for, "
                            "and correct a small fault. If you cannot, or if it adds a script from another site, set the row to FAILED and say why in the thread. Then do your usual steps to the end")
+            if got.get("action") == "unreached":
+                raise ToolError("its worker did not take the line")
             ad.record_forward([nid], t["project"], t["worker"])
             jobs.set(nid, claude=True)
             return
@@ -295,60 +350,74 @@ def check(ad, s, jobs, nid, folder, base, commit, who):
             print("Claude did not get it:", e, flush=True)
     changed = git(folder, "diff", "--name-only", base, commit).stdout.split("\n")[:-1]
     q = ad.ask(f"{who} changed {', '.join(changed[:3])}{f' and {len(changed) - 3} more' if len(changed) > 3 else ''}. Put it in {folder.name}?", [YES, NO], nid, 0)
-    jobs.set(nid, ask=q["id"])
+    jobs.set(nid, ask=q["id"], asked=commit)
     row(ad, nid, "NEEDS YOU")
 
 
 def put_in(ad, jobs, nid, j):
     """The person said yes. A plain git merge: it refuses to write over files that the person did not commit."""
-    folder = folder_ok(j["folder"])
-    r = git(folder, "merge", "--no-edit", j["commit"], check=False)
-    if r.returncode:
-        git(folder, "merge", "--abort", check=False)
-        say(ad, nid, f"The change did not go in: {(r.stderr or r.stdout).strip()[-300:]} It is kept as commit {j['commit'][:10]}.")
+    folder, commit, why = folder_ok(j["folder"]), j["asked"], ""
+    if git(folder, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False).returncode == 0:
+        why = "the project is in the middle of a merge. End it first."
+    elif git(folder, "merge-base", "--is-ancestor", j["base"], "HEAD", check=False).returncode:
+        why = "the project is on another branch than when the work started, so more than this change would go in."
+    else:
+        r = git(folder, "merge", "--no-edit", commit, check=False)
+        if r.returncode:
+            why = (r.stderr or r.stdout).strip()[-300:]
+            git(folder, "merge", "--abort", check=False)  # this merge: there was none before it
+    if why:
+        say(ad, nid, f"The change did not go in: {why} It is kept as commit {commit[:10]}. Reply to try again.")
         row(ad, nid, "FAILED")
     else:
-        ad.mark_done([nid], j["commit"][:10], None, "Put in")
+        ad.mark_done([nid], commit[:10], None, "Put in")
         jobs.set(nid, base="", commit="")  # a later reply starts from the new state
 
 
 def work(surfaces, s, ad):
-    """Until nothing is left. A ring that comes while this ends finds the lock free, or this process sees its job."""
-    jobs = Jobs(ad)
+    """Until nothing is left. A ring that comes while this ends finds the lock free, or this process sees its job. Returns True when Claude must be rung."""
+    jobs, back = Jobs(ad), False
     jobs.surfaces = surfaces
     while any(j.get("todo") for j in jobs.all().values()):
         with locked(ad.kit / "other.run", wait=False) as mine:
             if not mine:
-                return
+                return back
             while True:
                 nid, j = next(((i, x) for i, x in jobs.all().items() if x.get("todo")), (None, None))
                 if nid is None:
                     break
                 try:
+                    ch = choice()
                     if nid in dropped(ad):
-                        pass
+                        jobs.set(nid, cut=True)
                     elif j["todo"] == "put":
                         put_in(ad, jobs, nid, j)
                     else:
                         if j.get("words"):
                             ad_person(ad, nid, j["words"])
                             jobs.set(nid, words="")
-                        run_note(ad, s, jobs, nid, j)
+                        if ch:
+                            run_note(ad, s, jobs, nid, aim(jobs, nid, ch))
+                        else:
+                            to_claude(ad, jobs, nid, again=True)
+                            back = True
                 except Exception as e:  # one note must not stop the next one
                     print(nid, repr(e), flush=True)
                     with contextlib.suppress(Exception):
                         say(ad, nid, f"It did not work: {e}")
                         row(ad, nid, "FAILED")
                 jobs.end(nid, j["turn"])
+    return back
 
 
-def ad_person(ad, nid, text):
-    """Words that the person typed in the place of Yes or No go into the thread, so the AI reads them. They are marked as read."""
+def ad_person(ad, nid, text, read=True):
+    """Words that the person typed in the place of Yes or No go into the thread, so the AI reads them. read: nobody else must act on them."""
     f = ad.threads / f"{nid}.json"
     d = ad.read_thread(f, nid)
     m = {"id": f"p{int(time.time() * 1000):x}", "from": "person", "text": text[:1000], "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-    with open(ad.threads / ".seen", "a") as h:
-        h.write(f"{nid}/{m['id']}\n")
+    if read:
+        with open(ad.threads / ".seen", "a") as h:
+            h.write(f"{nid}/{m['id']}\n")
     write_atomic(f, json.dumps({"note": nid, "messages": d["messages"] + [m]}, ensure_ascii=False, indent=1))
 
 
@@ -361,7 +430,8 @@ def main():
         import server
         surfaces = server.load_surfaces(a.config)
         s = server.find_surface(surfaces, a.run)
-        work(surfaces, s, server.ADAPTERS["desktop"](s))
+        if work(surfaces, s, server.ADAPTERS["desktop"](s)):
+            server.main((["--config", a.config] if a.config else []) + ["--wake", s["id"]])
 
 
 if __name__ == "__main__":
