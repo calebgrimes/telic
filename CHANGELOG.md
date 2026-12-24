@@ -7,6 +7,9 @@
 - **`--if-running` never starts a worker (Mac and Windows),** also when the worker goes away while the line waits.
 - **One worker, no copies (Windows).** The wake waits until the old program has closed before it resumes the session, and two wakes at the same moment take turns: the second one goes only after the worker has started on the first.
 
+## 0.35.1 (2026-12-24)
+- **Site Review: Claude runs no git command in the copy of another AI.** Before, the page told Claude to run git there. The other AI can write in that folder, and git can run a program from files in it. Now Claude makes its own worktree of the same commit and compares the two folders. The app page and the embed block did not have this fault. A review page that you made before keeps the old text until you make it again.
+
 ## 0.35.0 (2026-12-24)
 The owner's words: "people need to be able to choose which one they want."
 - **Telic Desktop for the Mac shows who does the work.** The top row of Settings opens the same list as in the Telic pages: Claude, Codex, Gemini, and any AI that you linked, with its link state and Check link.
