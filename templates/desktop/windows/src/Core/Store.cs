@@ -78,7 +78,13 @@ namespace Telic
             try
             {
                 File.WriteAllBytes(tmp, data);
-                if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+                for (int left = 5; ; left--)       // the server can have the file open for a moment
+                    try { if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path); break; }
+                    catch (Exception e)
+                    {
+                        if (left == 0 || !(e is IOException || e is UnauthorizedAccessException)) throw;
+                        System.Threading.Thread.Sleep(40);
+                    }
             }
             catch (Exception)
             {
@@ -316,7 +322,7 @@ namespace Telic
                 string id = Json.Str(d, "id"), text = Json.Str(d, "text");
                 if (id == null || text == null) continue;
                 var q = new Question { Id = id, Text = text, Point = Json.Str(d, "point") ?? Json.Str(d, "note"), Created = Json.Str(d, "created") ?? "", AnsweredAt = Json.Str(d, "answeredAt") ?? "" };
-                if (d.ContainsKey("answer")) q.Answer = Convert.ToString(d["answer"]);
+                if (d.ContainsKey("answer")) q.Answer = Convert.ToString(d["answer"], System.Globalization.CultureInfo.InvariantCulture);
                 var ch = d.ContainsKey("choices") ? Json.Arr(d["choices"]) : null;
                 if (ch != null) foreach (var c in ch) if (c is string) q.Choices.Add((string)c);
                 o.Add(q);

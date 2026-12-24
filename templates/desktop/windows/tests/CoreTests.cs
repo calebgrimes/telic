@@ -783,7 +783,7 @@ namespace Telic
             {
                 var n = d.Sent("Make it bigger"); d.Wait(60); d.Says(n, "I start."); d.Wait(60); d.Row(n, "DONE", "One size larger"); d.Wait(60); d.Says(n, "Look right?");
                 var t = d.Book.Talk(d.At(n), d.Now);
-                ok(string.Join(" ", t.Select(l => l.Who.ToString()).ToArray()) == "You Sent Agent End Agent Agent", "who");
+                ok(string.Join(" ", t.Select(l => l.Who.ToString()).ToArray()) == "You Sent Agent End Agent Agent" && t[3].EndState == RequestState.Done, "who");
                 ok(t[2].Text == "I start." && t[3].Text.StartsWith("Done ") && t[4].Text == "One size larger" && t[5].Text == "Look right?", "words");
             });
 
@@ -1079,6 +1079,35 @@ namespace Telic
                 var n = d.Sent(); d.Book.Delete(d.Keys(n), d.Now); d.Now = d.Now.AddSeconds(12);
                 using (new FileStream(d.Store.RequestsPath(Desk.Sf), FileMode.Open, FileAccess.Read, FileShare.Read)) { d.Look(); d.Look(); d.Look(); ok(d.Book.TakeTrouble() != null, "it says so"); ok(d.Thread(n) == RequestBook.StopLine, "three looks, one message"); }
                 d.Look(); ok(d.Thread(n) == RequestBook.StopLine && d.Book.Requests.Count == 0, "once: " + d.Store.Thread(Desk.Sf, Desk.Id(n)).Count);
+            });
+            Case("a stop message waits for a file that the server has open", (d, ok) =>
+            {
+                var n = d.Sent(); d.Says(n, "On it."); d.Book.Delete(d.Keys(n), d.Now); d.Now = d.Now.AddSeconds(12);
+                var held = new FileStream(d.Store.ThreadPath(Desk.Sf, Desk.Id(n)), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);      // it can be read, not replaced
+                var t = new System.Threading.Thread(() => { System.Threading.Thread.Sleep(100); held.Dispose(); }); t.Start(); d.Look(); t.Join();
+                ok(d.Thread(n) == "On it.|" + RequestBook.StopLine && d.Rings() == "desktop", "it arrives: " + d.Thread(n));
+            });
+            Case("a damaged ends.json does not end a request again", (d, ok) =>
+            {
+                Dictionary<string, object> n = d.Sent(), m = d.Sent("more"); d.Row(n, "DONE", "x"); d.Row(m, "DONE", "x"); d.Book.Reply(d.Key(m), "Bigger", null, d.Now); d.Book.Delete(d.Keys(m), d.Now);
+                d.Write(d.Store.EndsPath(Desk.Sf), "{broken"); d.Look(); ok(d.State(n) == RequestState.Done, "done");
+                d.Book.Reply(d.Key(n), "Not right yet", null, d.Now); d.Wait(5); ok(d.State(n) == RequestState.Working, "a reply opens it: " + d.State(n));
+                d.Wait(10); ok(d.Thread(m) == "Bigger|" + RequestBook.StopLine, "the worker hears of the delete: " + d.Thread(m));
+            });
+            Case("the time of a note is the same in every Windows region", (d, ok) =>
+            {
+                var here = System.Threading.Thread.CurrentThread; var was = here.CurrentCulture;
+                try
+                {
+                    foreach (var c in new[] { "fi-FI", "th-TH" })
+                    {
+                        here.CurrentCulture = new System.Globalization.CultureInfo(c); string s = Limits.Now(); var at = Clock.Date(s);
+                        ok(at != null && Math.Abs((DateTime.UtcNow - at.Value).TotalSeconds) < 5, c + " " + s);
+                        d.Asks("x", look: false); string q = Path.Combine(d.Store.AskDir(Desk.Sf), "q-1.json"); d.Write(q, File.ReadAllText(q).Replace("\"text\"", "\"answer\":1.5,\"text\""));
+                        ok(d.Store.Questions(Desk.Sf)[0].Answer == "1.5", c + " " + d.Store.Questions(Desk.Sf)[0].Answer);
+                    }
+                }
+                finally { here.CurrentCulture = was; }
             });
             Case("the times of a row and of a conversation", (d, ok) =>
             {

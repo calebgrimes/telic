@@ -447,6 +447,10 @@ namespace Telic
             s.Questions = Store.Questions(name);
         }
 
+        // As they are on the disk now. A file that cannot be read gives what was read before: "no end" would end a request again.
+        Dictionary<string, LedgerRow> LedgerNow(string name) { try { return Store.ReadLedger(name); } catch (Exception) { return shelves[name].Ledger; } }
+        Dictionary<string, NoteEnd> EndsNow(string name) { try { return Store.ReadEnds(name); } catch (Exception) { return shelves[name].Ends; } }
+
         /// <summary>Reads a file only when its time or size changed: this runs once a second for every request. Null when it cannot be read.</summary>
         T Cached<T>(string path, Func<T> get) where T : class
         {
@@ -656,7 +660,7 @@ namespace Telic
             if (q != null && q.Id == answering) Store.Answer(r.Surface, q.Id, text, now);
             else
             {
-                LedgerRow row; Store.Ledger(r.Surface).TryGetValue(r.NoteId, out row); NoteEnd e; Store.Ends(r.Surface).TryGetValue(r.NoteId, out e);
+                LedgerRow row; LedgerNow(r.Surface).TryGetValue(r.NoteId, out row); NoteEnd e; EndsNow(r.Surface).TryGetValue(r.NoteId, out e);
                 Store.AddPersonMessage(r.Surface, r.NoteId, text, now);
                 rings[r.Surface] = true;
                 MarkRead(id);
@@ -771,7 +775,7 @@ namespace Telic
             {
                 var t = shelves[name].Trash; if (t == null || (now != null && now < (Clock.Date(t.Until) ?? DateTime.MinValue))) continue;
                 if (Undo != null && Undo.Cleared == null) Undo = null;
-                var has = Collected(name); var rows = Store.Ledger(name); var ends = Store.Ends(name);      // read now: the worker can have ended it since the delete
+                var has = Collected(name); var rows = LedgerNow(name); var ends = EndsNow(name);      // read now: the worker can have ended it since the delete
                 var stay = new HashSet<string>();
                 foreach (var i in t.Items)
                 {

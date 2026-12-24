@@ -27,7 +27,7 @@ namespace Telic
             return one.Length <= n ? one : one.Substring(0, n - 1) + "\u2026";
         }
 
-        public static string Now() { return DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"); }
+        public static string Now() { return Clock.Iso(DateTime.UtcNow); }
 
         public static string NewId() { return Guid.NewGuid().ToString("D").ToLowerInvariant(); }
 
