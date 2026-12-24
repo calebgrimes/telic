@@ -370,7 +370,9 @@ def check(ad, s, jobs, nid, folder, base, commit, who, turn):
             t = server.folder_worker(jobs.surfaces, s, ad, folder)
             got = server.send_on(s, t, [nid], f"{who} already made this change in a copy: commit {commit} of this repository (see it with: git diff {base} {commit}). You check it and put it in. Take only the difference between those two commits, and only what the note asks for, "
                            "and correct a small fault. If you cannot, or if it adds a script from another site, set the row to FAILED and say why in the thread. Then do your usual steps to the end")
-            if got.get("action") in ("unreached", "held"):
+            if got.get("action") == "queued":  # a busy worker (Windows): this process must stay until the line is sent
+                got = {"action": doorbell.wait_queued()[-1][0]}
+            if got.get("action") in ("unreached", "held", "error"):
                 raise ToolError("its worker did not take the line")
             ad.record_forward([nid], t["project"], t["worker"])
             jobs.set(nid, giving=False)

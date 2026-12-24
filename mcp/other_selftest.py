@@ -122,7 +122,7 @@ class Bench:
 
 NO_CLAUDE = ("scripts/doorbell.py", "def find_claude(", "def find_claude(*a, **k):\n    return None\n\n\ndef find_claude_real(")
 CLAUDE = ("scripts/doorbell.py", "def find_claude(", "def find_claude(*a, **k):\n    return '/fake/claude'\n\n\ndef find_claude_real(")
-SEND = ("mcp/server.py", "def send_on(s, t, ids, why):", "def send_on(s, t, ids, why):\n    open(os.environ['AI_LOG'] + '.claude', 'a').write(json.dumps([t['project'], ids, why]) + '\\n')\n    return {}\n\n\ndef send_on_real(s, t, ids, why):")
+SEND = ("mcp/server.py", "def send_on(s, t, ids, why, start=True):", "def send_on(s, t, ids, why, start=True):\n    open(os.environ['AI_LOG'] + '.claude', 'a').write(json.dumps([t['project'], ids, why]) + '\\n')\n    return {'action': 'sent'}\n\n\ndef send_on_real(s, t, ids, why, start=True):")
 
 
 def copy_kit(*patches):
@@ -455,7 +455,8 @@ def checks(patch=None, name=""):
     """name: only the part that holds this check. With a guard out, a later step can have nothing to work on, so an error there ends the part."""
     extra = [patch] if patch else []
     k, kc = copy_kit(NO_CLAUDE, *extra), copy_kit(CLAUDE, SEND, *extra)
-    kh = copy_kit(CLAUDE, (SEND[0], SEND[1], SEND[2].replace("return {}", "return {'action': 'held'}")), *extra)
+    WAIT = ("scripts/doorbell.py", "def wait_queued():", "def wait_queued():\n    return [('held', 'x')]\n\n\ndef wait_queued_real():")
+    kh = copy_kit(CLAUDE, WAIT, (SEND[0], SEND[1], SEND[2].replace("'sent'", "'queued'")), *extra)
 
     def run(part):
         out, t = [], None
@@ -510,7 +511,8 @@ BREAKS = [
     ("a stop while Claude gets", (O, 'if j.get("giving"):', "if False:")),
     ("a reply for Claude during", (O, 'if now.get("claude"):', "if False:")),
     ("after a conflict", (O, '    jobs.set(nid, base="", commit="")  # a later', "    # a later")),
-    ("when the Claude worker cannot", (O, 'in ("unreached", "held")', 'in ("unreached",)')),
+    ("when the Claude worker cannot", (O, 'in ("unreached", "held", "error")', 'in ("unreached",)')),
+    ("when the Claude worker cannot", (O, 'if got.get("action") == "queued":', "if False:")),
     ("a reply after that choice", (O, "        for nid in unread(ad, have):", "        for nid in []:")),
     ("a note that waits goes to", (O, "folder=ch[1], **({} if", 'folder=j["folder"], **({} if')),
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),

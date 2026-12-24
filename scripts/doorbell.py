@@ -12,6 +12,9 @@ The doorbell never runs text from the request: the message is built from the con
 Read README.md > Doorbell. Python 3 standard library only.
 """
 import argparse
+import contextlib
+import ctypes
+import hashlib
 import hmac
 import json
 import os
@@ -34,6 +37,10 @@ try:
     import pty  # Unix only: attach_send types into a running worker through it
 except ImportError:  # Windows: the MCP server and the rest still work; attach_send says it cannot type
     pty = None
+try:
+    import fcntl
+except ImportError:  # Windows has msvcrt in its place (wake_lock)
+    import msvcrt
 
 # pty.fork() warns in a program with threads; the child calls exec at once, so the warning does not apply.
 warnings.filterwarnings("ignore", "This process", DeprecationWarning)
@@ -141,23 +148,28 @@ def transcript(session_id):
     return next(root.glob(f"*/{session_id}.jsonl"), None) if session_id else None
 
 
-def turn_pending(path):
-    """True if the last turn did not end: the last assistant message asks for a tool (a permission prompt or a
-    question) and no tool result came after it. False if it ended (end_turn). None if the file cannot tell."""
+def entries(path):
+    """The user and assistant entries at the end of a transcript, newest first."""
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
             f.seek(max(0, f.tell() - 262144))
             lines = f.read().decode(errors="replace").splitlines()
     except OSError:
-        return None
+        return
     for line in reversed(lines):
         try:
             d = json.loads(line)
         except ValueError:
             continue
-        if d.get("type") not in ("assistant", "user"):
-            continue
+        if d.get("type") in ("assistant", "user"):
+            yield d
+
+
+def turn_pending(path):
+    """True if the last turn did not end: the last assistant message asks for a tool (a permission prompt or a
+    question) and no tool result came after it. False if it ended (end_turn). None if the file cannot tell."""
+    for d in entries(path):
         c = (d.get("message") or {}).get("content")
         kinds = {x.get("type") for x in c if isinstance(x, dict)} if isinstance(c, list) else {"text"}
         if d["type"] == "user":
@@ -394,26 +406,35 @@ def can_hear(claude, s):
     if agent_id(s) != "claude":
         return agent_running(pathlib.Path(s["project"]) / ".kit" / "agent.pid")
     w = find_worker(claude, s["worker"]) if claude else None
-    return bool(w) and not (stale(s, w) and w.get("state") == "blocked")
+    return bool(w) and not (stale(s, w) and turn_over(w))
 
 
-def wake_worker(claude, s, line, start_brief):
+def wake_worker(claude, s, line, start_brief, start=True):
+    with wake_lock(s):
+        return wake_now(claude, s, line, start_brief, start)
+
+
+def wake_now(claude, s, line, start_brief, start=True):
     """ONE step for the surface's one worker: type a line into it if it runs, else start it with the brief.
-    Returns (action, detail): held, sent, unreached (detail = worker id), started (worker id), or error (text).
+    Returns (action, detail): held, sent, unreached, queued (detail = worker id), started (worker id), or error (text).
     The MCP server (mcp/server.py) calls this too, so both wake a worker the same way.
-    Another agent than claude: see wake_other; it adds the action "running" (no second copy)."""
+    Another agent than claude: see wake_other; it adds the action "running" (no second copy).
+    start=False: only a worker that runs gets the line; else the action is "not-running"."""
     if agent_id(s) != "claude":
-        return wake_other(s, start_brief)
+        return wake_other(s, start_brief) if start or can_hear(claude, s) else ("not-running", "")
     w, replaced = find_worker(claude, s["worker"]), False
     if w:
         if worker_waits(w):
             return "held", w["id"]
         # A worker keeps the kit tools it started with, so after a kit update it cannot see new tools (for example
-        # the thread). Replace it only when its turn has ended ("blocked" and not waiting); a busy one gets the line.
-        if resume_mode() and (not stale(s, w) or w.get("state") != "blocked"):
-            return resume_send(claude, s, w, line)
-        if not stale(s, w) or w.get("state") != "blocked":
+        # the thread). Replace it only when its turn has ended (turn_over, and not waiting); a busy one gets the line.
+        if resume_mode() and (not stale(s, w) or not turn_over(w)):
+            return resume_send(claude, s, w, line, start_brief, start)
+        if not stale(s, w) or not turn_over(w):
             return ("sent" if attach_send(claude, w["id"], line) else "unreached"), w["id"]
+    if not start:
+        return "not-running", w["id"] if w else ""
+    if w:
         run_claude(claude, ["stop", w["id"]], s["project"])
         replaced = True
     r = run_claude(claude, ["--bg", "-n", s["worker"], *model_args(s), start_brief], s["project"])   # shortcut: a resumed worker keeps its own model
@@ -433,33 +454,184 @@ def resume_mode():
 
 
 RESUME_WAIT = float(os.environ.get("TELIC_RESUME_WAIT") or 15)  # Windows: seconds between looks at a busy worker; env is for tests
-RESUME_GIVE_UP = 900.0  # Windows: stop waiting for a busy worker after this long; the next ring tries again
+RESUME_GIVE_UP = float(os.environ.get("TELIC_RESUME_GIVE_UP") or 900)  # Windows: stop waiting for a busy worker after this long; env is for tests
+RESUME_HEARD = 20  # Windows: the longest wait for a resumed worker to start its turn (measured: 5 to 6 s)
+DETACH = False  # the MCP server sets it: it ends with its own session, so a line that waits goes to a process of its own
+QUEUED = []  # the threads that wait for a busy worker; each gets .result = (action, detail) when it ends
 
 
-def resume_send(claude, s, w, line):
-    """Windows has no pty, so a worker cannot be typed into. A worker whose turn has ended ("blocked") gets the line
-    as a new turn: claude --bg --resume <session> continues the same session in the background, under the same id.
-    A busy worker is left alone: one thread waits until its turn ends, then sends the line the same way."""
-    def resume():
-        r = run_claude(claude, ["--bg", "--resume", w["sessionId"], line], s["project"])
-        return r.returncode == 0
+def turn_over(w):
+    """The worker's turn has ended (worker_waits was asked first). A worker that ended shows "blocked", or on Claude Code
+    2.1.354 for Windows "done", or "working" with status "idle". The last one counts only when its transcript shows an
+    ended turn, so a worker that has just started is left alone.
+    shortcut: "done" and "idle" count in resume mode only; the attach path types into such a worker as before."""
+    if w.get("state") == "blocked":
+        return True
+    if not resume_mode() or w.get("status") == "busy":
+        return False
+    if w.get("state") == "done":
+        return True
+    t = transcript(w.get("sessionId")) if w.get("status") == "idle" else None
+    return bool(t) and turn_pending(t) is False
 
-    if w.get("state") == "blocked" and w.get("sessionId"):
-        return ("sent" if resume() else "unreached"), w["id"]
+
+@contextlib.contextmanager
+def wake_lock(s):
+    """Resume mode: one ring at a time for each worker, over all processes. Between the stop and the resume the worker
+    looks gone, and a second ring would start a second worker. The system drops the lock when its process ends."""
+    if not resume_mode():
+        yield
+        return
+    key = hashlib.sha256(f"{s['project']}|{s['worker']}".encode()).hexdigest()[:16]
+    with open(pathlib.Path(tempfile.gettempdir()) / f"telic-wake-{key}.lock", "a+b") as f:
+        end = time.monotonic() + 300
+        while True:
+            try:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1) if os.name == "nt" else fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() > end:
+                    raise
+                time.sleep(0.1)
+        try:
+            yield
+        finally:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1) if os.name == "nt" else fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def program_open(pid):
+    """True while the process lives. On Windows os.kill(pid, 0) is not a test, it sends Ctrl+C, so ask the system."""
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except OSError:
+            pass
+        return True
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.restype = ctypes.c_void_p
+    h = k.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+    if not h:
+        return False
+    try:
+        return k.WaitForSingleObject(ctypes.c_void_p(h), 0) == 0x102  # WAIT_TIMEOUT: it has not ended
+    finally:
+        k.CloseHandle(ctypes.c_void_p(h))
+
+
+def resume_line(claude, s, w, line):
+    """The line as a new turn of the same session, under the same id. A worker that is still open is stopped first:
+    a resume of an open session makes a copy. If a copy starts anyway, it is stopped. True when the worker got the line."""
+    before = last_said(w)
+    if isinstance(w.get("pid"), int):
+        if run_claude(claude, ["stop", w["id"]], s["project"]).returncode != 0:
+            return False
+        end = time.monotonic() + 20
+        while program_open(w["pid"]):  # "stop" returns about 1 s before the program closes; a resume in that second makes a copy
+            if time.monotonic() > end:
+                return False
+            time.sleep(0.1)
+    r = run_claude(claude, ["--bg", "--resume", w["sessionId"], line], s["project"])
+    copy = re.search(r"started a copy as ([0-9a-f]{8})", r.stdout + r.stderr)
+    if copy:
+        run_claude(claude, ["stop", copy.group(1)], s["project"])
+    if r.returncode != 0 or copy:
+        return False
+    turn_started(claude, s, w, before)
+    return True
+
+
+def last_said(w):
+    t = transcript(w.get("sessionId"))
+    return next((d for d in entries(t) if d["type"] == "assistant"), None) if t else None
+
+
+def turn_started(claude, s, w, before):
+    """Wait until the resumed worker is busy, or has answered already. For about 5 s after a resume it shows "idle" with
+    the old, ended turn in its transcript: the next ring, which waits for our lock, would stop it and lose this line."""
+    end = time.monotonic() + RESUME_HEARD
+    while time.monotonic() < end:
+        said = last_said(w)  # None for a moment while the program opens the transcript: that is no answer
+        if (find_worker(claude, s["worker"]) or {}).get("status") == "busy" or (said and said != before):
+            return
+        time.sleep(0.2)
+
+
+def ring_apart(claude, s, line, start_brief, start):
+    """The same ring in a process of its own, which outlives this one. False if it cannot start."""
+    how = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    try:
+        p = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).resolve()), "--ring"], cwd=os.path.expanduser("~"),
+                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **how)
+        with p.stdin:  # through the pipe, so the brief and the token stand in no command line and no file
+            p.stdin.write(json.dumps([claude, s, line, start_brief, start]).encode())
+    except (OSError, TypeError, ValueError):
+        return False
+    return True
+
+
+def ring_alone(claude, s, line, start_brief, start):
+    """What the process of ring_apart does. Nobody waits for its result, so a line that does not go is told: in the log,
+    and for a handed-off note (s["late"], from mcp/server.py send_on) on the note itself."""
+    try:
+        got = [wake_worker(claude, s, line, start_brief, start)]
+        got += wait_queued()
+    except Exception as e:  # any end without a send must be told
+        got = [("error", f"{type(e).__name__}")]
+    bad = next((r for r in got if r[0] in ("unreached", "held", "error")), None)
+    if not bad:
+        return
+    log = record_file(s).with_name("ring.log")
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {s['worker']} did not hear a line: {bad[0]}, {bad[1]}\n")
+    if s.get("late"):
+        sys.path.insert(0, str(HERE.parent / "mcp"))
+        import server
+        server.not_heard(s["late"]["surface"], s["late"]["ids"], s["worker"], bad[0])
+
+
+def resume_send(claude, s, w, line, start_brief, start=True):
+    """Windows has no pty, so a worker cannot be typed into. A worker whose turn has ended gets the line as a new turn.
+    A busy worker is left alone: one thread waits until its turn ends, then rings again. A program that ends after one
+    ring must call wait_queued, or the line is lost with it."""
+    if turn_over(w):
+        return ("sent" if w.get("sessionId") and resume_line(claude, s, w, line) else "unreached"), w["id"]
+
+    if DETACH and ring_apart(claude, s, line, start_brief, start):
+        return "queued", w["id"]
 
     def later():
         end = time.monotonic() + RESUME_GIVE_UP
         while time.monotonic() < end:
             time.sleep(RESUME_WAIT)
-            cur = find_worker(claude, s["worker"])
-            if cur is None or cur.get("id") != w["id"]:
-                return  # it stopped or was replaced; the next ring starts or reaches the new one
-            if cur.get("state") == "blocked" and not worker_waits(cur):
-                w.update(cur)
-                resume()
-                return
-    threading.Thread(target=later, daemon=True).start()
+            with wake_lock(s):
+                cur = find_worker(claude, s["worker"])
+                if cur is None:  # it is gone: ring as for a new note
+                    t.result = wake_now(claude, s, line, start_brief, start)
+                    return
+                if turn_over(cur) and not worker_waits(cur):  # also one from an older kit: it was busy, so it gets the line
+                    t.result = resume_send(claude, s, cur, line, start_brief, start)
+                    return
+    t = threading.Thread(target=later, daemon=True)
+    t.result = ("unreached", w["id"])
+    del QUEUED[:-50]
+    QUEUED.append(t)
+    t.start()
     return "queued", w["id"]
+
+
+def wait_queued():
+    """Wait for every queued line. Returns the results, in order. A thread can queue again, so the list can grow."""
+    out = []
+    while QUEUED:
+        t = QUEUED.pop(0)
+        t.join()
+        out.append(t.result)
+    return [r for r in out if r[0] != "queued"]
 
 
 def make_handler(bell):
@@ -518,23 +690,48 @@ def serve(bell, bind, port):
 # ---- selftest -------------------------------------------------------------------
 
 STUB = r'''#!{py}
-import json, os, pathlib, sys
+import json, os, pathlib, sys, time
 d = pathlib.Path(os.environ["DOORBELL_STUB"])
 a = sys.argv[1:]
 resume = a[:2] == ["--bg", "--resume"]  # logged as ["resume", sid, line], so the "--bg" count stays the count of starts
 with open(d / "calls.jsonl", "a") as f:
     f.write(json.dumps(["resume"] + a[2:] if resume else a) + "\n")
 st = d / "agents.json"
+rows = json.loads(st.read_text()) if st.exists() else []
 if resume:
     with open(d / "received.txt", "ab") as f:
         f.write(a[3].encode())
+    row = next((r for r in rows if r.get("sessionId") == a[2]), {})
+    if "pid" in row:  # as the real one: a resume of an open session starts a copy
+        print("note: session is already running in the background, so this started a copy as c0c0c0c0")
+        st.write_text(json.dumps(rows + [dict(row, id="c0c0c0c0", state="working")]))
+    elif row:
+        slow = float(os.environ.get("DOORBELL_STUB_SLOW") or 0)  # as the real one: idle for some seconds, then busy, then done
+        if row.get("state") == "stopped":
+            row["pid"] = 99999999
+        row.update(state="working", status="idle" if slow else "busy", **({"busy_at": time.time() + slow, "done_at": time.time() + 2 * slow} if slow else {}))
+        st.write_text(json.dumps(rows))
 elif a[:2] == ["agents", "--json"]:
+    for r in rows:
+        if r.get("busy_at") and r.get("state") == "working":
+            r.update(state="done", status="idle") if time.time() > r["done_at"] else r.update(status="busy" if time.time() > r["busy_at"] else "idle")
+            st.write_text(json.dumps(rows))
     print("some banner text\n" + (st.read_text() if st.exists() else "[]"))
 elif a[:1] == ["--bg"]:
     st.write_text(json.dumps([{"id": "abcd1234", "name": a[2], "state": "working"}]))
     print("Started in the background. claude attach abcd1234")
 elif a[:1] == ["stop"]:
-    st.write_text("[]")
+    row = next((r for r in rows if r.get("id") == a[1] and "pid" in r), None)
+    if row and row.get("state") == "working" and row.get("busy_at"):
+        with open(d / "calls.jsonl", "a") as f:
+            f.write(json.dumps(["killed", a[1]]) + "\n")
+    if row:  # as the real one: the session stays in the list as stopped, with no program
+        row.pop("pid")
+        row.update(state="stopped", status="")
+        st.write_text(json.dumps(rows))
+        time.sleep(0.5)
+    else:
+        st.write_text("[]")
 elif a[:1] == ["attach"]:
     print("attached to " + a[1], flush=True)
     while True:
@@ -612,6 +809,7 @@ def selftest(broken=None):
     resume = resume_mode()
     os.environ["TELIC_RESUME_WAIT"] = "0.3"  # short look-again wait for the resume rows
     globals()["RESUME_WAIT"] = 0.3
+    globals()["RESUME_HEARD"] = 2  # the rows below change agents.json at once, so the busy state can be missed
 
     def log_count(word):
         return (tmp / "doorbell.log").read_text().count(word)
@@ -651,6 +849,8 @@ def selftest(broken=None):
     else:
         checks.append(("attach path: the line is typed in through attach, with no resume call",
                        bool(calls("attach")) and not calls("resume")))
+    if resume:
+        time.sleep(3)  # the ring above still looks if its worker is busy: those looks are not the refused rings
     before = len(calls("agents"))
     checks.append(("a wrong token gets 403", post({"surface": "Test TV", "count": 1}, token="wrong" * 8) == 403))
     checks.append(("an IP not in the allow list gets 403", post({"surface": "Far screen", "count": 1}) == 403))
@@ -715,7 +915,10 @@ def main():
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--break", dest="brk", action="store_true")
+    ap.add_argument("--ring", action="store_true", help=argparse.SUPPRESS)  # ring_apart starts this
     a = ap.parse_args()
+    if a.ring:
+        return ring_alone(*json.load(sys.stdin.buffer))
     if a.selftest and a.brk:
         targets = {"token": "a wrong token gets 403", "ip": "an IP not in the allow list gets 403",
                    "window": "a second ring inside the window does not start or send anything yet"}
