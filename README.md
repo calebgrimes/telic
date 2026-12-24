@@ -174,7 +174,7 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 
 | Spec | Telic Desktop for the Mac |
 |---|---|
-| Version | 0.33.0 (the download is 0.30.22, and it has the older notes list) |
+| Version | 0.33.1 (the download is 0.30.22, and it has the older notes list) |
 | Runs on | macOS 14 (Sonoma) or newer, Apple silicon and Intel. The Intel part was tested only through Rosetta on an Apple silicon Mac |
 | Signature | Signed with the project's own key, not notarized by Apple. macOS blocks the first open |
 | Size | About 6 MB, one menu bar app, no Dock icon |
@@ -184,7 +184,7 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 | Send after | Normal (20 s, or `debounce_seconds` in the app's `settings.json`), 5, 15, 30 or 60 s, or only when you press Send. The same choice as in every Telic page |
 | Settings | Point key, Send after, Pop up replies, picture, text excerpt, Appearance (System, Light, Dark), card text size, dictation app (Superwhisper or Wispr Flow) and its key, a level for each app |
 | Network | None: no listener, no telemetry. The app rings the worker with `python3 mcp/server.py --wake` |
-| Tests | `swift test`: 104 tests (geometry, AX paths, routes, the Point key, the wait, the store, the rules of the Requests panel, the icon path reader, the app levels) |
+| Tests | `swift test`: 105 tests (geometry, AX paths, routes, the Point key, the wait, the store, the rules of the Requests panel, the icon path reader, the app levels) |
 
 ### Set up the worker by hand
 Write `~/.config/telic/surfaces.json`. Set `project` to the folder where the worker works. If the file exists, add only the `desktop` entry to its list.

@@ -22,7 +22,7 @@ namespace Telic
             "Test variables: TELIC_DESKTOP_DIR (the store folder), TELIC_NO_WAKE=1 (no worker ring, no dialog), TELIC_KIT.";
 
         /// <summary>The Mac version that this build matches. It can be lower than the plugin version.</summary>
-        public const string Version = "0.30.18";
+        public const string Version = "0.33.1";
 
         [STAThread]
         static int Main(string[] args)

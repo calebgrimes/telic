@@ -95,3 +95,12 @@ private extension Desk {
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir)
     d.wait(1); #expect(stops() == 1)
 }
+
+@Test func anAnswerTypedOnACardWhileTheRequestEndsRingsTheWorker() throws {
+    for ended in [false, true] {
+        let d = Desk(), n = d.sent(); d.wait(10); d.asks(n.id); d.wait(10)
+        if ended { d.row(n, "DONE", "Made") }
+        _ = d.book.takeRings(); try d.book.answer(d.sf, question: "q-1", "The left one", now: d.now)
+        #expect(d.store.questions(d.sf)[0].answer == "The left one" && d.book.takeRings() == (ended ? ["desktop"] : []))
+    }
+}

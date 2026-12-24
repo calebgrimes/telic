@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.33.1 (2026-12-23)
+Telic Desktop for Windows gets the ticket queue. Now every part of Telic has it.
+- **One Requests panel (Windows)** replaces the notes list and the review list: the same six views, select all, Send, Clear, Delete with Undo, Bring back, and conversations as on the Mac. The keys are the same, with Ctrl.
+- **Cards and conversations share the typed words (Windows).** A half-typed reply is never lost when a card closes.
+- **Settings (Windows):** Send after and Pop up replies, with the same shared keys as the pages and the Mac.
+- **A late answer rings the worker (Mac and Windows).** If the request ended while you typed on its card, the worker still hears your answer.
+- **A failed save after a delete does not send the stop again (Mac and Windows).**
+- **README:** new pictures of the Requests panel and of a conversation.
+
 ## 0.33.0 (2026-12-23)
 Telic Desktop for the Mac gets the ticket queue. Windows still has the old list.
 - **One Requests panel** replaces the notes list and the review list. It has the same six views, select all, Send, Clear, Delete with Undo, and Bring back as the pages.
