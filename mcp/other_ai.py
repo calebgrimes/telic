@@ -68,7 +68,8 @@ def start_of(agent):
     ok = isinstance(start, list) and len(start) > 1 and all(isinstance(x, str) and x for x in start) and os.path.isabs(start[0]) and any("{brief}" in x for x in start)
     if not ok or not isinstance(c, dict) or c.get("why") or c.get("cmd") != json.dumps(start, separators=(",", ":"), ensure_ascii=False):
         raise ToolError(f"{name_of(agent)} is not linked, or its link is not checked. Open Settings in Telic Desktop and click the AI at the top.")
-    if start[0].lower().endswith((".cmd", ".bat")):  # Windows runs it through cmd.exe, which can run a part of the note as a command
+    # Windows runs it through cmd.exe, which can run a part of the note as a command. It also drops dots and spaces at the end of a name
+    if start[0].rstrip(". ").lower().endswith((".cmd", ".bat")):
         raise ToolError(f"The link of {name_of(agent)} starts a .cmd or .bat file, and that is not safe. Link its .exe file.")
     return start
 

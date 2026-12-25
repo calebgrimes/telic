@@ -475,10 +475,12 @@ def claude_held(ok, k, kc, kh):
             ok("a reply while the change waits for a busy Claude worker goes to that worker", len(told()) == n + 2 and "replied" in told()[-1][2] and len(h.runs()) == runs + 1 and h.row(nid) == "WORKING")
         else:
             ok("when that worker never takes the change, the reply goes to the other AI", len(h.runs()) == runs + 2 and "use navy" in h.runs()[-1]["brief"] and nid not in json.loads((h.store / ".kit" / "forwards.json").read_text()))
-    b = [h.t / "tool.CMD", "{brief}"]
-    h.link([str(x) for x in b])
     h.note("h4", "write four")
-    ok("a link to a .cmd file starts nothing", "not safe" in h.ring() and "h4" not in h.jobs())
+    said = []
+    for name in ("tool.CMD", "tool.cmd.", "tool.bat ", "tool.cmd. ."):  # Windows drops the dots and the spaces at the end
+        h.link([str(h.t / name), "{brief}"])
+        said.append(h.ring())
+    ok("a link to a .cmd file starts nothing", all("not safe" in x for x in said) and "h4" not in h.jobs())
     e = Bench(k)
     e.note("e1", "write two")
     e.ring()
@@ -562,7 +564,8 @@ BREAKS = [
     ("when the Claude worker cannot", (O, 'if got.get("action") == "queued":', "if False:")),
     ("a reply while the change waits", (O, 'ad.record_forward([nid], t["project"], t["worker"])  # now', "pass  # now")),
     ("when that worker never", (O, "or said() > before:", "or False:")),
-    ("a link to a .cmd", (O, 'if start[0].lower().endswith((".cmd", ".bat")):', "if False:")),
+    ("a link to a .cmd", (O, 'if start[0].rstrip(". ").lower().endswith((".cmd", ".bat")):', "if False:")),
+    ("a link to a .cmd", (O, '.rstrip(". ")', "")),
     ("a reply after that choice", (O, "        for nid in unread(ad, have):", "        for nid in []:")),
     ("a note that waits goes to", (O, "folder=ch[1], **({} if", 'folder=j["folder"], **({} if')),
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),
