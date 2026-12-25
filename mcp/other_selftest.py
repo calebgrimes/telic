@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 KIT = pathlib.Path(__file__).resolve().parent.parent
 # The fake AI does what the note says: "write X", "ask", "words", "fail", "stop" or "slow".
+# It deletes .git before it writes a new one: git hides that file on Windows, and Windows does not open a hidden file to write it over.
 AI = r'''
 import json, os, pathlib, re, sys, time
 b = sys.argv[1]; home = pathlib.Path.cwd(); files = home / "files"; note = b.split("wrote this note:\n\n")[1].split("\n")[0]
@@ -24,7 +25,7 @@ said = lambda s, t: (home / "answer.json").write_text(json.dumps({"status": s, "
 if note == "slow": time.sleep(3); open(os.environ["AI_LOG"] + ".end", "a").write("x")
 if "The person: use navy" in b: (files / "a.txt").write_text("navy\n"); said("READY", "Navy now.")
 elif note.startswith("write") or note == "slow": (files / "a.txt").write_text(note + "\n"); said("READY", "I changed the text.")
-elif note == "touch git": (files / ".git").write_text("changed\n"); said("READY", "Done.")
+elif note == "touch git": (files / ".git").unlink(); (files / ".git").write_text("changed\n"); said("READY", "Done.")
 elif note == "ask": said("ASK", "Which blue?")
 elif note == "words": said("READY", "It is bold already.")
 elif note == "fail": said("FAILED", "This is not in the project.")
@@ -78,6 +79,14 @@ class Bench:
         r = subprocess.run([sys.executable, "-c", self.code(), "--config", str(self.t / "surfaces.json"), "--wake", "desktop", *more], capture_output=True, text=True, encoding="utf-8", env=self.env)
         return r.stdout.strip() + r.stderr.strip()[-600:]
 
+    def begin(self):
+        """Ring, and wait until the AI works on the note "slow". Another note can go first, and a slow computer needs more than a fixed time."""
+        slow = lambda: sum(1 for x in self.runs() if x["note"] == "slow")
+        n, end = slow(), time.time() + 15
+        self.ring()
+        while slow() == n and time.time() < end:
+            time.sleep(0.1)
+
     def idle(self, secs=25):
         end = time.time() + secs
         while time.time() < end:
@@ -122,7 +131,8 @@ class Bench:
 
 
 NO_CLAUDE = ("scripts/doorbell.py", "def find_claude(", "def find_claude(*a, **k):\n    return None\n\n\ndef find_claude_real(")
-CLAUDE = ("scripts/doorbell.py", "def find_claude(", "def find_claude(*a, **k):\n    return '/fake/claude'\n\n\ndef find_claude_real(")
+# No such file. With .py, Python starts it on Windows and ends with an error, as zsh does on a Mac. Without .py, no process starts at all.
+CLAUDE = ("scripts/doorbell.py", "def find_claude(", "def find_claude(*a, **k):\n    return '/fake/claude.py'\n\n\ndef find_claude_real(")
 SEND = ("mcp/server.py", "def send_on(s, t, ids, why, start=True):", "def send_on(s, t, ids, why, start=True):\n    open(os.environ['AI_LOG'] + '.claude', 'a').write(json.dumps([t['project'], ids, why]) + '\\n')\n    return {'action': 'sent'}\n\n\ndef send_on_real(s, t, ids, why, start=True):")
 
 
@@ -187,8 +197,7 @@ def one_note(ok, k, kc, kh):
     ok("a change never writes over work that the person did not commit", b.text() == "the person works here" and b.row("n7") == "FAILED" and "did not go in" in "".join(b.said("n7")[-1:]))
     b.sh("git", "checkout", "--", "a.txt")
     b.note("n8", "slow")
-    b.ring()
-    time.sleep(1.5)
+    b.begin()
     b.note("n9", "write nine")
     b.reply("n8", "use navy")
     b.ring()
@@ -199,8 +208,7 @@ def one_note(ok, k, kc, kh):
     ends = lambda: len((b.t / "ai.log.end").read_text()) if (b.t / "ai.log.end").is_file() else 0
     e = ends()
     b.note("n10", "slow")
-    b.ring()
-    time.sleep(1.5)
+    b.begin()
     b.note("n10", "slow", status="dropped")
     b.idle()
     ok("a deleted note stops the run, and asks nothing", b.row("n10") == "DROPPED" and len(b.runs()) == n + 1 and ends() == e and not any(q["point"] == "n10" for _, q in b.ask()))
@@ -287,8 +295,7 @@ def choice_changes(ok, k, kc, kh):
     ok("a reply takes the old card away, and a yes puts in only what its own card showed", len(old) == 1 and gone and d.text() == "navy" and d.jobs()["e3"]["asked"] in d.sh("git", "log", "--format=%H"))
     n = len(d.runs())
     d.note("e4", "slow")
-    d.ring()
-    time.sleep(1.5)
+    d.begin()
     d.note("e4", "slow", status="dropped")
     d.idle()
     d.note("e4", "slow")
@@ -305,8 +312,7 @@ def choice_changes(ok, k, kc, kh):
     n = len(d.runs())
     d.note("e5", "slow")
     d.note("e6", "write six")
-    d.ring()
-    time.sleep(1.5)
+    d.begin()
     d.reply("e6", "use navy")
     d.ring()
     d.pick("claude")
@@ -320,8 +326,7 @@ def choice_changes(ok, k, kc, kh):
     ok("a reply after that choice goes to Claude too, and the old card is gone", len(d.runs()) == n + 1 and d.jobs()["e5"].get("claude") and not cards("e5"))
     d.pick()
     d.note("e9", "slow")
-    d.ring()
-    time.sleep(1.5)
+    d.begin()
     d.pick("claude")
     d.reply("e9", "use navy")
     d.ring()
@@ -350,8 +355,7 @@ def choice_changes(ok, k, kc, kh):
     d.pick()
     d.note("e7", "slow")
     d.note("e8", "write eight")
-    d.ring()
-    time.sleep(1.5)
+    d.begin()
     d.pick(folder=q2)
     d.idle()
     ok("a note that waits goes to the project that the person picked last", d.jobs()["e8"]["folder"] == str(q2) and "second" in cards("e8")[0][1]["text"])
@@ -383,7 +387,7 @@ def careful_yes(ok, k, kc, kh):
     s.idle()
     ok("a reply after a no starts without the change that the person refused", s.runs()[-1]["text"] == "first\n")
     s.answer("Put it in")
-    many = [subprocess.Popen([sys.executable, "-c", s.code(), "--config", str(s.t / "surfaces.json"), "--wake", "desktop"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=s.env) for _ in range(6)]
+    many = [subprocess.Popen([sys.executable, "-c", s.code(), "--config", str(s.t / "surfaces.json"), "--wake", "desktop"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**s.env, "LATE": str(i)}) for i in range(6)]
     for x in many:
         x.wait()
     s.idle()
@@ -527,7 +531,7 @@ BREAKS = [
     ("a yes after the history", (O, '"--is-ancestor", j["base"], "HEAD"', '"--is-ancestor", "HEAD", "HEAD"')),
     ("a reply after a no", (O, 'todo="", base="", commit="")  # a later reply does not', 'todo="")  # a later reply does not')),
     ("rings that come together", (O, '    with locked(ad.kit / "other.take"):\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}',
-     '    if 1:\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}\n    time.sleep(os.getpid() % 6 * 0.5)  # so that one ring comes late')),
+     '    if 1:\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}\n    time.sleep(float(os.environ.get("LATE", 0)))  # so that one ring comes late')),
     ("a broken link of the other", ("mcp/server.py", "if bad and not more:", "if bad:")),
     ("Claude never gets a note", ("mcp/server.py", 'if name == "collect_notes" and other_ai.choice():', "if False:")),
     ("Claude never gets a note", ("mcp/adapters/website.py", "if f.stem in self.held:", "if False:")),
