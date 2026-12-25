@@ -26,7 +26,7 @@ import pathlib
 import re
 import time
 
-from . import ToolError, now_iso, write_atomic
+from . import ToolError, now_iso, patient, write_atomic
 from .blender import Blender
 
 
@@ -143,7 +143,7 @@ class Desktop(Blender):
     def _json(self, name, empty):
         f = self.kit / name
         try:
-            return json.loads(f.read_text()) if f.is_file() else empty
+            return json.loads(patient(f.read_text)) if f.is_file() else empty
         except (OSError, ValueError):
             raise ToolError(f"{f} is damaged. Fix or delete it, then try again. Nothing was written.")
 

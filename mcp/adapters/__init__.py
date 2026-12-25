@@ -13,6 +13,7 @@ import os
 import pathlib
 import pkgutil
 import re
+import time
 
 WHATS_NEW_KEEP = 50  # entries kept in .kit/whats-new.json
 
@@ -25,12 +26,25 @@ def now_iso():
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def patient(do):
+    """Windows refuses to replace a file while another process reads it, and to open a file at the moment of its replace.
+    That lasts some milliseconds, so try again for 5 seconds. On a Mac and on Linux this never waits."""
+    end = time.monotonic() + 5
+    while True:
+        try:
+            return do()
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() > end:
+                raise
+            time.sleep(0.01)
+
+
 def write_atomic(path, text):
     """A temp file, then a rename: a reader never sees half a file."""
     path = pathlib.Path(path)
     tmp = path.with_name(path.name + ".mcp.tmp")
     tmp.write_text(text)
-    os.replace(tmp, path)
+    patient(lambda: os.replace(tmp, path))
 
 
 def unknown_box(w, h, unit):

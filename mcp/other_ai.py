@@ -26,7 +26,7 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "scripts")]
 import doorbell  # noqa: E402
-from adapters import ToolError, write_atomic  # noqa: E402
+from adapters import ToolError, patient, write_atomic  # noqa: E402
 from adapters.desktop import desktop_dir, locked  # noqa: E402
 
 LIMIT = 1800  # seconds for one note
@@ -44,7 +44,7 @@ def work_dir(s):
 
 def read_json(f):
     try:
-        d = json.loads(pathlib.Path(f).read_text(encoding="utf-8"))
+        d = json.loads(patient(lambda: pathlib.Path(f).read_text(encoding="utf-8")))
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}

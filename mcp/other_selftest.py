@@ -11,10 +11,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from adapters import patient
+
 KIT = pathlib.Path(__file__).resolve().parent.parent
+read = lambda f: patient(lambda: f.read_text(encoding="utf-8"))  # Windows can refuse a read while the kit replaces the file
 # The fake AI does what the note says: "write X", "ask", "words", "fail", "stop" or "slow".
 # It deletes .git before it writes a new one: git hides that file on Windows, and Windows does not open a hidden file to write it over.
 AI = r'''
@@ -98,25 +102,25 @@ class Bench:
 
     def jobs(self):
         f = self.store / ".kit" / "other.json"
-        return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+        return json.loads(read(f)) if f.is_file() else {}
 
     def row(self, nid):
         f = self.store / "changes.md"
-        return next((l.split("|")[3].strip() for l in f.read_text(encoding="utf-8").split("\n") if l.startswith(f"| {nid} |")), "") if f.is_file() else ""
+        return next((l.split("|")[3].strip() for l in read(f).split("\n") if l.startswith(f"| {nid} |")), "") if f.is_file() else ""
 
     def said(self, nid):
         f = self.store / ".kit" / "threads" / f"{nid}.json"
-        return [m["text"] for m in json.loads(f.read_text(encoding="utf-8"))["messages"] if m["from"] == "agent"] if f.is_file() else []
+        return [m["text"] for m in json.loads(read(f))["messages"] if m["from"] == "agent"] if f.is_file() else []
 
     def reply(self, nid, text):
         f = self.store / ".kit" / "threads" / f"{nid}.json"
-        d = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {"note": nid, "messages": []}
+        d = json.loads(read(f)) if f.is_file() else {"note": nid, "messages": []}
         d["messages"].append({"id": f"p{time.time_ns()}", "from": "person", "text": text, "at": "2026-12-24T10:05:00Z"})
         f.parent.mkdir(exist_ok=True)
         f.write_text(json.dumps(d))
 
     def ask(self):
-        return [(p, json.loads(p.read_text(encoding="utf-8"))) for p in sorted((self.store / "ask").glob("*.json"))] if (self.store / "ask").is_dir() else []
+        return [(p, json.loads(read(p))) for p in sorted((self.store / "ask").glob("*.json"))] if (self.store / "ask").is_dir() else []
 
     def answer(self, text):
         for p, q in [x for x in self.ask() if x[1].get("answer") is None][-1:]:  # with a guard out, there can be no card
@@ -400,6 +404,12 @@ def careful_yes(ok, k, kc, kh):
     s.ring()
     s.idle()
     ok("a yes after the history changed puts nothing in", s.row("s6") == "FAILED" and s.text() == "write five" and "history" in "".join(s.said("s6")[-1:]))
+    s.note("s7", "write seven")
+    h = open(s.store / ".kit" / "other.json")
+    threading.Timer(1, h.close).start()
+    s.ring()
+    s.idle()
+    ok("a program that reads a file of the kit at that moment does not stop the work", s.row("s7") == "NEEDS YOU")
     return s.t
 
 
@@ -465,7 +475,7 @@ def claude_held(ok, k, kc, kh):
     e.ring()
     e.idle()
     f = e.store / ".kit" / "other.json"
-    j = json.loads(f.read_text(encoding="utf-8"))
+    j = json.loads(read(f))
     e.ask()[0][0].unlink()
     j["e1"].update(claude=True, giving=True, todo="run", ask="", asked="")
     f.write_text(json.dumps(j))
@@ -548,13 +558,17 @@ BREAKS = [
     ("a note that waits goes to", (O, "folder=ch[1], **({} if", 'folder=j["folder"], **({} if')),
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),
 ]
+WINDOWS = [("a program that reads", ("mcp/adapters/__init__.py", 'if os.name != "nt" or', "if True or"))]  # only Windows refuses to replace a file that is open
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe has cp1252, which has no check marks
     bad = 0
     if "--break" in sys.argv:
+        breaks = BREAKS + (WINDOWS if os.name == "nt" else [])
+        for name, _ in WINDOWS if os.name != "nt" else []:
+            print(f"– SKIP \"{name}...\": only Windows refuses this, so the check cannot fail here")
         with ThreadPoolExecutor(4) as pool:
-            for (name, patch), res in zip(BREAKS, pool.map(lambda b: checks(b[1], b[0]), BREAKS)):
+            for (name, patch), res in zip(breaks, pool.map(lambda b: checks(b[1], b[0]), breaks)):
                 hit = any(n.startswith(name) and not g for n, g in res)
                 bad += not hit
                 print(f"{'✔ PASS' if hit else '✖ FAIL'} without {patch[1][:60]!r}: \"{name}...\" fails", flush=True)
