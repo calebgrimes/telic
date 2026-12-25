@@ -53,7 +53,8 @@ class Bench:
         (self.t / "surfaces.json").write_text(json.dumps({"surfaces": [{"id": "desktop", "name": "Desktop", "adapter": "desktop", "worker": "Desktop change", "project": str(self.t / "many")}]}))
         self.notes = []
         env = {k: v for k, v in os.environ.items() if k in ("PATH", "TMPDIR", "SYSTEMROOT", "TEMP")}
-        self.env = {**env, "HOME": str(self.t / "home"), "TELIC_DESKTOP_DIR": str(self.t / "desktop"), "TELIC_AGENTS_DIR": str(self.t / "links"), "TELIC_AI_WORK": str(self.t / "work"), "AI_LOG": str(self.t / "ai.log")}
+        # Windows takes the home folder from USERPROFILE, not from HOME: with none of them, no ring can start. PYTHONUTF8: as the app starts it
+        self.env = {**env, "HOME": str(self.t / "home"), "USERPROFILE": str(self.t / "home"), "PYTHONUTF8": "1", "TELIC_DESKTOP_DIR": str(self.t / "desktop"), "TELIC_AGENTS_DIR": str(self.t / "links"), "TELIC_AI_WORK": str(self.t / "work"), "AI_LOG": str(self.t / "ai.log")}
 
     def sh(self, *a):
         return subprocess.run(a, cwd=self.p, capture_output=True, text=True, check=True).stdout.strip()
@@ -74,7 +75,7 @@ class Bench:
         return f"import sys, json; sys.path[:0] = [{str(self.kit / 'mcp')!r}, {str(self.kit / 'scripts')!r}]; import doorbell, server; server.sys.argv = ['server.py'] + sys.argv[1:]; server.main()"
 
     def ring(self, *more):
-        r = subprocess.run([sys.executable, "-c", self.code(), "--config", str(self.t / "surfaces.json"), "--wake", "desktop", *more], capture_output=True, text=True, env=self.env)
+        r = subprocess.run([sys.executable, "-c", self.code(), "--config", str(self.t / "surfaces.json"), "--wake", "desktop", *more], capture_output=True, text=True, encoding="utf-8", env=self.env)
         return r.stdout.strip() + r.stderr.strip()[-600:]
 
     def idle(self, secs=25):
@@ -88,25 +89,25 @@ class Bench:
 
     def jobs(self):
         f = self.store / ".kit" / "other.json"
-        return json.loads(f.read_text()) if f.is_file() else {}
+        return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
 
     def row(self, nid):
         f = self.store / "changes.md"
-        return next((l.split("|")[3].strip() for l in f.read_text().split("\n") if l.startswith(f"| {nid} |")), "") if f.is_file() else ""
+        return next((l.split("|")[3].strip() for l in f.read_text(encoding="utf-8").split("\n") if l.startswith(f"| {nid} |")), "") if f.is_file() else ""
 
     def said(self, nid):
         f = self.store / ".kit" / "threads" / f"{nid}.json"
-        return [m["text"] for m in json.loads(f.read_text())["messages"] if m["from"] == "agent"] if f.is_file() else []
+        return [m["text"] for m in json.loads(f.read_text(encoding="utf-8"))["messages"] if m["from"] == "agent"] if f.is_file() else []
 
     def reply(self, nid, text):
         f = self.store / ".kit" / "threads" / f"{nid}.json"
-        d = json.loads(f.read_text()) if f.is_file() else {"note": nid, "messages": []}
+        d = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {"note": nid, "messages": []}
         d["messages"].append({"id": f"p{time.time_ns()}", "from": "person", "text": text, "at": "2026-12-24T10:05:00Z"})
         f.parent.mkdir(exist_ok=True)
         f.write_text(json.dumps(d))
 
     def ask(self):
-        return [(p, json.loads(p.read_text())) for p in sorted((self.store / "ask").glob("*.json"))] if (self.store / "ask").is_dir() else []
+        return [(p, json.loads(p.read_text(encoding="utf-8"))) for p in sorted((self.store / "ask").glob("*.json"))] if (self.store / "ask").is_dir() else []
 
     def answer(self, text):
         for p, q in [x for x in self.ask() if x[1].get("answer") is None][-1:]:  # with a guard out, there can be no card
@@ -130,10 +131,10 @@ def copy_kit(*patches):
     for f in ("mcp", "scripts", "protocol", ".claude-plugin"):
         shutil.copytree(KIT / f, d / f, ignore=shutil.ignore_patterns("__pycache__"))
     for f, a, b in patches:
-        t = (d / f).read_text()
+        t = (d / f).read_text(encoding="utf-8")
         if t.count(a) != 1:
             raise SystemExit(f"✖ FAIL break not found once: {a}")
-        (d / f).write_text(t.replace(a, b))
+        (d / f).write_text(t.replace(a, b), encoding="utf-8")
     return d
 
 
@@ -411,7 +412,7 @@ def broken_link(ok, k, kc, kh):
     m.note("c2", "write two")
     r = m.ring()
     ok("a broken link of the other AI does not hold a reply for Claude", first and first == r.split("\n")[0] and "not checked" not in r.split("\n")[0] and "c2" not in m.jobs())
-    ask = lambda: subprocess.run([sys.executable, "-c", m.code().replace("server.main()", f"print(json.dumps(server.call_tool({str(m.t / 'surfaces.json')!r}, 'collect_notes', {{'surface': 'desktop'}})))")], capture_output=True, text=True, env=m.env).stdout
+    ask = lambda: subprocess.run([sys.executable, "-c", m.code().replace("server.main()", f"print(json.dumps(server.call_tool({str(m.t / 'surfaces.json')!r}, 'collect_notes', {{'surface': 'desktop'}})))")], capture_output=True, text=True, encoding="utf-8", env=m.env).stdout
     m.reply("c1", "and one more")
     m.reply("c2", "this one is for the other AI")
     got = json.loads(ask() or "{}")
@@ -460,7 +461,7 @@ def claude_held(ok, k, kc, kh):
     e.ring()
     e.idle()
     f = e.store / ".kit" / "other.json"
-    j = json.loads(f.read_text())
+    j = json.loads(f.read_text(encoding="utf-8"))
     e.ask()[0][0].unlink()
     j["e1"].update(claude=True, giving=True, todo="run", ask="", asked="")
     f.write_text(json.dumps(j))
@@ -545,6 +546,7 @@ BREAKS = [
 ]
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe has cp1252, which has no check marks
     bad = 0
     if "--break" in sys.argv:
         with ThreadPoolExecutor(4) as pool:
