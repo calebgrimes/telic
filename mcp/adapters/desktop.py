@@ -168,14 +168,18 @@ class Desktop(Blender):
     def forwards(self):
         return self._json("forwards.json", {})
 
+    def change_forwards(self, change):
+        """More than one process writes this file: read it and write it inside one lock."""
+        with locked(self.kit / "forwards.lock"):
+            fw = self.forwards()
+            change(fw)
+            write_atomic(self.kit / "forwards.json", json.dumps(fw, ensure_ascii=False, indent=1))
+
     def record_forward(self, ids, project, worker):
-        fw = self.forwards()
-        for i in ids:
-            fw[i] = {"project": project, "worker": worker, "at": now_iso()}
-        write_atomic(self.kit / "forwards.json", json.dumps(fw, ensure_ascii=False, indent=1))
+        self.change_forwards(lambda fw: fw.update({i: {"project": project, "worker": worker, "at": now_iso()} for i in ids}))
 
     def drop_forward(self, nid):
-        write_atomic(self.kit / "forwards.json", json.dumps({i: r for i, r in self.forwards().items() if i != nid}, ensure_ascii=False, indent=1))
+        self.change_forwards(lambda fw: fw.pop(nid, None))
 
     def claim(self, ids):
         """Take notes the dispatcher has not collected (a learned route sends them on): mark them collected and add their
@@ -196,7 +200,7 @@ class Desktop(Blender):
         """The person's unread thread messages on these notes: mark them read here (the owner reads the thread with
         read_note) and return the note ids that had one."""
         seen_f = self.threads / ".seen"
-        seen = set(seen_f.read_text().split()) if seen_f.is_file() else set()
+        seen = set(patient(seen_f.read_text).split()) if seen_f.is_file() else set()
         got, new = set(), []
         for nid in note_ids:
             f = self.threads / (nid + ".json")
@@ -214,12 +218,12 @@ class Desktop(Blender):
         """True if any person message in a thread is unread (read only). The stop message of a deleted note counts only with stops: it must reach a worker that runs, and start none."""
         gone = set() if stops else {str(n.get("id")) for n in self.saved() if isinstance(n, dict) and n.get("status") == "dropped"}
         seen_f = self.threads / ".seen"
-        seen = set(seen_f.read_text().split()) if seen_f.is_file() else set()
+        seen = set(patient(seen_f.read_text).split()) if seen_f.is_file() else set()
         for f in sorted(self.threads.glob("*.json")) if self.threads.is_dir() else []:
             if f.stem in gone or f.stem in self.held:
                 continue
             try:
-                msgs = json.loads(f.read_text())["messages"]
+                msgs = json.loads(patient(f.read_text))["messages"]
             except (OSError, ValueError, KeyError, TypeError):
                 continue
             if any(isinstance(m, dict) and m.get("from") == "person" and f"{f.stem}/{m.get('id')}" not in seen for m in msgs):

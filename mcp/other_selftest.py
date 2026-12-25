@@ -31,6 +31,15 @@ if "The person: use navy" in b: (files / "a.txt").write_text("navy\n"); said("RE
 elif note.startswith("write") or note == "slow": (files / "a.txt").write_text(note + "\n"); said("READY", "I changed the text.")
 elif note == "touch git": (files / ".git").unlink(); (files / ".git").write_text("changed\n"); said("READY", "Done.")
 elif note == "read-only": (files / "a.txt").write_text("x"); (files / ".git").unlink(); os.chmod(files / "a.txt", 0o444)
+elif note == "folder link":
+    out = os.environ["AI_LOG"] + ".out"
+    if os.name == "nt": import _winapi; _winapi.CreateJunction(out, str(files / "linked"))
+    else: os.symlink(out, files / "linked")
+    said("READY", "Done.")
+elif note == "stay":  # a folder that cannot go away: on Windows a program still uses it
+    if os.name == "nt": import subprocess; subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"], stdin=-3, stdout=-3, stderr=-3)
+    else: (home / "stay").mkdir(); (home / "stay" / "x").write_text("x"); os.chmod(home / "stay", 0o500)
+    said("READY", "Done.")
 elif note == "ask": said("ASK", "Which blue?")
 elif note == "words": said("READY", "It is bold already.")
 elif note == "fail": said("FAILED", "This is not in the project.")
@@ -425,6 +434,31 @@ def careful_yes(ok, k, kc, kh):
     s.ring()
     s.idle()
     ok("a read-only file in the copy goes away too, and the next try works", not left and s.row("s8") == "NEEDS YOU")
+    out = s.t / "ai.log.out"
+    out.mkdir()
+    (out / "mine.txt").write_text("mine")
+    s.note("s9", "folder link")
+    s.ring()
+    s.idle()
+    ok("a folder link in the copy goes away, and the files behind it stay", (out / "mine.txt").is_file() and len(s.runs()) and s.runs()[-1]["note"] == "folder link" and not list((s.t / "work").rglob("files")))
+    s.note("s10", "stay")
+    s.ring()
+    s.idle()
+    stuck = [x for x in (s.t / "work").iterdir()]
+    s.reply("s10", "use navy")
+    s.ring()
+    s.idle()
+    ok("a copy that cannot go away does not stop the next try", stuck and s.row("s10") == "NEEDS YOU")
+    for x in (s.t / "work").rglob("stay"):
+        x.chmod(0o700)
+    s.note("s11", "words")
+    f = s.store / ".kit" / "threads" / "s11.json"
+    f.write_text(json.dumps({"note": "s11", "messages": [{"id": f"p{i}", "from": "person", "text": f"old {i} " + 'a "b" ' * 160, "at": "2026-12-24T10:05:00Z"} for i in range(60)]}))
+    s.reply("s11", "use navy")
+    s.ring()
+    s.idle()
+    b = s.runs()[-1]["brief"]
+    ok("a long conversation fits in one Windows command: the newest messages go, and it says so", len(subprocess.list2cmdline([b])) < 31000 and "use navy" in b and "old 59 " in b and "old 0 " not in b and "Older messages" in b and s.row("s11") == "NEEDS YOU")
     return s.t
 
 
@@ -486,6 +520,9 @@ def claude_held(ok, k, kc, kh):
     for name in ("tool.CMD", "tool.cmd.", "tool.bat ", "tool.cmd. ."):  # Windows drops the dots and the spaces at the end
         h.link([str(h.t / name), "{brief}"])
         said.append(h.ring())
+    for start in ([str(h.t / "cmd.exe"), "/c", "tool", "{brief}"], [str(h.t / "tool.exe"), "tool.cmd", "{brief}"]):
+        h.link(start)
+        said.append(h.ring())
     ok("a link to a .cmd file starts nothing", all("not safe" in x for x in said) and "h4" not in h.jobs())
     e = Bench(k)
     for f in (e.t / "links").iterdir():
@@ -499,9 +536,17 @@ def claude_held(ok, k, kc, kh):
     e.ask()[0][0].unlink()
     j["e1"].update(claude=True, giving=True, todo="run", ask="", asked="")
     f.write_text(json.dumps(j))
+    (e.store / ".kit" / "forwards.json").write_text(json.dumps({"e1": {"project": str(e.p), "worker": "w", "at": "x"}}))
     e.ring()
     e.idle()
     ok("a stop while Claude gets the change does not lose it", len(e.ask()) == 1 and e.row("e1") == "NEEDS YOU")
+    e.answer("Put it in")
+    e.ring()
+    e.idle()
+    ok("a yes after that stop counts", e.row("e1").startswith("DONE") and e.text() == "write two")
+    two = "import threading; ad = server.ADAPTERS['desktop'](server.find_surface(server.load_surfaces(sys.argv[2]), 'desktop')); a = threading.Thread(target=lambda: [ad.record_forward([f'x{i}'], 'p', 'w') for i in range(60)]); b = threading.Thread(target=lambda: [ad.drop_forward('none') for i in range(60)]); a.start(); b.start(); a.join(); b.join(); print(len(ad.forwards()))"
+    got = subprocess.run([sys.executable, "-c", e.code().replace("server.main()", two), "--config", str(e.t / "surfaces.json")], capture_output=True, text=True, encoding="utf-8", env=e.env).stdout.strip()
+    ok("two writers of the hand-off list lose nothing", got == "60")
     remove(e.t)
     return h.t
 
@@ -573,8 +618,14 @@ BREAKS = [
     ("when the Claude worker cannot", (O, 'if got.get("action") == "queued":', "if False:")),
     ("a reply while the change waits", (O, 'ad.record_forward([nid], t["project"], t["worker"])  # now', "pass  # now")),
     ("when that worker never", (O, "or said() > before:", "or False:")),
-    ("a link to a .cmd", (O, 'if start[0].rstrip(". ").lower().endswith((".cmd", ".bat")):', "if False:")),
-    ("a link to a .cmd", (O, '.rstrip(". ")', "")),
+    ("a link to a .cmd", (O, 'any(re.search(r"\\.(cmd|bat)[. ]*$", x, re.I) for x in start)', "False")),
+    ("a link to a .cmd", (O, '(cmd|bat)[. ]*$', "(cmd|bat)$")),
+    ("a link to a .cmd", (O, 'x, re.I) for x in start)', "x, re.I) for x in start[:1])")),
+    ("a link to a .cmd", (O, 'if re.search(r"(^|', 'if False and re.search(r"(^|')),
+    ("a copy that cannot go", (O, "while home.exists():", "while False:")),
+    ("a long conversation", (O, "ROOM = 30000", "ROOM = 10**9")),
+    ("a yes after that stop", (O, "ad.drop_forward(nid)  # else", "pass  # else")),
+    ("two writers of the hand-off", ("mcp/adapters/desktop.py", 'with locked(self.kit / "forwards.lock"):', "if 1:")),
     ("a link file with a BOM", (O, 'encoding="utf-8-sig"', 'encoding="utf-8"')),
     ("a claude.exe in the home", ("scripts/doorbell.py", '"~/.local/bin/claude.exe", ', "")),
     ("a reply after that choice", (O, "        for nid in unread(ad, have):", "        for nid in []:")),
@@ -582,7 +633,8 @@ BREAKS = [
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),
 ]
 WINDOWS = [("a program that reads", ("mcp/adapters/__init__.py", 'if os.name != "nt" or', "if True or")),  # only Windows refuses to replace a file that is open
-           ("a read-only file", ("mcp/adapters/__init__.py", 'if os.name == "nt" and do in', "if False and do in"))]  # and only Windows refuses to delete a read-only file
+           ("a read-only file", ("mcp/adapters/__init__.py", 'if os.name == "nt" and do in', "if False and do in")),
+           ("a folder link in the copy", (O, "        remove(home)  # not", '        git(folder, "worktree", "remove", "--force", str(files), check=False)\n        remove(home)  # not'))]  # git for Windows before 2.54 follows the link  # and only Windows refuses to delete a read-only file
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe has cp1252, which has no check marks

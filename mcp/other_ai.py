@@ -30,6 +30,7 @@ from adapters import ToolError, patient, remove, write_atomic  # noqa: E402
 from adapters.desktop import desktop_dir, locked  # noqa: E402
 
 LIMIT = 1800  # seconds for one note
+ROOM = 30000  # characters for the brief: Windows takes 32,767 for the whole command
 YES, NO = "Put it in", "No, leave it out"
 NAMES = {"codex": "Codex", "gemini": "Gemini"}
 
@@ -68,9 +69,9 @@ def start_of(agent):
     ok = isinstance(start, list) and len(start) > 1 and all(isinstance(x, str) and x for x in start) and os.path.isabs(start[0]) and any("{brief}" in x for x in start)
     if not ok or not isinstance(c, dict) or c.get("why") or c.get("cmd") != json.dumps(start, separators=(",", ":"), ensure_ascii=False):
         raise ToolError(f"{name_of(agent)} is not linked, or its link is not checked. Open Settings in Telic Desktop and click the AI at the top.")
-    # Windows runs it through cmd.exe, which can run a part of the note as a command. It also drops dots and spaces at the end of a name
-    if start[0].rstrip(". ").lower().endswith((".cmd", ".bat")):
-        raise ToolError(f"The link of {name_of(agent)} starts a .cmd or .bat file, and that is not safe. Link its .exe file.")
+    # cmd.exe can run a part of the note as a command, and Windows also uses it for a .cmd file. It drops dots and spaces at the end of a name
+    if re.search(r"(^|[\\/])cmd(\.exe)?[. ]*$", start[0], re.I) or any(re.search(r"\.(cmd|bat)[. ]*$", x, re.I) for x in start):
+        raise ToolError(f"The link of {name_of(agent)} starts cmd.exe, or a .cmd or .bat file, and that is not safe. Link its .exe file.")
     return start
 
 
@@ -270,7 +271,7 @@ def brief(ad, nid, home, files):
         st = p.get("state") if isinstance(p.get("state"), dict) else {}
         parts.append("- " + ", ".join(f"{k}: {v}" for k, v in (("part", p.get("name")), ("kind", p.get("kind")), ("app", st.get("app")), ("window", st.get("window")), ("page", st.get("url")), ("text", p.get("text"))) if v))
     talk = [f"{'You' if m.get('from') == 'agent' else 'The person'}: {m.get('text')}" for m in d["thread"] if isinstance(m, dict)]
-    return "\n".join([
+    text = lambda: "\n".join([
         f"No person can approve a step while you run. Use only your file tools, only on files in {home}. Do not run shell commands and do not open files outside that folder: that can end your turn.", "",
         "A person pointed at a part of an app on the screen and wrote this note:", "", str(note.get("text")), "", "What they pointed at:", *parts,
         *(["", "Pictures of it: " + ", ".join(pics)] if pics else []), *(["", "What was said after that:", *talk] if talk else []), "",
@@ -280,6 +281,11 @@ def brief(ad, nid, home, files):
         f"3. Then write {home / 'answer.json'} with only this: {{\"status\": \"READY\", \"text\": \"...\"}}. The text says in one or two short sentences what you changed, or it is your answer. Another check follows before the change goes in.",
         "   If the note does not belong to this project, or if you cannot do it, use the status FAILED and say why.",
         "   If you must ask the person, use the status ASK, and make the text one short question that ends with a question mark."])
+    cut = False
+    while len(talk) > 1 + cut and len(subprocess.list2cmdline([text()])) > ROOM:  # the oldest messages stay out
+        talk[:1 + cut] = ["(Older messages are left out here.)"]
+        cut = True
+    return text()
 
 
 def run_note(ad, s, jobs, nid, j):
@@ -291,10 +297,13 @@ def run_note(ad, s, jobs, nid, j):
     branch = j.get("branch") if j.get("base") else on_branch(folder)
 
     def clear():
-        git(folder, "worktree", "remove", "--force", str(files), check=False)
-        remove(home)
+        remove(home)  # not "git worktree remove": on Windows it can follow a folder link that the AI made, and delete the files there
         git(folder, "worktree", "prune", check=False)
     clear()
+    while home.exists():  # Windows keeps a folder that a program of the AI still uses
+        home = home.with_name(home.name + "-")
+        files = home / "files"
+        clear()
     close_ask(ad, jobs, nid)
     home.mkdir(parents=True)
     try:
@@ -436,6 +445,7 @@ def work(surfaces, s, ad):
                     ch = choice()
                     if j.get("giving"):  # this process holds other.run, so the one that gave it to Claude stopped in the middle
                         j = jobs.set(nid, claude=False, giving=False)
+                        ad.drop_forward(nid)  # else a reply or a yes goes to a Claude worker that never got the note
                     if j.get("claude"):
                         pass
                     elif nid in dropped(ad):
