@@ -6,6 +6,7 @@ Each method returns a plain dict (JSON). Raise ToolError with a plain sentence w
 The server checks every input before it calls a method (word limits, ids, commit form), and it owns
 the state file and the wake, so an adapter does only the surface's own I/O.
 """
+import contextlib
 import datetime
 import importlib
 import json
@@ -13,6 +14,7 @@ import os
 import pathlib
 import pkgutil
 import re
+import shutil
 import time
 
 WHATS_NEW_KEEP = 50  # entries kept in .kit/whats-new.json
@@ -45,6 +47,16 @@ def write_atomic(path, text):
     tmp = path.with_name(path.name + ".mcp.tmp")
     tmp.write_text(text)
     patient(lambda: os.replace(tmp, path))
+
+
+def remove(folder):
+    """Delete a folder. Windows does not delete a read-only file, and git and an AI can make one: there, make it writable first."""
+    def again(do, p, _):
+        if os.name == "nt" and do in (os.unlink, os.rmdir) and not os.path.islink(p):  # a chmod on a link would change a file outside
+            with contextlib.suppress(OSError):
+                os.chmod(p, 0o700)
+                do(p)
+    shutil.rmtree(folder, onerror=again)
 
 
 def unknown_box(w, h, unit):

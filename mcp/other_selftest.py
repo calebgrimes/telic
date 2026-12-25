@@ -15,7 +15,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from adapters import patient
+from adapters import patient, remove
 
 KIT = pathlib.Path(__file__).resolve().parent.parent
 read = lambda f: patient(lambda: f.read_text(encoding="utf-8"))  # Windows can refuse a read while the kit replaces the file
@@ -30,6 +30,7 @@ if note == "slow": time.sleep(3); open(os.environ["AI_LOG"] + ".end", "a").write
 if "The person: use navy" in b: (files / "a.txt").write_text("navy\n"); said("READY", "Navy now.")
 elif note.startswith("write") or note == "slow": (files / "a.txt").write_text(note + "\n"); said("READY", "I changed the text.")
 elif note == "touch git": (files / ".git").unlink(); (files / ".git").write_text("changed\n"); said("READY", "Done.")
+elif note == "read-only": (files / "a.txt").write_text("x"); (files / ".git").unlink(); os.chmod(files / "a.txt", 0o444)
 elif note == "ask": said("ASK", "Which blue?")
 elif note == "words": said("READY", "It is bold already.")
 elif note == "fail": said("FAILED", "This is not in the project.")
@@ -410,6 +411,14 @@ def careful_yes(ok, k, kc, kh):
     s.ring()
     s.idle()
     ok("a program that reads a file of the kit at that moment does not stop the work", s.row("s7") == "NEEDS YOU")
+    s.note("s8", "read-only")
+    s.ring()
+    s.idle()
+    left = list((s.t / "work").rglob("files"))
+    s.reply("s8", "use navy")
+    s.ring()
+    s.idle()
+    ok("a read-only file in the copy goes away too, and the next try works", not left and s.row("s8") == "NEEDS YOU")
     return s.t
 
 
@@ -482,7 +491,7 @@ def claude_held(ok, k, kc, kh):
     e.ring()
     e.idle()
     ok("a stop while Claude gets the change does not lose it", len(e.ask()) == 1 and e.row("e1") == "NEEDS YOU")
-    shutil.rmtree(e.t, ignore_errors=True)
+    remove(e.t)
     return h.t
 
 
@@ -503,12 +512,12 @@ def checks(patch=None, name=""):
         except (OSError, LookupError, subprocess.CalledProcessError) as e:
             if not patch:
                 out.append((f"{part.__name__} ends without an error: {e!r}", False))
-        shutil.rmtree(t, ignore_errors=True) if t else None
+        remove(t) if t else None
         return out
     with ThreadPoolExecutor(3) as pool:
         got = [x for r in pool.map(run, [p for p in PARTS if name in inspect.getsource(p)]) for x in r]
     for d in (k, kc, kh):
-        shutil.rmtree(d, ignore_errors=True)
+        remove(d)
     return got
 
 
@@ -558,7 +567,8 @@ BREAKS = [
     ("a note that waits goes to", (O, "folder=ch[1], **({} if", 'folder=j["folder"], **({} if')),
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),
 ]
-WINDOWS = [("a program that reads", ("mcp/adapters/__init__.py", 'if os.name != "nt" or', "if True or"))]  # only Windows refuses to replace a file that is open
+WINDOWS = [("a program that reads", ("mcp/adapters/__init__.py", 'if os.name != "nt" or', "if True or")),  # only Windows refuses to replace a file that is open
+           ("a read-only file", ("mcp/adapters/__init__.py", 'if os.name == "nt" and do in', "if False and do in"))]  # and only Windows refuses to delete a read-only file
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe has cp1252, which has no check marks

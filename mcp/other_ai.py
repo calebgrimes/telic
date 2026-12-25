@@ -26,7 +26,7 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "scripts")]
 import doorbell  # noqa: E402
-from adapters import ToolError, patient, write_atomic  # noqa: E402
+from adapters import ToolError, patient, remove, write_atomic  # noqa: E402
 from adapters.desktop import desktop_dir, locked  # noqa: E402
 
 LIMIT = 1800  # seconds for one note
@@ -291,7 +291,7 @@ def run_note(ad, s, jobs, nid, j):
 
     def clear():
         git(folder, "worktree", "remove", "--force", str(files), check=False)
-        shutil.rmtree(home, ignore_errors=True)
+        remove(home)
         git(folder, "worktree", "prune", check=False)
     clear()
     close_ask(ad, jobs, nid)
