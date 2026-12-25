@@ -85,7 +85,7 @@ Claude does the work until you pick another AI. The same links work for the Teli
 
 Claude checks each change before it goes in. With no Claude on this computer, a card asks you. **Use Claude** is always the way back.
 
-A link needs the full path of an `.exe` file. A `.cmd` or `.bat` file shows with the reason and never starts: `cmd.exe` can run a part of a note as a command.
+A link needs the full path of an `.exe` file. A link that starts `cmd.exe`, or a `.cmd` or `.bat` file, shows with the reason and never starts: `cmd.exe` can run a part of a note as a command.
 
 ## Files
 All files sit in `%USERPROFILE%\.config\telic\desktop`. Set `TELIC_DESKTOP_DIR` to use another folder.
