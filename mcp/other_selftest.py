@@ -248,6 +248,12 @@ def with_claude(ok, k, kc, kh):
     c.ring()
     c.idle()
     ok("with Claude as the choice, another AI gets nothing", len(c.runs()) == 1)
+    exe = c.t / "home" / ".local" / "bin" / "claude.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("")
+    exe.chmod(0o755)
+    found = subprocess.run([sys.executable, "-c", c.code().replace("server.main()", "print(doorbell.find_claude_real())")], capture_output=True, text=True, encoding="utf-8", env={**c.env, "PATH": str(c.t / "bin")}).stdout.strip()
+    ok("a claude.exe in the home folder is found, also when it is not in PATH", found and pathlib.Path(found) == exe)
     return c.t
 
 
@@ -570,6 +576,7 @@ BREAKS = [
     ("a link to a .cmd", (O, 'if start[0].rstrip(". ").lower().endswith((".cmd", ".bat")):', "if False:")),
     ("a link to a .cmd", (O, '.rstrip(". ")', "")),
     ("a link file with a BOM", (O, 'encoding="utf-8-sig"', 'encoding="utf-8"')),
+    ("a claude.exe in the home", ("scripts/doorbell.py", '"~/.local/bin/claude.exe", ', "")),
     ("a reply after that choice", (O, "        for nid in unread(ad, have):", "        for nid in []:")),
     ("a note that waits goes to", (O, "folder=ch[1], **({} if", 'folder=j["folder"], **({} if')),
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),
