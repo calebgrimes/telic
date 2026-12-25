@@ -622,6 +622,7 @@ BREAKS = [
     ("a link to a .cmd", (O, '(cmd|bat)[. ]*$', "(cmd|bat)$")),
     ("a link to a .cmd", (O, 'x, re.I) for x in start)', "x, re.I) for x in start[:1])")),
     ("a link to a .cmd", (O, 'if re.search(r"(^|', 'if False and re.search(r"(^|')),
+    ("a folder link in the copy", ("mcp/adapters/__init__.py", "    shutil.rmtree(folder, onerror=again)", "    [os.remove(os.path.join(d, f)) for d, _, fs in os.walk(folder, followlinks=True) for f in fs]\n    shutil.rmtree(folder, onerror=again)")),
     ("a copy that cannot go", (O, "while home.exists():", "while False:")),
     ("a long conversation", (O, "ROOM = 30000", "ROOM = 10**9")),
     ("a yes after that stop", (O, "ad.drop_forward(nid)  # else", "pass  # else")),
@@ -633,8 +634,7 @@ BREAKS = [
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),
 ]
 WINDOWS = [("a program that reads", ("mcp/adapters/__init__.py", 'if os.name != "nt" or', "if True or")),  # only Windows refuses to replace a file that is open
-           ("a read-only file", ("mcp/adapters/__init__.py", 'if os.name == "nt" and do in', "if False and do in")),
-           ("a folder link in the copy", (O, "        remove(home)  # not", '        git(folder, "worktree", "remove", "--force", str(files), check=False)\n        remove(home)  # not'))]  # git for Windows before 2.54 follows the link  # and only Windows refuses to delete a read-only file
+           ("a read-only file", ("mcp/adapters/__init__.py", 'if os.name == "nt" and do in', "if False and do in"))]  # and only Windows refuses to delete a read-only file
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe has cp1252, which has no check marks
