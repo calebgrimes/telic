@@ -98,6 +98,10 @@ f=$(printf '%s' "$1" | sed -n 's/.*Write the file \(.*\) with only this text: .*
     try git("add", "-A"); try git("commit", "-qm", "one")
     #expect(AgentLinks.folderProblem(p) == nil)
     #expect(AgentLinks.folderProblem(sub) != nil && AgentLinks.folderProblem(l.dir) != nil)   // a part of it, and the folder that holds it
+    try git("config", "filter.lfs.clean", "git-lfs clean -- %f")
+    #expect(AgentLinks.folderProblem(p) == nil)
+    try git("config", "filter.mine.clean", "cat")
+    #expect(AgentLinks.folderProblem(p)?.contains("have a filter (filter.mine.clean)") == true)   // git would run it on the files of the copy
 }
 
 @Test func anAnswerOnTheCardOfAnotherAIRingsIt() throws {

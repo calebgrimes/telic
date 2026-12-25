@@ -16,6 +16,7 @@ A person points at a part of a page with Telic and leaves a note. Telic then sta
 3. Open the file ~/.telic/agents.json, or make it. Keep the entries that are there. Add the entry of this AI:
    {"<id>": {"name": "<name of the AI>", "start": ["<full path of the tool>", "<option>", "{brief}"]}}
    The id has only small letters, digits and hyphens: codex for Codex, gemini for Gemini. Telic puts the task in the place of {brief}. Each option is its own item in the list.
+   On Windows, use the .exe file of the tool, never a .cmd or .bat file. Write each backslash in the path two times, and save the file as UTF-8 with no BOM.
 4. Test it. Make an empty folder, and run the command there with this task: Write the file test.txt with the word telic. Look at the file, then remove the folder.
 5. Tell the person: "The link is ready. In Telic, open Settings, click the AI at the top, click the name of the new AI, and click Check link."
 ```
@@ -28,5 +29,5 @@ A person points at a part of a page with Telic and leaves a note. Telic then sta
   - An app: a copy of its `index.html` in `~/telic/ai-work/app-<name>/`.
   - Site Review: a git worktree of the site's last commit in `~/telic/ai-work/site-<name>/files`. The AI can read every file of that commit. A site whose files are not in a git commit keeps Claude.
 - A page with its own worker, such as a game with its own app, uses only Claude.
-  - Telic Desktop: you pick one project, and the AI gets a git worktree of its last commit in `~/telic/ai-work/desktop-<surface>/`. A folder that is not the top of one git project is refused, so a folder with many projects cannot go out. The AI also gets the note, its picture and the replies. With no Claude on the computer, a card asks you before a change goes in. The Mac app has the screen; the Windows app does not have it yet.
+  - Telic Desktop: you pick one project, and the AI gets a git worktree of its last commit in `~/telic/ai-work/desktop-<surface>/`. A folder that is not the top of one git project is refused, so a folder with many projects cannot go out. The AI also gets the note, its picture and the replies. With no Claude on the computer, a card asks you before a change goes in. The Mac app and the Windows app both have the screen.
 - For the MCP server, see `agent.start` in [mcp/README.md](../mcp/README.md).

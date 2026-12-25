@@ -95,10 +95,11 @@ namespace Telic
         public readonly bool Cleared;
         public readonly int Unread;           // new replies from the worker
         public readonly bool News;            // a result with no unread reply that was not on the screen yet
+        public readonly string Ai;            // the AI that has it
 
-        public Request(string surface, Note note, RequestState state, bool cleared, int unread, bool news)
+        public Request(string surface, Note note, RequestState state, bool cleared, int unread, bool news, string ai = "claude")
         {
-            Surface = surface; Note = note; State = state; Cleared = cleared; Unread = unread; News = news; Id = surface + "/" + NoteId;
+            Ai = ai; Surface = surface; Note = note; State = state; Cleared = cleared; Unread = unread; News = news; Id = surface + "/" + NoteId;
         }
 
         public string NoteId { get { return Json.Str(Note, "id"); } }
@@ -109,7 +110,7 @@ namespace Telic
         public Note FirstPart { get { return RequestBook.PartsOf(Note).FirstOrDefault(); } }
         public bool Same(Request o)
         {
-            return Id == o.Id && ReferenceEquals(Note, o.Note) && State == o.State && Cleared == o.Cleared && Unread == o.Unread && News == o.News;
+            return Id == o.Id && ReferenceEquals(Note, o.Note) && State == o.State && Cleared == o.Cleared && Unread == o.Unread && News == o.News && Ai == o.Ai;
         }
     }
 
@@ -165,8 +166,8 @@ namespace Telic
     public class TalkLine
     {
         public enum Kind { You, Agent, Sent, End }
-        public Kind Who; public RequestState EndState; public string Text; public DateTime At;
-        public bool Same(TalkLine o) { return Who == o.Who && EndState == o.EndState && Text == o.Text; }
+        public Kind Who; public RequestState EndState; public string Text, By = "claude"; public DateTime At;      // By: the AI that wrote it
+        public bool Same(TalkLine o) { return Who == o.Who && By == o.By && EndState == o.EndState && Text == o.Text; }
     }
 
     /// <summary>
@@ -190,11 +191,13 @@ namespace Telic
             public List<Note> Queue = new List<Note>(), Sent = new List<Note>();
             public Dictionary<string, LedgerRow> Ledger = new Dictionary<string, LedgerRow>();
             public Dictionary<string, NoteEnd> Ends = new Dictionary<string, NoteEnd>();
+            public Dictionary<string, string> Others = new Dictionary<string, string>();      // the notes that another AI than Claude has
             public Dictionary<string, List<ThreadMessage>> Threads = new Dictionary<string, List<ThreadMessage>>();
             public List<Question> Questions = new List<Question>();
 
             public Mark Mark(string id) { Mark m; return Marks.TryGetValue(id, out m) ? m : new Mark(); }
             public LedgerRow Row(string id) { LedgerRow r; return Ledger.TryGetValue(id, out r) ? r : null; }
+            public string Ai(string id) { string a; return Others.TryGetValue(id, out a) ? a : "claude"; }
             public NoteEnd End(string id) { NoteEnd e; return Ends.TryGetValue(id, out e) ? e : null; }
             public List<ThreadMessage> Thread(string id) { List<ThreadMessage> t; return Threads.TryGetValue(id, out t) ? t : new List<ThreadMessage>(); }
             public IEnumerable<Note> Live { get { return Sent.Where(n => Json.Str(n, "status") != "dropped"); } }
@@ -270,10 +273,10 @@ namespace Telic
             return Question(r) ?? s.Questions.Where(q => q.Answer == null && OwnerId(q, s) == r.NoteId).OrderByDescending(q => q.Created, StringComparer.Ordinal).FirstOrDefault();
         }
 
-        /// <summary>The person picked a choice of a question. The worker can have gone on without it, so it hears of a late one.</summary>
+        /// <summary>The person picked a choice of a question. The worker can have gone on without it, so it hears of a late one. No process of another AI waits for an answer, so it always hears of it.</summary>
         public void Choose(Request r, Question q, string choice, DateTime now)
         {
-            var open = Question(r); bool late = open == null || open.Id != q.Id;
+            var open = Question(r); bool late = open == null || open.Id != q.Id || r.Ai != "claude";
             Store.Answer(r.Surface, q.Id, choice, now);
             if (late) rings[r.Surface] = true;
             Refresh(now);
@@ -333,7 +336,7 @@ namespace Telic
                 {
                     string id = IdOf(n); var m = s.Mark(id); int un = Unread(kv.Key, id, s);
                     var st = RequestStates.Of(m, s.Row(id), s.Thread(id).LastOrDefault(), s.Questions.Exists(q => Asks(q, id, s)));
-                    all.Add(new Request(kv.Key, n, st, m.Cleared != null, un, (st == RequestState.Done || st == RequestState.Failed) && un == 0 && !m.Seen && !m.Shown && m.Cleared == null));
+                    all.Add(new Request(kv.Key, n, st, m.Cleared != null, un, (st == RequestState.Done || st == RequestState.Failed) && un == 0 && !m.Seen && !m.Shown && m.Cleared == null, s.Ai(id)));
                 }
             }
             Requests = all.OrderByDescending(r => r.Created, StringComparer.Ordinal).ThenByDescending(r => r.Id, StringComparer.Ordinal).ToList();
@@ -438,6 +441,7 @@ namespace Telic
             var s = shelves[name];
             s.Ledger = Cached(Store.LedgerPath(name), () => Store.ReadLedger(name)) ?? s.Ledger;
             s.Ends = Cached(Store.EndsPath(name), () => Store.ReadEnds(name)) ?? s.Ends;        // after the ledger: the server writes this one first
+            s.Others = Cached(Store.OtherPath(name), () => Store.ReadOthers(name)) ?? s.Others;
             foreach (var n in s.Live)
             {
                 string id = IdOf(n);
@@ -657,7 +661,7 @@ namespace Telic
         {
             var r = Find(id); if (r == null || r.Queued) throw new InvalidOperationException("That request is gone.");
             var q = Question(r);
-            if (q != null && q.Id == answering) Store.Answer(r.Surface, q.Id, text, now);
+            if (q != null && q.Id == answering) { Store.Answer(r.Surface, q.Id, text, now); if (r.Ai != "claude") rings[r.Surface] = true; }      // no process of that AI waits for the answer
             else
             {
                 LedgerRow row; LedgerNow(r.Surface).TryGetValue(r.NoteId, out row); NoteEnd e; EndsNow(r.Surface).TryGetValue(r.NoteId, out e);
@@ -743,7 +747,7 @@ namespace Telic
                 {
                     var t = shelves[name].Trash; if (t == null) continue;
                     // The worker was rung for these when they went out, and it can have looked while they were away.
-                    var has = Collected(name); bool again = t.Items.Exists(i => i.Note == null && !(has != null && has.Contains(i.Id)) && shelves[name].Row(i.Id) == null);
+                    var has = Collected(name); bool again = t.Items.Exists(i => i.Note == null && (shelves[name].Ai(i.Id) != "claude" || (!(has != null && has.Contains(i.Id)) && shelves[name].Row(i.Id) == null)));
                     Change(name, true, s =>
                     {
                         s.Queue.AddRange(t.Items.Where(i => i.Note != null).Select(i => i.Note));
@@ -756,6 +760,14 @@ namespace Telic
         }
 
         static string RowText(LedgerRow r, NoteEnd e) { return r == null ? null : r.Raw + "|" + (e == null ? 0 : e.Count); }
+
+        /// <summary>The surfaces where another AI stopped in the middle: the computer went off, or its link broke.</summary>
+        public List<string> Stalled { get { return shelves.Keys.Where(Store.Waits).ToList(); } }
+        /// <summary>The surfaces with a sent note that no worker took yet: they ring again when the person changes the AI.</summary>
+        public List<string> Unheard
+        {
+            get { return shelves.Where(kv => { var has = Collected(kv.Key); return has != null && kv.Value.Live.Any(n => !has.Contains(IdOf(n)) && (kv.Value.Row(IdOf(n)) == null || kv.Value.Row(IdOf(n)).End == null)); }).Select(kv => kv.Key).ToList(); }
+        }
 
         /// <summary>The notes that a worker took, or null when the file cannot be read (then it can be any note).</summary>
         HashSet<string> Collected(string name)
@@ -786,7 +798,7 @@ namespace Telic
                     var said = Store.Thread(name, i.Id).LastOrDefault();
                     if (said != null && said.Text == StopLine) continue;          // told before a write below failed: once is enough
                     try { Store.AddPersonMessage(name, i.Id, StopLine); if (!rings.ContainsKey(name)) rings[name] = false; }
-                    catch (Exception x) { trouble = "Deleted here, but Claude did not hear it: " + x.Message; }
+                    catch (Exception x) { trouble = "Deleted here, but the AI did not hear it: " + x.Message; }
                 }
                 var gone = t.Items.FindAll(i => !stay.Contains(i.Id));
                 var notes = gone.Select(i => i.Note ?? shelves[name].Sent.Find(n => IdOf(n) == i.Id)).Where(n => n != null).ToList();
@@ -840,10 +852,10 @@ namespace Telic
         public List<TalkLine> Talk(Request r, DateTime now)
         {
             var s = shelves[r.Surface]; var m = s.Mark(r.NoteId); var o = new List<TalkLine>();
-            Action<DateTime?, TalkLine.Kind, string> add = (at, who, text) => o.Add(new TalkLine { At = at ?? DateTime.MinValue, Who = who, Text = text });
+            Action<DateTime?, TalkLine.Kind, string> add = (at, who, text) => o.Add(new TalkLine { At = at ?? DateTime.MinValue, Who = who, Text = text, By = r.Ai });
             add(null, TalkLine.Kind.You, r.Text);
             if (m.SentAt != null) add(Clock.Date(m.SentAt), TalkLine.Kind.Sent, "Sent " + Clock.Time(m.SentAt, now));
-            foreach (var x in Messages(r)) add(Clock.Date(x.At), x.From == "agent" ? TalkLine.Kind.Agent : TalkLine.Kind.You, x.Text);
+            foreach (var x in Messages(r)) { add(Clock.Date(x.At), x.From == "agent" ? TalkLine.Kind.Agent : TalkLine.Kind.You, x.Text); o[o.Count - 1].By = x.By; }
             foreach (var q in s.Questions.Where(q => OwnerId(q, s) == r.NoteId))
             {
                 add(Clock.Date(q.Created), TalkLine.Kind.Agent, q.Text);

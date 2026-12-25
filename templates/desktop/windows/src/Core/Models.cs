@@ -94,6 +94,8 @@ namespace Telic
         public string DictationKey;      // the key that app listens for (same written form as point_key), pressed by the mic button
         public string CardText;          // "system" (default), "larger" or "largest"
         public string Appearance;        // "" (System, default), "light" or "dark"
+        public string Agent;             // the AI that does the work (an id of AgentLinks). null: Claude
+        public string AgentFolder;       // the project that another AI gets a copy of
         /// <summary>The mic button shows only when an app and a valid key are both set.</summary>
         public bool MicReady { get { return DictationEngine != null && DictationKey != null && Telic.PointKey.Parse(DictationKey) != null; } }
         public int Wait { get { return Math.Min(Math.Max(DebounceSeconds ?? 20, 1), 600); } }
@@ -112,6 +114,8 @@ namespace Telic
             if (DictationKey != null) d["dictation_key"] = DictationKey; else d.Remove("dictation_key");
             if (CardTextSize.Normalize(CardText) != "system") d["card_text"] = CardTextSize.Normalize(CardText); else d.Remove("card_text");
             if (AppearanceRule.Normalize(Appearance).Length > 0) d["appearance"] = Appearance; else d.Remove("appearance");
+            if (Agent != null) d["agent"] = Agent; else d.Remove("agent");
+            if (AgentFolder != null) d["agent_folder"] = AgentFolder; else d.Remove("agent_folder");
             Store.WriteAtomic(path, Json.Write(d));
         }
 
@@ -130,6 +134,8 @@ namespace Telic
             if (d.TryGetValue("dictation_key", out v)) s.DictationKey = v as string;
             if (d.TryGetValue("card_text", out v)) s.CardText = CardTextSize.Normalize(v as string);
             if (d.TryGetValue("appearance", out v)) s.Appearance = AppearanceRule.Normalize(v as string);
+            if (d.TryGetValue("agent", out v) && !string.IsNullOrEmpty(v as string) && (string)v != "claude") s.Agent = (string)v;
+            if (d.TryGetValue("agent_folder", out v)) s.AgentFolder = v as string;
             return s;
         }
     }

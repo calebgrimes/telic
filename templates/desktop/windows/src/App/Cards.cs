@@ -104,7 +104,7 @@ namespace Telic
     /// <summary>What one card says. A card is an agent message, a question, a done change, or a notice.</summary>
     class CardItem
     {
-        public string Key, Kind, Surface, NoteId = "", QuestionId, Word = "", Part = "", App = "", You = "", Text = "", Shot, Selector, Exe;
+        public string Key, Kind, Surface, NoteId = "", QuestionId, Word = "", Part = "", App = "", You = "", Text = "", Shot, Selector, Exe, Ai = "claude";      // Ai: who says it
         public IList<string> Choices = new List<string>();
         public Rect? StoredPx;
         public bool PicOnly;     // a Spot or an Area has no path to find again: its app is enough
@@ -147,7 +147,7 @@ namespace Telic
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
     }
 
-    /// <summary>The inside of a card: the picture, the name, the state badge, your note, Claude's words, then the choices and a reply bar.</summary>
+    /// <summary>The inside of a card: the picture, the name, the state badge, your note, the words of the AI, then the choices and a reply bar.</summary>
     class CardView : Panel
     {
         public readonly CardItem Item;
@@ -230,11 +230,11 @@ namespace Telic
                 right -= hide.Width; hide.Location = new Point(right, y + (th - hide.Height) / 2); right -= S(10);
                 hide.Click += (a, e) => { if (Dismissed != null) Dismissed(item); };
             }
-            string badge, ico, why; Color ink;
-            if (item.IsDone) { badge = "done"; ico = "done"; ink = Theme.Accent; why = "Done: Claude finished this change"; }
-            else if (asks) { badge = "asks"; ico = "asks"; ink = Theme.Agent; why = "Claude asks you a question"; }
+            string badge, ico, why, who = AgentLinks.Named(item.Ai).Name; Color ink;
+            if (item.IsDone) { badge = "done"; ico = "done"; ink = Theme.Accent; why = "Done: " + who + " finished this change"; }
+            else if (asks) { badge = "asks"; ico = "asks"; ink = Theme.Agent; why = who + " asks you a question"; }
             else if (notice) { badge = "notice"; ico = "noPicture"; ink = Theme.Agent; why = "Notice: something Telic wants you to know"; }
-            else { badge = "working"; ico = "working"; ink = Theme.Accent; why = "Working: Claude has this note"; }
+            else { badge = "working"; ico = "working"; ink = Theme.Accent; why = "Working: " + who + " has this note"; }
             var state = Button(ico, badge, ink, Theme.Over(ink, 0.16, Theme.Surface), why, badge); state.Font = Ui.F(12 * s, true); state.TabStop = false; state.AccessibleRole = AccessibleRole.StaticText;
             state.Fit(S(8), S(2), iw); right -= state.Width; state.Location = new Point(right, y + (th - state.Height) / 2);
 
@@ -254,7 +254,7 @@ namespace Telic
                 y += h + S(10);
             }
 
-            // Claude's words, beside the Telic mark; a long text scrolls
+            // the words of the AI, beside its mark; a long text scrolls
             int mx = notice ? m : m + S(27), mw = w - m - mx, full = TextHeight(item.Text, main, mw), mh = Math.Min(S(150), full);
             markY = notice ? -1 : y + S(3);
             Control words;
@@ -264,7 +264,7 @@ namespace Telic
                 Ui.Field(words); words.BackColor = Theme.Surface;
             }
             else words = Ui.Lbl(item.Text, 14 * s, false, Theme.Ink);
-            words.SetBounds(mx, y, mw, mh); Controls.Add(words); y += mh + S(10);
+            words.SetBounds(mx, y, mw, mh); Controls.Add(words); y += mh + S(10); if (!notice) Ui.Tip(words, who);
 
             if (asks && item.Choices.Count > 0)
             {
@@ -297,7 +297,7 @@ namespace Telic
                 }
                 sendB.BackColor = Theme.Field; if (gotB != null) gotB.BackColor = Theme.Field;
                 tb = new ReplyBox { Font = main, BorderStyle = BorderStyle.None, BackColor = Theme.Field, ForeColor = Theme.Ink, AccessibleName = "Reply", Hint = asks ? (item.Choices.Count == 0 ? "Your answer" : "Or type an answer") : item.IsDone ? "Not right? Reply" : "Reply" };
-                tb.SetBounds(m + S(31), mid - tb.PreferredHeight / 2, end - m - S(31), tb.PreferredHeight); Controls.Add(tb); Ui.Tip(tb, "Write back to Claude. Enter sends.");
+                tb.SetBounds(m + S(31), mid - tb.PreferredHeight / 2, end - m - S(31), tb.PreferredHeight); Controls.Add(tb); Ui.Tip(tb, "Write back to " + who + ". Enter sends.");
                 tb.TextChanged += (a, e) => { draft.Text = tb.Text; Buttons(); };
                 tb.KeyDown += (a, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Go(); } };
                 y += bar.Height + m;
@@ -310,7 +310,7 @@ namespace Telic
             Drag.Attach(this);
         }
 
-        static int TextHeight(string text, Font f, int width)
+        public static int TextHeight(string text, Font f, int width)
         {
             return TextRenderer.MeasureText(text, f, new Size(width, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Height + 4;
         }
@@ -333,7 +333,7 @@ namespace Telic
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e); var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            if (markY >= 0) RequestsForm.TelicMark(g, S(12), markY, s);
+            if (markY >= 0) RequestsForm.WorkerMark(g, Item.Ai, S(12), markY, s);
             if (bar.IsEmpty) return;
             float d = S(16); var r = new RectangleF(bar.X + 0.5f, bar.Y + 0.5f, bar.Width - 1, bar.Height - 1);
             using (var p = new GraphicsPath()) using (var b = new SolidBrush(Theme.Field)) using (var pen = new Pen(Theme.FieldEdge))

@@ -6,7 +6,7 @@ using System.Linq;
 namespace Telic
 {
     /// <summary>
-    /// The ported cases of the Mac tests (GeometryTests, PathRouteKeyTests, StoreTests, RequestsTests, JudgeTests, JudgeTwoTests, JudgeThreeTests) for the Windows core.
+    /// The ported cases of the Mac tests (GeometryTests, PathRouteKeyTests, StoreTests, RequestsTests, JudgeTests, JudgeTwoTests, JudgeThreeTests, AgentLinksTests) for the Windows core.
     /// Usage: TelicTests.exe [repo root]. Exit code 0 when every case passes, 1 when one fails.
     /// </summary>
     public static class CoreTests
@@ -36,8 +36,10 @@ namespace Telic
         public static int Main(string[] args)
         {
             try { Console.OutputEncoding = new System.Text.UTF8Encoding(false); } catch (Exception) { }
+            if (args.Length > 1 && args[0] == "--bot") return Bot(args);
+            if (Path.GetFileName(Me).ToLowerInvariant() == "git.exe") return Bot(new[] { "--bot", "tree", Path.Combine(Path.GetDirectoryName(Me), "pid.txt") });      // a git that gives no answer, with the real one as its child
             if (args.Length > 0) repoRoot = args[0];
-            Paths(); Parts(); Routing(); Keys(); Waiting(); Geometry(); StoreCases(); Overlay(); Look(); RequestCases();
+            Paths(); Parts(); Routing(); Keys(); Waiting(); Geometry(); StoreCases(); Overlay(); Look(); RequestCases(); OtherAi(); Links();
             Console.WriteLine((fail == 0 ? "\u2714 " : "\u2716 ") + pass + " passed, " + fail + " failed");
             return fail == 0 ? 0 : 1;
         }
@@ -637,6 +639,12 @@ namespace Telic
                 st.Appearance = ""; st.Save(f);
                 Check("settings: System leaves no appearance key", !Json.Obj(Json.Parse(File.ReadAllText(f))).ContainsKey("appearance"));
                 Check("settings: an unknown appearance is ignored", Settings.FromJson("{\"appearance\":\"sepia\"}").Appearance == "");
+                File.WriteAllText(f, "{\"kit_dir\":\"C:/kit\",\"agent\":\"gemini\",\"agent_folder\":\"C:\\\\Projects\\\\my-website\"}");
+                st = Settings.FromJson(File.ReadAllText(f)); st.Picture = false; st.Save(f); back = Settings.FromJson(File.ReadAllText(f));
+                Check("settings: a save of another setting keeps the AI and its project", back.Agent == "gemini" && back.AgentFolder == "C:\\Projects\\my-website" && !back.Picture);
+                st.Agent = null; st.Save(f); var o = Json.Obj(Json.Parse(File.ReadAllText(f)));
+                Check("settings: Claude leaves no agent key, and the project stays", !o.ContainsKey("agent") && Json.Str(o, "agent_folder") == "C:\\Projects\\my-website");
+                Check("settings: claude, an empty text and a number are Claude", new[] { "\"claude\"", "\"\"", "3" }.All(x => Settings.FromJson("{\"agent\":" + x + "}").Agent == null));
             }
             finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
         }
@@ -688,10 +696,10 @@ namespace Telic
             public void Quiet(Dictionary<string, object> n, string status, string sum) { if (status == "DONE") End(n); Write(Store.LedgerPath(Sf), Table(new[] { new[] { Id(n), status, sum } })); }
             /// <summary>The worker edits changes.md itself: no mark_done, so no entry in ends.json.</summary>
             public void Hand(Dictionary<string, object> n, string status, string sum = "x", bool look = true) { Write(Store.LedgerPath(Sf), Table(new[] { new[] { Id(n), status, sum } })); Stamp(); if (look) Look(); }
-            public void Says(Dictionary<string, object> n, string text, bool look = true)
+            public void Says(Dictionary<string, object> n, string text, bool look = true, string by = null)
             {
                 string path = Store.ThreadPath(Sf, Id(n)); var d = Store.ReadJson(path); var ms = d == null ? new List<object>() : Json.Arr(d["messages"]);
-                ms.Add(Json.Dict("id", "a" + ms.Count, "from", "agent", "text", text, "at", Clock.Iso(Now)));
+                var one = Json.Dict("id", "a" + ms.Count, "from", "agent", "text", text, "at", Clock.Iso(Now)); if (by != null) one["by"] = by; ms.Add(one);
                 Write(path, Json.Dict("note", Id(n), "messages", ms)); if (look) Look();
             }
             public void Asks(string point, string text = "Which one?", bool look = true)
@@ -1121,6 +1129,177 @@ namespace Telic
             {
                 Func<double, string> ago = s => Clock.Ago(Clock.Iso(d.Now.AddSeconds(-s)), d.Now); ok(ago(59) == "now" && ago(360) == "6 min" && ago(7200) == "2 h" && ago(200000).Length > 3, "age");
                 ok(Clock.Date("2027-01-15T08:00:00.250Z") == d.Now.AddMilliseconds(250) && Clock.Date("2027-01-15T09:00:00+01:00") == d.Now && Clock.Date("soon") == null && Clock.Date(null) == null, "forms");
+            });
+        }
+
+        // ---- the links of the AIs: AgentLinksTests of the Mac ----
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
+
+        /// <summary>This program in the place of an AI: TelicTests.exe --bot MODE ARGUMENTS. No real AI starts in a test.</summary>
+        static int Bot(string[] args)
+        {
+            string last = args[args.Length - 1];
+            switch (args[1])
+            {
+                case "good":      // what a good AI does: it finds the file and the word in the task, and writes the word
+                    var m = System.Text.RegularExpressions.Regex.Match(last, @"Write the file (.*) with only this text: (telic-[a-z0-9]+)");
+                    File.WriteAllText(m.Groups[1].Value, m.Groups[2].Value); return 0;
+                case "says": Console.WriteLine(last + "\nPlease sign in"); return 1;      // it says the word, and does not write it
+                case "echo": File.WriteAllText(args[2], Json.Write(Json.Dict("args", args.Skip(3).ToList(), "window", GetConsoleWindow() != IntPtr.Zero, "input", Console.In.ReadToEnd()))); return 0;
+                case "tree":      // a child that would live on when only this process ends
+                    using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Me, "--bot sleep x") { UseShellExecute = false })) File.WriteAllText(args[2], p.Id.ToString());
+                    break;
+            }
+            System.Threading.Thread.Sleep(30000); return 0;
+        }
+        static string Me { get { return System.Reflection.Assembly.GetExecutingAssembly().Location; } }
+
+        /// <summary>A folder for the two link files, and a work folder with a space in its name.</summary>
+        class LinkDir : IDisposable
+        {
+            public readonly string Dir = TempRoot(), Work;
+            public LinkDir() { Directory.CreateDirectory(Dir); Work = Path.Combine(Dir, "work here"); }
+            public void Dispose() { try { foreach (var f in Directory.GetFiles(Dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal); Directory.Delete(Dir, true); } catch (Exception) { } }      // git makes its files read-only
+            public string At(string name) { return Path.Combine(Dir, name); }
+            public void Link(string id, params string[] start) { File.WriteAllText(At("agents.json"), Json.Write(Json.Dict(id, Json.Dict("name", "Bot", "start", start.ToList())))); }
+            public AgentLink Bot(params string[] mode) { Link("bot", new[] { Me, "--bot" }.Concat(mode).Concat(new[] { "{brief}" }).ToArray()); return List().Last(); }
+            public List<AgentLink> List() { return AgentLinks.List(Dir); }
+            public string State(int i) { return AgentLinks.State(List()[i], Dir).ToString(); }
+            public string Run(AgentLink a, double limit = 20) { return new AgentLinks.Check().Run(a, Dir, Work, limit); }
+            public string Checks { get { return File.Exists(At("agent-checks.json")) ? File.ReadAllText(At("agent-checks.json")) : ""; } }
+        }
+
+        static bool Gone(string pidFile)
+        {
+            for (int i = 0; i < 50; i++) { try { using (var p = System.Diagnostics.Process.GetProcessById(int.Parse(File.ReadAllText(pidFile)))) if (p.HasExited) return true; } catch (ArgumentException) { return true; } System.Threading.Thread.Sleep(100); }
+            return false;
+        }
+
+        static void Links()
+        {
+            using (var l = new LinkDir())
+            {
+                Same("links: three AIs always", string.Join(",", l.List().Select(a => a.Id).ToArray()), "claude,codex,gemini");
+                File.WriteAllText(l.At("agents.json"), @"{""gemini"": {""name"": ""Gemini"", ""start"": [""C:\\ai\\agy.exe"", ""-p"", ""{brief}""]}, ""my-bot"": {""name"": ""My bot"", ""start"": [""\\\\server\\ai\\bot.exe"", ""{brief}""]}, ""claude"": {""name"": ""Fake"", ""start"": [""C:\\x.exe"", ""{brief}""]},
+                    ""rel"": {""start"": [""bot.exe"", ""{brief}""]}, ""drive"": {""start"": [""C:bot.exe"", ""{brief}""]}, ""unix"": {""start"": [""/opt/bot"", ""{brief}""]}, ""nobrief"": {""start"": [""C:\\x.exe"", ""-p""]}, ""number"": {""start"": [""C:\\x.exe"", 1, ""{brief}""]}, ""Bad Id"": {""start"": [""C:\\x.exe"", ""{brief}""]}}");
+                var a4 = l.List();
+                Same("links: a bad entry does not show, and an AI needs a full Windows path", string.Join(",", a4.Select(a => a.Id).ToArray()), "claude,codex,gemini,my-bot");
+                Check("links: nobody takes the place of Claude", a4[0].Name == "Claude" && a4[0].Start.Count == 0 && a4[2].Start.Count == 3);
+                Same("links: the states before a check", string.Join(",", Enumerable.Range(0, 4).Select(i => l.State(i)).ToArray()), "New,None,New,New");
+                Check("links: who gets the notes", a4[1].Company == "OpenAI" && a4[2].Company == "Google" && a4[3].Company == "My bot");
+                File.WriteAllText(l.At("agents.json"), "{broken"); Same("links: a damaged file gives the three AIs", l.List().Count, 3);
+            }
+            using (var l = new LinkDir())
+            {
+                // The text is JSON.stringify(start), as a Telic page writes it and as start_of in mcp/other_ai.py compares it: every byte counts.
+                l.Link("gemini", "C:\\Tools & Co\\Caf\u00e9\\agy.exe", "-p", "say \"<{brief}>\"", "it's");
+                Same("links: the command has every byte of JSON.stringify", l.List()[2].Command, "[\"C:\\\\Tools & Co\\\\Caf\u00e9\\\\agy.exe\",\"-p\",\"say \\\"<{brief}>\\\"\",\"it's\"]");
+                l.Link("gemini", "C:\\ai\\agy.exe", "-p", "{brief}");
+                File.WriteAllText(l.At("agent-checks.json"), @"{""gemini"": {""at"": 1798120000000, ""cmd"": ""[\""C:\\\\ai\\\\agy.exe\"",\""-p\"",\""{brief}\""]""}}");
+                Same("links: a check of a page counts here", l.State(2), "Linked " + Clock.Iso(new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(1798120000)));
+                l.Link("gemini", "C:\\ai\\agy.exe", "{brief}"); Same("links: until the command changes", l.State(2), "New");
+            }
+            using (var l = new LinkDir())
+            {
+                foreach (var name in new[] { "bot.cmd", "bot.BAT", "bot.cmd.", "bot.bat " })
+                {
+                    l.Link("bot", l.At(name), "{brief}"); File.WriteAllText(l.At("bot.cmd"), "echo x > \"%~dp0ran.txt\""); File.WriteAllText(l.At("bot.bat"), "echo x > \"%~dp0ran.txt\"");
+                    var b = l.List().Last(); Check("links: '" + name + "' shows with the reason, and it never starts", b.Id == "bot" && l.State(3) == "Failed " + AgentLinks.NotSafe && l.Run(b) == AgentLinks.NotSafe && !File.Exists(l.At("ran.txt")) && l.Checks == "");
+                }
+                foreach (var start in new[] { new[] { "C:\\Windows\\System32\\cmd.exe", "/c", "exit", "{brief}" }, new[] { "C:/Windows/System32/CMD", "/c", "exit", "{brief}" }, new[] { "C:\\Windows\\System32\\cmd.exe. ", "/c", "exit", "{brief}" }, new[] { Me, "--bot", "C:\\ai\\run.CMD", "{brief}" }, new[] { Me, "--bot", "run.bat. ", "{brief}" } })
+                {
+                    l.Link("bot", start); var b = l.List().Last();
+                    Check("links: '" + string.Join(" ", start.Select(x => x == Me ? "bot.exe" : x).ToArray()) + "' is refused too", l.State(3) == "Failed " + AgentLinks.NotSafe && l.Run(b) == AgentLinks.NotSafe && l.Checks == "");
+                }
+                foreach (var start in new[] { new[] { "C:\\cmd\\agy.exe", "{brief}" }, new[] { "C:\\ai\\mycmd.exe", "cmd", "{brief}" }, new[] { "C:\\ai\\agy.exe", "--no.cmd-file", "{brief}" } })
+                {
+                    l.Link("bot", start); Same("links: '" + string.Join(" ", start) + "' is not refused", l.State(3), "New");
+                }
+            }
+            using (var l = new LinkDir())
+            {
+                string bad = "a \"quoted\" word\nand a new line, C:\\folder\\"; var sent = new[] { bad, "", "C:\\end\\", "\\\\\"x\\\"", "plain", "%PATH% & <y> | ^z", "Caf\u00e9", "tab\tend \\\\" };
+                using (var r = new DirectRun(Me, new[] { "--bot", "echo", l.At("args.json") }.Concat(sent), l.Dir, l.At("log.txt"))) Check("start: the small program ends", r.Wait(20000));
+                var got = Json.Obj(Json.Parse(File.ReadAllText(l.At("args.json"))));
+                Same("start: quotes, a backslash at the end and a new line come back equal", string.Join("|", Json.Arr(got["args"]).Cast<string>().ToArray()), string.Join("|", sent));
+                Check("start: no console window, and an empty input", (bool)got["window"] == false && Json.Str(got, "input") == "");
+            }
+            using (var l = new LinkDir())
+            {
+                File.WriteAllText(l.At("agent-checks.json"), @"{""gemini"": {""at"": 1, ""cmd"": ""x""}}");
+                Same("check: the word in the file proves the link", l.Run(l.Bot("good")), ""); Check("check: linked, with the time of now", l.State(3).StartsWith("Linked " + DateTime.UtcNow.Year));
+                Check("check: the results of the other AIs stay", l.Checks.Contains("gemini") && l.Checks.Contains("bot"));
+                string why = l.Run(l.Bot("says")); Check("check: a word that it only says proves nothing", why != null && why.EndsWith("Please sign in") && why.Length <= 200 && l.State(3) == "Failed " + why);
+                l.Link("bot", l.At("gone.exe"), "{brief}"); why = l.Run(l.List().Last()); Check("check: a program that is not there gives the reason", why.Length > 0 && l.State(3) == "Failed " + why);
+            }
+            using (var l = new LinkDir())
+            {
+                Same("check: a slow AI ends", l.Run(l.Bot("tree", l.At("pid.txt")), 2), "It did not answer in time."); Check("check: its child ends too", Gone(l.At("pid.txt")));
+                File.Delete(l.At("agent-checks.json")); File.Delete(l.At("pid.txt"));
+                var c = new AgentLinks.Check(); var t = new System.Threading.Thread(() => { for (int i = 0; i < 100 && !File.Exists(l.At("pid.txt")); i++) System.Threading.Thread.Sleep(100); System.Threading.Thread.Sleep(200); c.Stop(); }); t.Start();
+                Check("check: a stop saves nothing", c.Run(l.Bot("tree", l.At("pid.txt")), l.Dir, l.Work, 25) == null && l.Checks == ""); t.Join(); Check("check: a stop ends the child too", Gone(l.At("pid.txt")));
+            }
+            if (repoRoot.Length > 0)
+            {
+                string doc = File.ReadAllText(Path.Combine(repoRoot, "docs", "link-an-agent.md")).Replace("\r\n", "\n"); int i = doc.IndexOf("```text\n") + 8;
+                Same("links: the instructions are the text of the doc", AgentLinks.Instructions, doc.Substring(i, doc.IndexOf("\n```", i) - i));
+            }
+            using (var l = new LinkDir())
+            {
+                string p = l.At("project"), sub = Path.Combine(p, "sub"); Directory.CreateDirectory(sub);
+                Check("folder: no git project is refused", AgentLinks.FolderProblem(p) != null && AgentLinks.FolderProblem(l.At("gone")) != null);
+                AgentLinks.Git(p, "init", "-q"); File.WriteAllText(Path.Combine(sub, "a.txt"), "x");
+                Check("folder: a project with no commit is refused", (AgentLinks.FolderProblem(p) ?? "").Contains("no files in a git commit"));
+                AgentLinks.Git(p, "add", "-A"); AgentLinks.Git(p, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-qm", "one");
+                Same("folder: the top of a project with a commit is good", AgentLinks.FolderProblem(p) ?? "", ""); Same("folder: also with a backslash at the end", AgentLinks.FolderProblem(p + "\\") ?? "", "");
+                Check("folder: a part of it, its .git folder, and the folder that holds it are refused", AgentLinks.FolderProblem(sub) != null && AgentLinks.FolderProblem(Path.Combine(p, ".git")) != null && AgentLinks.FolderProblem(l.Dir) != null);
+                AgentLinks.Git(p, "config", "filter.lfs.clean", "git-lfs clean -- %f"); AgentLinks.Git(p, "config", "filter.lfs.process", "git-lfs filter-process"); Same("folder: Git LFS is fine", AgentLinks.FolderProblem(p) ?? "", "");
+                AgentLinks.Git(p, "config", "filter.own.smudge", "./tool.sh"); Same("folder: a git filter of its own is refused", AgentLinks.FolderProblem(p), "The git settings for project have a filter (filter.own.smudge), so another AI cannot get a safe copy of it.");
+                AgentLinks.Git(p, "config", "--unset", "filter.own.smudge");
+                string path = Environment.GetEnvironmentVariable("PATH");
+                try { Environment.SetEnvironmentVariable("PATH", l.Dir); Check("folder: it says so when git is missing", (AgentLinks.FolderProblem(p) ?? "").StartsWith("Git is not on this computer"));
+                    Same("check: no Claude at all", AgentLinks.Check.NoClaude(), "Claude Code is not on this computer. Get it from Anthropic, then check again.");
+                    File.WriteAllText(l.At("claude.cmd"), ""); Same("check: a Claude from npm is a .cmd file", AgentLinks.Check.NoClaude(), "Claude Code is here as a .cmd file, and Telic needs its .exe file. Install the native version from Anthropic, then check again.");
+                    File.Copy(Me, l.At("git.exe")); AgentLinks.GitLimit = 3000; var clock = System.Diagnostics.Stopwatch.StartNew();
+                    Same("folder: a git that gives no answer ends, with the reason", AgentLinks.FolderProblem(p), "project did not answer in time. Look at its drive or the network, then choose the folder again.");
+                    Check("folder: it waits for one git command only, and that git and its child are gone", clock.ElapsedMilliseconds < 8000 && Gone(l.At("pid.txt")));
+                } finally { Environment.SetEnvironmentVariable("PATH", path); AgentLinks.GitLimit = 10000; }
+            }
+        }
+
+        static void OtherAi()
+        {
+            Case("a change of the AI rings for the notes that no worker took", (d, ok) =>
+            {
+                var n = d.Sent(); ok(d.Book.Unheard.Count == 0, "a worker has it");
+                var m = d.Note("Another one"); d.Add(m); ok(d.Book.Unheard.Count == 0, "it is not sent"); d.Send(); ok(d.Book.Unheard.SequenceEqual(new[] { Desk.Sf }), "sent, and nobody took it");
+                d.Book.Delete(d.Keys(m), d.Now); ok(d.Book.Unheard.Count == 0, "deleted"); d.Book.UndoLast(); ok(d.Book.Unheard.Count == 1, "undone");
+                d.Write(d.Store.CollectedPath(Desk.Sf), "{broken"); ok(d.Book.Unheard.Count == 0, "a damaged file: it can be any note");
+            });
+            Case("a request and its messages name the AI that has it", (d, ok) =>
+            {
+                Dictionary<string, object> n = d.Sent(), m = d.Sent("Another one"); string f = d.Store.OtherPath(Desk.Sf); ok(d.At(n).Ai == "claude", "Claude");
+                d.Write(f, Json.Dict(Desk.Id(n), Json.Dict("agent", "gemini", "todo", "run"))); d.Look(); d.Says(n, "Done in a copy", by: "gemini"); ok(d.At(n).Ai == "gemini" && d.At(m).Ai == "claude", "Gemini");
+                d.Write(f, "{broken"); d.Look(); ok(d.At(n).Ai == "gemini", "a damaged file keeps what was read");
+                d.Write(f, Json.Dict(Desk.Id(n), Json.Dict("agent", "gemini", "todo", "", "claude", true))); d.Wait(1); d.Says(n, "I checked it"); ok(d.At(n).Ai == "claude", "Claude checks it now");
+                ok(string.Join(",", d.Book.Talk(d.At(n), d.Now).Where(l => l.Who == TalkLine.Kind.Agent).Select(l => l.By).ToArray()) == "gemini,claude", "who wrote each message");
+                ok(AgentLinks.Named("gemini").Name == "Gemini" && AgentLinks.Named("gone-bot").Name == "gone-bot", "a link that is gone");
+            });
+            Case("an answer on the card of another AI rings it, and so does Undo of a delete", (d, ok) =>
+            {
+                var n = d.Sent(); string f = d.Store.OtherPath(Desk.Sf); d.Rings(); Action ask = () => { d.Asks(Desk.Id(n), "Put it in?"); };
+                ask(); d.Book.Choose(d.At(n), d.Book.Question(d.At(n)), "A", d.Now); ok(d.Rings() == "", "Claude's own process waits for it");
+                ask(); d.Book.Reply(d.Key(n), "A", "q-1", d.Now); ok(d.Rings() == "", "the same for typed words"); d.Book.Delete(d.Keys(n), d.Now); d.Book.UndoLast(); ok(d.Rings() == "", "Claude has it still");
+                d.Write(f, Json.Dict(Desk.Id(n), Json.Dict("agent", "gemini", "todo", ""))); d.Look();
+                ask(); d.Book.Choose(d.At(n), d.Book.Question(d.At(n)), "A", d.Now); ok(d.Rings() == Desk.Sf, "a choice"); ask(); d.Book.Reply(d.Key(n), "A", "q-1", d.Now); ok(d.Rings() == Desk.Sf, "typed words");
+                d.Book.Delete(d.Keys(n), d.Now); d.Rings(); d.Book.UndoLast(); ok(d.Rings() == Desk.Sf, "undo");
+            });
+            Case("work of another AI that stopped in the middle rings", (d, ok) =>
+            {
+                var n = d.Sent(); string f = d.Store.OtherPath(Desk.Sf); ok(d.Book.Stalled.Count == 0, "no other AI");
+                d.Write(f, Json.Dict(Desk.Id(n), Json.Dict("agent", "gemini", "todo", ""))); ok(d.Book.Stalled.Count == 0, "it waits for the person");
+                d.Write(f, Json.Dict(Desk.Id(n), Json.Dict("agent", "gemini", "todo", "put"))); ok(d.Book.Stalled.SequenceEqual(new[] { Desk.Sf }), "something is not done");
+                d.Write(f, "{broken"); ok(d.Book.Stalled.Count == 0, "a damaged file");
             });
         }
 

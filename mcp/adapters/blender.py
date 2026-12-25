@@ -11,7 +11,7 @@ One change: collect adds a row "WORKING" to changes.md for each new note. The ad
 """
 import re
 
-from . import write_atomic
+from . import patient, write_atomic
 from .website import Website, cell
 
 # The same text is LEDGER_SEED in templates/blender/telic.py (the add-on cannot import this file).
@@ -44,7 +44,7 @@ class Blender(Website):
     def add_working_rows(self, notes):
         """One row '| id | parts: "text" | WORKING | |' for each note that has no row yet. The file is written whole."""
         try:
-            text = self.ledger.read_text()
+            text = patient(self.ledger.read_text)
         except OSError:
             text = LEDGER_SEED
         if not re.search(r"^##\s+Rows", text, re.I | re.M):

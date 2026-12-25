@@ -15,7 +15,7 @@ import sys
 import time
 from datetime import datetime
 
-from . import Adapter, ToolError, now_iso, unknown_box, write_atomic
+from . import Adapter, ToolError, now_iso, patient, unknown_box, write_atomic
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "protocol"))
 import conformance  # noqa: E402  (the note rules: id form, size, unknown fields, safe resend)
@@ -65,7 +65,7 @@ class Website(Adapter):
     def rows(self):
         """[(line index, [cells])] of the table under '## Rows', and all lines."""
         try:
-            lines = self.ledger.read_text().split("\n")
+            lines = patient(self.ledger.read_text).split("\n")
         except OSError:
             raise ToolError(f"There is no changes.md in {self.s['project']}.")
         rows, on = [], False
@@ -109,8 +109,8 @@ class Website(Adapter):
         if not f.is_file():
             return self.collect_rows()
         try:
-            saved = json.loads(f.read_text())["notes"]
-            seen = set(json.loads((self.kit / "collected.json").read_text())["ids"]) if (self.kit / "collected.json").is_file() else set()
+            saved = json.loads(patient(f.read_text))["notes"]
+            seen = set(json.loads(patient((self.kit / "collected.json").read_text))["ids"]) if (self.kit / "collected.json").is_file() else set()
         except (OSError, ValueError, KeyError, TypeError):
             raise ToolError(f"{f} or collected.json is damaged. Ask the person to open the review page again.")
         saved, rejected = conformance.merge_notes([], saved)
@@ -168,7 +168,7 @@ class Website(Adapter):
         end = time.time() + wait
         while True:
             try:
-                got = json.loads(path.read_text())
+                got = json.loads(patient(path.read_text))
             except (OSError, ValueError):
                 got = {}
             if got.get("answer") is not None:
@@ -180,7 +180,7 @@ class Website(Adapter):
 
     def seen(self):
         try:
-            return set((self.askdir / ".seen").read_text().split())
+            return set(patient((self.askdir / ".seen").read_text).split())
         except OSError:
             return set()
 
@@ -194,7 +194,7 @@ class Website(Adapter):
 
     def read_thread(self, f, note_id):
         try:
-            d = json.loads(f.read_text()) if f.is_file() else {"note": note_id, "messages": []}
+            d = json.loads(patient(f.read_text)) if f.is_file() else {"note": note_id, "messages": []}
             if not isinstance(d, dict) or not isinstance(d.get("messages"), list):
                 raise TypeError
         except (OSError, ValueError, TypeError):
@@ -207,7 +207,7 @@ class Website(Adapter):
         rename, and its message is then lost; upgrade to a lock file if that shows up."""
         text = text.strip()
         try:
-            ids = {str(n.get("id")) for n in json.loads((self.kit / "notes.json").read_text())["notes"] if isinstance(n, dict)}
+            ids = {str(n.get("id")) for n in json.loads(patient((self.kit / "notes.json").read_text))["notes"] if isinstance(n, dict)}
         except (OSError, ValueError, KeyError, TypeError):
             ids = set()
         thread_ok(ids, note_id, text)
@@ -223,13 +223,13 @@ class Website(Adapter):
     def replies(self):
         """The person's thread messages not read yet, once each, as {kind: "reply", note_id, text, at, id}. Unreadable files are skipped."""
         seen_f = self.threads / ".seen"
-        seen = set(seen_f.read_text().split()) if seen_f.is_file() else set()
+        seen = set(patient(seen_f.read_text).split()) if seen_f.is_file() else set()
         new = []
         for f in sorted(self.threads.glob("*.json")) if self.threads.is_dir() else []:
             if f.stem in self.held:
                 continue
             try:
-                msgs = json.loads(f.read_text())["messages"]
+                msgs = json.loads(patient(f.read_text))["messages"]
             except (OSError, ValueError, KeyError, TypeError):
                 continue
             for m in msgs if isinstance(msgs, list) else []:
@@ -245,7 +245,7 @@ class Website(Adapter):
         old, new = self.seen(), []
         for p in sorted(self.askdir.glob("*.json")) if self.askdir.is_dir() else []:
             try:
-                q = json.loads(p.read_text())
+                q = json.loads(patient(p.read_text))
             except (OSError, ValueError):
                 continue
             if isinstance(q, dict) and q.get("answer") is not None and p.stem not in old:

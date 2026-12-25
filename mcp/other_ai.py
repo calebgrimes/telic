@@ -26,10 +26,11 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "scripts")]
 import doorbell  # noqa: E402
-from adapters import ToolError, write_atomic  # noqa: E402
+from adapters import ToolError, patient, remove, write_atomic  # noqa: E402
 from adapters.desktop import desktop_dir, locked  # noqa: E402
 
 LIMIT = 1800  # seconds for one note
+ROOM = 30000  # characters for the brief: Windows takes 32,767 for the whole command
 YES, NO = "Put it in", "No, leave it out"
 NAMES = {"codex": "Codex", "gemini": "Gemini"}
 
@@ -44,7 +45,7 @@ def work_dir(s):
 
 def read_json(f):
     try:
-        d = json.loads(pathlib.Path(f).read_text(encoding="utf-8"))
+        d = json.loads(patient(lambda: pathlib.Path(f).read_text(encoding="utf-8-sig")))  # PowerShell 5 writes a BOM
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -68,6 +69,9 @@ def start_of(agent):
     ok = isinstance(start, list) and len(start) > 1 and all(isinstance(x, str) and x for x in start) and os.path.isabs(start[0]) and any("{brief}" in x for x in start)
     if not ok or not isinstance(c, dict) or c.get("why") or c.get("cmd") != json.dumps(start, separators=(",", ":"), ensure_ascii=False):
         raise ToolError(f"{name_of(agent)} is not linked, or its link is not checked. Open Settings in Telic Desktop and click the AI at the top.")
+    # cmd.exe can run a part of the note as a command, and Windows also uses it for a .cmd file. It drops dots and spaces at the end of a name
+    if re.search(r"(^|[\\/])cmd(\.exe)?[. ]*$", start[0], re.I) or any(re.search(r"\.(cmd|bat)[. ]*$", x, re.I) for x in start):
+        raise ToolError(f"The link of {name_of(agent)} starts cmd.exe, or a .cmd or .bat file, and that is not safe. Link its .exe file.")
     return start
 
 
@@ -239,7 +243,8 @@ def _take(s, ad, config):
             bad = e
     if any(j.get("todo") for j in jobs.all().values()):  # also with a bad link: a yes needs no AI
         log = open(ad.kit / "other.log", "ab")
-        flags = {"creationflags": 0x00000008 | 0x00000200} if os.name == "nt" else {"start_new_session": True}  # detached
+        # On Windows: no console window, also not for git and the AI, which take the console of this process
+        flags = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
         subprocess.Popen([sys.executable, str(HERE / "other_ai.py"), "--run", s["id"], *(["--config", str(config)] if config else [])],
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, **flags)
     left = ad.new_notes()
@@ -266,7 +271,7 @@ def brief(ad, nid, home, files):
         st = p.get("state") if isinstance(p.get("state"), dict) else {}
         parts.append("- " + ", ".join(f"{k}: {v}" for k, v in (("part", p.get("name")), ("kind", p.get("kind")), ("app", st.get("app")), ("window", st.get("window")), ("page", st.get("url")), ("text", p.get("text"))) if v))
     talk = [f"{'You' if m.get('from') == 'agent' else 'The person'}: {m.get('text')}" for m in d["thread"] if isinstance(m, dict)]
-    return "\n".join([
+    text = lambda: "\n".join([
         f"No person can approve a step while you run. Use only your file tools, only on files in {home}. Do not run shell commands and do not open files outside that folder: that can end your turn.", "",
         "A person pointed at a part of an app on the screen and wrote this note:", "", str(note.get("text")), "", "What they pointed at:", *parts,
         *(["", "Pictures of it: " + ", ".join(pics)] if pics else []), *(["", "What was said after that:", *talk] if talk else []), "",
@@ -276,6 +281,11 @@ def brief(ad, nid, home, files):
         f"3. Then write {home / 'answer.json'} with only this: {{\"status\": \"READY\", \"text\": \"...\"}}. The text says in one or two short sentences what you changed, or it is your answer. Another check follows before the change goes in.",
         "   If the note does not belong to this project, or if you cannot do it, use the status FAILED and say why.",
         "   If you must ask the person, use the status ASK, and make the text one short question that ends with a question mark."])
+    cut = False
+    while len(talk) > 1 + cut and len(subprocess.list2cmdline([text()])) > ROOM:  # the oldest messages stay out
+        talk[:1 + cut] = ["(Older messages are left out here.)"]
+        cut = True
+    return text()
 
 
 def run_note(ad, s, jobs, nid, j):
@@ -287,10 +297,13 @@ def run_note(ad, s, jobs, nid, j):
     branch = j.get("branch") if j.get("base") else on_branch(folder)
 
     def clear():
-        git(folder, "worktree", "remove", "--force", str(files), check=False)
-        shutil.rmtree(home, ignore_errors=True)
+        remove(home)  # not "git worktree remove": on Windows it can follow a folder link that the AI made, and delete the files there
         git(folder, "worktree", "prune", check=False)
     clear()
+    while home.exists():  # Windows keeps a folder that a program of the AI still uses
+        home = home.with_name(home.name + "-")
+        files = home / "files"
+        clear()
     close_ask(ad, jobs, nid)
     home.mkdir(parents=True)
     try:
@@ -308,7 +321,7 @@ def run_note(ad, s, jobs, nid, j):
             if cut:
                 for sig in (15, 9):  # an AI that does not listen must not hold the next notes
                     with contextlib.suppress(OSError):
-                        os.killpg(p.pid, sig) if os.name != "nt" else p.kill()
+                        os.killpg(p.pid, sig) if os.name != "nt" else subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
                     with contextlib.suppress(subprocess.TimeoutExpired):
                         p.wait(5)
         if cut == "dropped" or nid in dropped(ad):
@@ -364,6 +377,8 @@ def check(ad, s, jobs, nid, folder, base, commit, who, turn):
     """Nobody's change goes in without a second look: Claude, or the person."""
     if doorbell.find_claude():
         import server
+        said = lambda: sum(1 for m in read_json(ad.threads / f"{nid}.json").get("messages") or [] if isinstance(m, dict) and m.get("from") == "person")
+        before = said()
         if not jobs.give(ad, nid, turn):
             return  # the person wrote again just now: the AI goes on
         try:
@@ -371,6 +386,7 @@ def check(ad, s, jobs, nid, folder, base, commit, who, turn):
             got = server.send_on(s, t, [nid], f"{who} already made this change in a copy: commit {commit} of this repository (see it with: git diff {base} {commit}). You check it and put it in. Take only the difference between those two commits, and only what the note asks for, "
                            "and correct a small fault. If you cannot, or if it adds a script from another site, set the row to FAILED and say why in the thread. Then do your usual steps to the end")
             if got.get("action") == "queued":  # a busy worker (Windows): this process must stay until the line is sent
+                ad.record_forward([nid], t["project"], t["worker"])  # now, so a reply in that time goes to this worker too
                 got = {"action": doorbell.wait_queued()[-1][0]}
             if got.get("action") in ("unreached", "held", "error"):
                 raise ToolError("its worker did not take the line")
@@ -381,7 +397,8 @@ def check(ad, s, jobs, nid, folder, base, commit, who, turn):
             print("Claude did not get it:", e, flush=True)
             with locked(ad.kit / "other.take"):
                 jobs.set(nid, claude=False, giving=False)
-                if ad.take_replies([nid]):  # a reply came for Claude in that time
+                ad.drop_forward(nid)
+                if ad.take_replies([nid]) or said() > before:  # a reply came for Claude in that time
                     jobs.set(nid, todo="run")
                     return
     changed = git(folder, "diff", "--name-only", base, commit).stdout.split("\n")[:-1]
@@ -428,6 +445,7 @@ def work(surfaces, s, ad):
                     ch = choice()
                     if j.get("giving"):  # this process holds other.run, so the one that gave it to Claude stopped in the middle
                         j = jobs.set(nid, claude=False, giving=False)
+                        ad.drop_forward(nid)  # else a reply or a yes goes to a Claude worker that never got the note
                     if j.get("claude"):
                         pass
                     elif nid in dropped(ad):
