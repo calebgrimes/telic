@@ -79,17 +79,17 @@ Your Settings are the same in every Telic page: the Point key, Word labels, App 
 - **A browser tab cannot read files.** There, Settings use the browser's own storage, which may be kept apart for each artifact. Set the key in the plugin settings, so each new page starts with it.
 
 ## Choose the AI that does the work
-Claude is the start choice. You can choose Codex, Gemini, or any AI that you [link](docs/link-an-agent.md). Open Settings and click the AI in the top row. **Check link** proves the link. Telic signs nobody in: you sign in to each AI in its own app. This works in your app, Site Review, the embedded block, and Telic Desktop for the Mac.
+Claude is the start choice. You can choose Codex, Gemini, or any AI that you [link](docs/link-an-agent.md). Open Settings and click the AI in the top row. **Check link** proves the link. Telic signs nobody in: you sign in to each AI in its own app. This works in your app, Site Review, the embedded block, and Telic Desktop for the Mac and for Windows.
 
 ![The page of the AI in Telic Desktop, in light and dark, with sample data: Gemini is linked and does the work. Three rows say what goes to Google: your notes and replies, the picture of the part, and a copy of one project. Claude checks each change](docs/images/desktop-choose-ai.png)
 
 - **Another AI works in a copy.** Claude checks each change before it goes in. Your app, Site Review and the embedded block need Claude for this step.
-- **In Telic Desktop you pick ONE project.** A folder with many projects is refused. With no Claude on the Mac, a card asks you before a change goes in.
+- **In Telic Desktop you pick ONE project.** A folder with many projects is refused. With no Claude on the computer, a card asks you before a change goes in.
 - **From Telic Desktop, this goes to the AI's company, on your own account:** your notes and replies (with the app, window, page address and text of the part), the picture of the part, and every file of the project's last commit.
 - **From a page:** your notes and replies, and a copy of the page. Site Review sends every file of the site's last commit.
 - **Do not use another AI on a project or a site with private client files, unless you want them to go to that company.**
 - **A review page made before version 0.35.1:** use only Claude there, or make the page again. The older page tells Claude to run git in the folder where the other AI worked, and that is not safe.
-- **Limits:** Gemini was tested in small test projects. Codex was not tested. Telic Desktop for Windows does not have this screen yet.
+- **Limits:** Gemini was tested in small test projects. Codex was not tested. On Windows, only a made-up AI was tested, not a real one, and a link must start an `.exe` file.
 
 ## Review a website
 Use the same loop on a whole static website, not only on an app.
@@ -189,7 +189,7 @@ The icons are path data in [`templates/desktop/icons.json`](templates/desktop/ic
 
 | Spec | Telic Desktop for the Mac |
 |---|---|
-| Version | 0.35.2 when you build it from the repo. The download is 0.30.22: it has none of the newer features (no new Requests panel, no choice of the AI) |
+| Version | 0.36.0 when you build it from the repo. The download is 0.30.22: it has none of the newer features (no new Requests panel, no choice of the AI) |
 | Runs on | macOS 14 (Sonoma) or newer, Apple silicon and Intel. The Intel part was tested only through Rosetta on an Apple silicon Mac |
 | Signature | Signed with the project's own key, not notarized by Apple. macOS blocks the first open |
 | Size | About 6 MB, one menu bar app, no Dock icon |
@@ -219,7 +219,7 @@ Run `claude` once in that folder and accept the trust question. The app also nee
 - **Build it:** `cd templates/desktop/mac && swift build`. `scripts/make-app.sh` makes `.build/Telic Desktop.app`. It installs nothing and adds no login item. Run `scripts/make-signing-key.sh` once per Mac, so a rebuild keeps the permission switches.
 - **Routes:** `~/.config/telic/desktop/routes.json` says which app goes to which surface (by bundle id, window title or localhost port). An app with no route goes to the surface `desktop`. Add a surface with adapter `desktop` to `~/.config/telic/surfaces.json` (see `mcp/surfaces.example.json`).
 - **Pictures for a review:** `TelicDesktop --panels-png DIR` draws every panel in light and dark, with sample data and no permission.
-- **Windows:** a Windows build exists. See [templates/desktop/windows/README.md](templates/desktop/windows/README.md). In `templates/desktop/windows`, run `build.cmd`. It writes `build\TelicDesktop.exe`. It has the Requests panel of the Mac build. Limits: it does not have the levels for each app, the screen to choose the AI, or the Point key that turns on an app's own picker. The automatic start of the AI worker is not proven on Windows (see "Known gaps" in the Windows README). The design is in `protocol/desktop.md` (UI Automation and a topmost layered window).
+- **Windows:** a Windows build exists. See [templates/desktop/windows/README.md](templates/desktop/windows/README.md). In `templates/desktop/windows`, run `build.cmd`. It writes `build\TelicDesktop.exe`. It has the Requests panel of the Mac build and the screen to choose the AI. Limits: it does not have the levels for each app or the Point key that turns on an app's own picker. The automatic start of the AI worker is not proven on Windows (see "Known gaps" in the Windows README). The design is in `protocol/desktop.md` (UI Automation and a topmost layered window).
 - **Check it:** `cd templates/desktop/mac && swift test`, `python3 mcp/selftest.py`, `python3 mcp/other_selftest.py`, `python3 protocol/conformance.py protocol/examples/desktop`.
 
 ## Artifact or Mac app?

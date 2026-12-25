@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.36.0 (2026-12-24)
+Telic Desktop for Windows gets the screen to choose the AI. It has the same design and the same rules as the Mac app (0.35.0).
+- **The top row of Settings shows who does the work (Windows).** It opens the list of the AIs, the page of each one, Check link, and the three rows that say what leaves the computer. The choice of the project uses the folder window of Windows.
+- **Requests, conversations, cards and the tray message show the name of the AI that has the note (Windows).**
+- **A link on Windows must start an `.exe` file.** Telic refuses `cmd.exe` and each `.cmd` or `.bat` file, because `cmd.exe` can run a part of a note as a command. The link instructions have a new line for Windows, on every page and in the Mac app too.
+- **The clean-up of a copy never follows a folder link (Windows).** Before, git could delete the files behind a folder link that the AI made in its copy.
+- **A reply finds the right AI (Mac and Windows).** A reply that comes while the change waits for a busy Claude worker goes to that worker. After a stop in the middle, a reply or a yes goes to the AI that has the note.
+- **Repairs for the work of another AI:** a very long conversation goes without its oldest messages (Mac and Windows), so that it fits in one Windows command. On Windows, a file that another program reads, a read-only file, or a copy that a program still uses does not stop the work. Two processes that write the hand-off list lose nothing.
+- **The Mac app refuses a project with a git filter of its own when you choose it.** Before, only the worker refused it, later.
+- **Claude is found in its own folder (Windows),** also when it is not in PATH.
+- **Limits.** On Windows, the full path from the note to the change ran with a made-up AI only: no real AI, and not the check by Claude. Nobody used the new screen with a real mouse or a screen reader yet. If a Claude worker stays busy for more than 15 minutes and you reply in that time, Claude and the other AI can both work on that note.
+- Checks: `mcp/other_selftest.py` (46 checks, 3 of the planted faults only on Windows), and the Windows unit cases and `--requests-check`.
+
 ## 0.35.2 (2026-12-24)
 - **The second note reaches the worker (Windows).** A worker whose turn has ended gets the next note at once, in the same session. Before, the note was lost: Claude Code on Windows shows such a worker as "done" or "idle", and the wake took it for busy.
 - **A busy worker (Windows):** the wake stays until the turn ends and then sends the line. If the turn does not end in 15 minutes, the wake ends with an error that the app shows. A line that the worker's own tools queued goes too, after their session has ended. If it cannot go, a handed-off note shows FAILED with the reason, and a reply on it tries again.
