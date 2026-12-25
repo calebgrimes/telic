@@ -11,11 +11,16 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from adapters import patient, remove
+
 KIT = pathlib.Path(__file__).resolve().parent.parent
+read = lambda f: patient(lambda: f.read_text(encoding="utf-8"))  # Windows can refuse a read while the kit replaces the file
 # The fake AI does what the note says: "write X", "ask", "words", "fail", "stop" or "slow".
+# It deletes .git before it writes a new one: git hides that file on Windows, and Windows does not open a hidden file to write it over.
 AI = r'''
 import json, os, pathlib, re, sys, time
 b = sys.argv[1]; home = pathlib.Path.cwd(); files = home / "files"; note = b.split("wrote this note:\n\n")[1].split("\n")[0]
@@ -24,7 +29,8 @@ said = lambda s, t: (home / "answer.json").write_text(json.dumps({"status": s, "
 if note == "slow": time.sleep(3); open(os.environ["AI_LOG"] + ".end", "a").write("x")
 if "The person: use navy" in b: (files / "a.txt").write_text("navy\n"); said("READY", "Navy now.")
 elif note.startswith("write") or note == "slow": (files / "a.txt").write_text(note + "\n"); said("READY", "I changed the text.")
-elif note == "touch git": (files / ".git").write_text("changed\n"); said("READY", "Done.")
+elif note == "touch git": (files / ".git").unlink(); (files / ".git").write_text("changed\n"); said("READY", "Done.")
+elif note == "read-only": (files / "a.txt").write_text("x"); (files / ".git").unlink(); os.chmod(files / "a.txt", 0o444)
 elif note == "ask": said("ASK", "Which blue?")
 elif note == "words": said("READY", "It is bold already.")
 elif note == "fail": said("FAILED", "This is not in the project.")
@@ -53,7 +59,8 @@ class Bench:
         (self.t / "surfaces.json").write_text(json.dumps({"surfaces": [{"id": "desktop", "name": "Desktop", "adapter": "desktop", "worker": "Desktop change", "project": str(self.t / "many")}]}))
         self.notes = []
         env = {k: v for k, v in os.environ.items() if k in ("PATH", "TMPDIR", "SYSTEMROOT", "TEMP")}
-        self.env = {**env, "HOME": str(self.t / "home"), "TELIC_DESKTOP_DIR": str(self.t / "desktop"), "TELIC_AGENTS_DIR": str(self.t / "links"), "TELIC_AI_WORK": str(self.t / "work"), "AI_LOG": str(self.t / "ai.log")}
+        # Windows takes the home folder from USERPROFILE, not from HOME: with none of them, no ring can start. PYTHONUTF8: as the app starts it
+        self.env = {**env, "HOME": str(self.t / "home"), "USERPROFILE": str(self.t / "home"), "PYTHONUTF8": "1", "TELIC_DESKTOP_DIR": str(self.t / "desktop"), "TELIC_AGENTS_DIR": str(self.t / "links"), "TELIC_AI_WORK": str(self.t / "work"), "AI_LOG": str(self.t / "ai.log")}
 
     def sh(self, *a):
         return subprocess.run(a, cwd=self.p, capture_output=True, text=True, check=True).stdout.strip()
@@ -74,8 +81,16 @@ class Bench:
         return f"import sys, json; sys.path[:0] = [{str(self.kit / 'mcp')!r}, {str(self.kit / 'scripts')!r}]; import doorbell, server; server.sys.argv = ['server.py'] + sys.argv[1:]; server.main()"
 
     def ring(self, *more):
-        r = subprocess.run([sys.executable, "-c", self.code(), "--config", str(self.t / "surfaces.json"), "--wake", "desktop", *more], capture_output=True, text=True, env=self.env)
+        r = subprocess.run([sys.executable, "-c", self.code(), "--config", str(self.t / "surfaces.json"), "--wake", "desktop", *more], capture_output=True, text=True, encoding="utf-8", env=self.env)
         return r.stdout.strip() + r.stderr.strip()[-600:]
+
+    def begin(self):
+        """Ring, and wait until the AI works on the note "slow". Another note can go first, and a slow computer needs more than a fixed time."""
+        slow = lambda: sum(1 for x in self.runs() if x["note"] == "slow")
+        n, end = slow(), time.time() + 15
+        self.ring()
+        while slow() == n and time.time() < end:
+            time.sleep(0.1)
 
     def idle(self, secs=25):
         end = time.time() + secs
@@ -88,25 +103,25 @@ class Bench:
 
     def jobs(self):
         f = self.store / ".kit" / "other.json"
-        return json.loads(f.read_text()) if f.is_file() else {}
+        return json.loads(read(f)) if f.is_file() else {}
 
     def row(self, nid):
         f = self.store / "changes.md"
-        return next((l.split("|")[3].strip() for l in f.read_text().split("\n") if l.startswith(f"| {nid} |")), "") if f.is_file() else ""
+        return next((l.split("|")[3].strip() for l in read(f).split("\n") if l.startswith(f"| {nid} |")), "") if f.is_file() else ""
 
     def said(self, nid):
         f = self.store / ".kit" / "threads" / f"{nid}.json"
-        return [m["text"] for m in json.loads(f.read_text())["messages"] if m["from"] == "agent"] if f.is_file() else []
+        return [m["text"] for m in json.loads(read(f))["messages"] if m["from"] == "agent"] if f.is_file() else []
 
     def reply(self, nid, text):
         f = self.store / ".kit" / "threads" / f"{nid}.json"
-        d = json.loads(f.read_text()) if f.is_file() else {"note": nid, "messages": []}
+        d = json.loads(read(f)) if f.is_file() else {"note": nid, "messages": []}
         d["messages"].append({"id": f"p{time.time_ns()}", "from": "person", "text": text, "at": "2026-12-24T10:05:00Z"})
         f.parent.mkdir(exist_ok=True)
         f.write_text(json.dumps(d))
 
     def ask(self):
-        return [(p, json.loads(p.read_text())) for p in sorted((self.store / "ask").glob("*.json"))] if (self.store / "ask").is_dir() else []
+        return [(p, json.loads(read(p))) for p in sorted((self.store / "ask").glob("*.json"))] if (self.store / "ask").is_dir() else []
 
     def answer(self, text):
         for p, q in [x for x in self.ask() if x[1].get("answer") is None][-1:]:  # with a guard out, there can be no card
@@ -121,7 +136,8 @@ class Bench:
 
 
 NO_CLAUDE = ("scripts/doorbell.py", "def find_claude(", "def find_claude(*a, **k):\n    return None\n\n\ndef find_claude_real(")
-CLAUDE = ("scripts/doorbell.py", "def find_claude(", "def find_claude(*a, **k):\n    return '/fake/claude'\n\n\ndef find_claude_real(")
+# No such file. With .py, Python starts it on Windows and ends with an error, as zsh does on a Mac. Without .py, no process starts at all.
+CLAUDE = ("scripts/doorbell.py", "def find_claude(", "def find_claude(*a, **k):\n    return '/fake/claude.py'\n\n\ndef find_claude_real(")
 SEND = ("mcp/server.py", "def send_on(s, t, ids, why, start=True):", "def send_on(s, t, ids, why, start=True):\n    open(os.environ['AI_LOG'] + '.claude', 'a').write(json.dumps([t['project'], ids, why]) + '\\n')\n    return {'action': 'sent'}\n\n\ndef send_on_real(s, t, ids, why, start=True):")
 
 
@@ -130,10 +146,10 @@ def copy_kit(*patches):
     for f in ("mcp", "scripts", "protocol", ".claude-plugin"):
         shutil.copytree(KIT / f, d / f, ignore=shutil.ignore_patterns("__pycache__"))
     for f, a, b in patches:
-        t = (d / f).read_text()
+        t = (d / f).read_text(encoding="utf-8")
         if t.count(a) != 1:
             raise SystemExit(f"✖ FAIL break not found once: {a}")
-        (d / f).write_text(t.replace(a, b))
+        (d / f).write_text(t.replace(a, b), encoding="utf-8")
     return d
 
 
@@ -186,8 +202,7 @@ def one_note(ok, k, kc, kh):
     ok("a change never writes over work that the person did not commit", b.text() == "the person works here" and b.row("n7") == "FAILED" and "did not go in" in "".join(b.said("n7")[-1:]))
     b.sh("git", "checkout", "--", "a.txt")
     b.note("n8", "slow")
-    b.ring()
-    time.sleep(1.5)
+    b.begin()
     b.note("n9", "write nine")
     b.reply("n8", "use navy")
     b.ring()
@@ -198,8 +213,7 @@ def one_note(ok, k, kc, kh):
     ends = lambda: len((b.t / "ai.log.end").read_text()) if (b.t / "ai.log.end").is_file() else 0
     e = ends()
     b.note("n10", "slow")
-    b.ring()
-    time.sleep(1.5)
+    b.begin()
     b.note("n10", "slow", status="dropped")
     b.idle()
     ok("a deleted note stops the run, and asks nothing", b.row("n10") == "DROPPED" and len(b.runs()) == n + 1 and ends() == e and not any(q["point"] == "n10" for _, q in b.ask()))
@@ -234,6 +248,12 @@ def with_claude(ok, k, kc, kh):
     c.ring()
     c.idle()
     ok("with Claude as the choice, another AI gets nothing", len(c.runs()) == 1)
+    exe = c.t / "home" / ".local" / "bin" / "claude.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("")
+    exe.chmod(0o755)
+    found = subprocess.run([sys.executable, "-c", c.code().replace("server.main()", "print(doorbell.find_claude_real())")], capture_output=True, text=True, encoding="utf-8", env={**c.env, "PATH": str(c.t / "bin")}).stdout.strip()
+    ok("a claude.exe in the home folder is found, also when it is not in PATH", found and pathlib.Path(found) == exe)
     return c.t
 
 
@@ -286,8 +306,7 @@ def choice_changes(ok, k, kc, kh):
     ok("a reply takes the old card away, and a yes puts in only what its own card showed", len(old) == 1 and gone and d.text() == "navy" and d.jobs()["e3"]["asked"] in d.sh("git", "log", "--format=%H"))
     n = len(d.runs())
     d.note("e4", "slow")
-    d.ring()
-    time.sleep(1.5)
+    d.begin()
     d.note("e4", "slow", status="dropped")
     d.idle()
     d.note("e4", "slow")
@@ -304,8 +323,7 @@ def choice_changes(ok, k, kc, kh):
     n = len(d.runs())
     d.note("e5", "slow")
     d.note("e6", "write six")
-    d.ring()
-    time.sleep(1.5)
+    d.begin()
     d.reply("e6", "use navy")
     d.ring()
     d.pick("claude")
@@ -319,8 +337,7 @@ def choice_changes(ok, k, kc, kh):
     ok("a reply after that choice goes to Claude too, and the old card is gone", len(d.runs()) == n + 1 and d.jobs()["e5"].get("claude") and not cards("e5"))
     d.pick()
     d.note("e9", "slow")
-    d.ring()
-    time.sleep(1.5)
+    d.begin()
     d.pick("claude")
     d.reply("e9", "use navy")
     d.ring()
@@ -349,8 +366,7 @@ def choice_changes(ok, k, kc, kh):
     d.pick()
     d.note("e7", "slow")
     d.note("e8", "write eight")
-    d.ring()
-    time.sleep(1.5)
+    d.begin()
     d.pick(folder=q2)
     d.idle()
     ok("a note that waits goes to the project that the person picked last", d.jobs()["e8"]["folder"] == str(q2) and "second" in cards("e8")[0][1]["text"])
@@ -382,7 +398,7 @@ def careful_yes(ok, k, kc, kh):
     s.idle()
     ok("a reply after a no starts without the change that the person refused", s.runs()[-1]["text"] == "first\n")
     s.answer("Put it in")
-    many = [subprocess.Popen([sys.executable, "-c", s.code(), "--config", str(s.t / "surfaces.json"), "--wake", "desktop"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=s.env) for _ in range(6)]
+    many = [subprocess.Popen([sys.executable, "-c", s.code(), "--config", str(s.t / "surfaces.json"), "--wake", "desktop"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**s.env, "LATE": str(i)}) for i in range(6)]
     for x in many:
         x.wait()
     s.idle()
@@ -395,6 +411,20 @@ def careful_yes(ok, k, kc, kh):
     s.ring()
     s.idle()
     ok("a yes after the history changed puts nothing in", s.row("s6") == "FAILED" and s.text() == "write five" and "history" in "".join(s.said("s6")[-1:]))
+    s.note("s7", "write seven")
+    h = open(s.store / ".kit" / "other.json")
+    threading.Timer(1, h.close).start()
+    s.ring()
+    s.idle()
+    ok("a program that reads a file of the kit at that moment does not stop the work", s.row("s7") == "NEEDS YOU")
+    s.note("s8", "read-only")
+    s.ring()
+    s.idle()
+    left = list((s.t / "work").rglob("files"))
+    s.reply("s8", "use navy")
+    s.ring()
+    s.idle()
+    ok("a read-only file in the copy goes away too, and the next try works", not left and s.row("s8") == "NEEDS YOU")
     return s.t
 
 
@@ -411,7 +441,7 @@ def broken_link(ok, k, kc, kh):
     m.note("c2", "write two")
     r = m.ring()
     ok("a broken link of the other AI does not hold a reply for Claude", first and first == r.split("\n")[0] and "not checked" not in r.split("\n")[0] and "c2" not in m.jobs())
-    ask = lambda: subprocess.run([sys.executable, "-c", m.code().replace("server.main()", f"print(json.dumps(server.call_tool({str(m.t / 'surfaces.json')!r}, 'collect_notes', {{'surface': 'desktop'}})))")], capture_output=True, text=True, env=m.env).stdout
+    ask = lambda: subprocess.run([sys.executable, "-c", m.code().replace("server.main()", f"print(json.dumps(server.call_tool({str(m.t / 'surfaces.json')!r}, 'collect_notes', {{'surface': 'desktop'}})))")], capture_output=True, text=True, encoding="utf-8", env=m.env).stdout
     m.reply("c1", "and one more")
     m.reply("c2", "this one is for the other AI")
     got = json.loads(ask() or "{}")
@@ -451,23 +481,28 @@ def claude_held(ok, k, kc, kh):
             ok("a reply while the change waits for a busy Claude worker goes to that worker", len(told()) == n + 2 and "replied" in told()[-1][2] and len(h.runs()) == runs + 1 and h.row(nid) == "WORKING")
         else:
             ok("when that worker never takes the change, the reply goes to the other AI", len(h.runs()) == runs + 2 and "use navy" in h.runs()[-1]["brief"] and nid not in json.loads((h.store / ".kit" / "forwards.json").read_text()))
-    b = [h.t / "tool.CMD", "{brief}"]
-    h.link([str(x) for x in b])
     h.note("h4", "write four")
-    ok("a link to a .cmd file starts nothing", "not safe" in h.ring() and "h4" not in h.jobs())
+    said = []
+    for name in ("tool.CMD", "tool.cmd.", "tool.bat ", "tool.cmd. ."):  # Windows drops the dots and the spaces at the end
+        h.link([str(h.t / name), "{brief}"])
+        said.append(h.ring())
+    ok("a link to a .cmd file starts nothing", all("not safe" in x for x in said) and "h4" not in h.jobs())
     e = Bench(k)
+    for f in (e.t / "links").iterdir():
+        f.write_text(f.read_text(), encoding="utf-8-sig")
     e.note("e1", "write two")
     e.ring()
     e.idle()
+    ok("a link file with a BOM, as PowerShell writes it, is read", len(e.runs()) == 1)
     f = e.store / ".kit" / "other.json"
-    j = json.loads(f.read_text())
+    j = json.loads(read(f))
     e.ask()[0][0].unlink()
     j["e1"].update(claude=True, giving=True, todo="run", ask="", asked="")
     f.write_text(json.dumps(j))
     e.ring()
     e.idle()
     ok("a stop while Claude gets the change does not lose it", len(e.ask()) == 1 and e.row("e1") == "NEEDS YOU")
-    shutil.rmtree(e.t, ignore_errors=True)
+    remove(e.t)
     return h.t
 
 
@@ -488,12 +523,12 @@ def checks(patch=None, name=""):
         except (OSError, LookupError, subprocess.CalledProcessError) as e:
             if not patch:
                 out.append((f"{part.__name__} ends without an error: {e!r}", False))
-        shutil.rmtree(t, ignore_errors=True) if t else None
+        remove(t) if t else None
         return out
     with ThreadPoolExecutor(3) as pool:
         got = [x for r in pool.map(run, [p for p in PARTS if name in inspect.getsource(p)]) for x in r]
     for d in (k, kc, kh):
-        shutil.rmtree(d, ignore_errors=True)
+        remove(d)
     return got
 
 
@@ -526,7 +561,7 @@ BREAKS = [
     ("a yes after the history", (O, '"--is-ancestor", j["base"], "HEAD"', '"--is-ancestor", "HEAD", "HEAD"')),
     ("a reply after a no", (O, 'todo="", base="", commit="")  # a later reply does not', 'todo="")  # a later reply does not')),
     ("rings that come together", (O, '    with locked(ad.kit / "other.take"):\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}',
-     '    if 1:\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}\n    time.sleep(os.getpid() % 6 * 0.5)  # so that one ring comes late')),
+     '    if 1:\n        return _take(s, ad, config)\n\n\ndef _take(s, ad, config):\n    jobs, ch, n, gone, fw = Jobs(ad), choice(), 0, dropped(ad), ad.forwards()\n    have = {i: j for i, j in jobs.all().items() if i not in gone and i not in fw and not j.get("claude")}\n    time.sleep(float(os.environ.get("LATE", 0)))  # so that one ring comes late')),
     ("a broken link of the other", ("mcp/server.py", "if bad and not more:", "if bad:")),
     ("Claude never gets a note", ("mcp/server.py", 'if name == "collect_notes" and other_ai.choice():', "if False:")),
     ("Claude never gets a note", ("mcp/adapters/website.py", "if f.stem in self.held:", "if False:")),
@@ -538,17 +573,26 @@ BREAKS = [
     ("when the Claude worker cannot", (O, 'if got.get("action") == "queued":', "if False:")),
     ("a reply while the change waits", (O, 'ad.record_forward([nid], t["project"], t["worker"])  # now', "pass  # now")),
     ("when that worker never", (O, "or said() > before:", "or False:")),
-    ("a link to a .cmd", (O, 'if start[0].lower().endswith((".cmd", ".bat")):', "if False:")),
+    ("a link to a .cmd", (O, 'if start[0].rstrip(". ").lower().endswith((".cmd", ".bat")):', "if False:")),
+    ("a link to a .cmd", (O, '.rstrip(". ")', "")),
+    ("a link file with a BOM", (O, 'encoding="utf-8-sig"', 'encoding="utf-8"')),
+    ("a claude.exe in the home", ("scripts/doorbell.py", '"~/.local/bin/claude.exe", ', "")),
     ("a reply after that choice", (O, "        for nid in unread(ad, have):", "        for nid in []:")),
     ("a note that waits goes to", (O, "folder=ch[1], **({} if", 'folder=j["folder"], **({} if')),
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),
 ]
+WINDOWS = [("a program that reads", ("mcp/adapters/__init__.py", 'if os.name != "nt" or', "if True or")),  # only Windows refuses to replace a file that is open
+           ("a read-only file", ("mcp/adapters/__init__.py", 'if os.name == "nt" and do in', "if False and do in"))]  # and only Windows refuses to delete a read-only file
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe has cp1252, which has no check marks
     bad = 0
     if "--break" in sys.argv:
+        breaks = BREAKS + (WINDOWS if os.name == "nt" else [])
+        for name, _ in WINDOWS if os.name != "nt" else []:
+            print(f"– SKIP \"{name}...\": only Windows refuses this, so the check cannot fail here")
         with ThreadPoolExecutor(4) as pool:
-            for (name, patch), res in zip(BREAKS, pool.map(lambda b: checks(b[1], b[0]), BREAKS)):
+            for (name, patch), res in zip(breaks, pool.map(lambda b: checks(b[1], b[0]), breaks)):
                 hit = any(n.startswith(name) and not g for n, g in res)
                 bad += not hit
                 print(f"{'✔ PASS' if hit else '✖ FAIL'} without {patch[1][:60]!r}: \"{name}...\" fails", flush=True)

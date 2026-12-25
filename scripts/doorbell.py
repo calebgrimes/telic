@@ -70,7 +70,7 @@ def version():
 
 
 def find_claude():
-    for p in [shutil.which("claude"), "~/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]:
+    for p in [shutil.which("claude"), "~/.local/bin/claude.exe", "~/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]:
         if p and os.access(os.path.expanduser(p), os.X_OK):
             return os.path.expanduser(p)
     return None

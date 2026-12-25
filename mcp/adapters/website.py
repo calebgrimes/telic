@@ -15,7 +15,7 @@ import sys
 import time
 from datetime import datetime
 
-from . import Adapter, ToolError, now_iso, unknown_box, write_atomic
+from . import Adapter, ToolError, now_iso, patient, unknown_box, write_atomic
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "protocol"))
 import conformance  # noqa: E402  (the note rules: id form, size, unknown fields, safe resend)
@@ -65,7 +65,7 @@ class Website(Adapter):
     def rows(self):
         """[(line index, [cells])] of the table under '## Rows', and all lines."""
         try:
-            lines = self.ledger.read_text().split("\n")
+            lines = patient(self.ledger.read_text).split("\n")
         except OSError:
             raise ToolError(f"There is no changes.md in {self.s['project']}.")
         rows, on = [], False
@@ -194,7 +194,7 @@ class Website(Adapter):
 
     def read_thread(self, f, note_id):
         try:
-            d = json.loads(f.read_text()) if f.is_file() else {"note": note_id, "messages": []}
+            d = json.loads(patient(f.read_text)) if f.is_file() else {"note": note_id, "messages": []}
             if not isinstance(d, dict) or not isinstance(d.get("messages"), list):
                 raise TypeError
         except (OSError, ValueError, TypeError):
@@ -207,7 +207,7 @@ class Website(Adapter):
         rename, and its message is then lost; upgrade to a lock file if that shows up."""
         text = text.strip()
         try:
-            ids = {str(n.get("id")) for n in json.loads((self.kit / "notes.json").read_text())["notes"] if isinstance(n, dict)}
+            ids = {str(n.get("id")) for n in json.loads(patient((self.kit / "notes.json").read_text))["notes"] if isinstance(n, dict)}
         except (OSError, ValueError, KeyError, TypeError):
             ids = set()
         thread_ok(ids, note_id, text)
