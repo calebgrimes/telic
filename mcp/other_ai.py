@@ -44,7 +44,7 @@ def work_dir(s):
 
 def read_json(f):
     try:
-        d = json.loads(patient(lambda: pathlib.Path(f).read_text(encoding="utf-8")))
+        d = json.loads(patient(lambda: pathlib.Path(f).read_text(encoding="utf-8-sig")))  # PowerShell 5 writes a BOM
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}

@@ -482,9 +482,12 @@ def claude_held(ok, k, kc, kh):
         said.append(h.ring())
     ok("a link to a .cmd file starts nothing", all("not safe" in x for x in said) and "h4" not in h.jobs())
     e = Bench(k)
+    for f in (e.t / "links").iterdir():
+        f.write_text(f.read_text(), encoding="utf-8-sig")
     e.note("e1", "write two")
     e.ring()
     e.idle()
+    ok("a link file with a BOM, as PowerShell writes it, is read", len(e.runs()) == 1)
     f = e.store / ".kit" / "other.json"
     j = json.loads(read(f))
     e.ask()[0][0].unlink()
@@ -566,6 +569,7 @@ BREAKS = [
     ("when that worker never", (O, "or said() > before:", "or False:")),
     ("a link to a .cmd", (O, 'if start[0].rstrip(". ").lower().endswith((".cmd", ".bat")):', "if False:")),
     ("a link to a .cmd", (O, '.rstrip(". ")', "")),
+    ("a link file with a BOM", (O, 'encoding="utf-8-sig"', 'encoding="utf-8"')),
     ("a reply after that choice", (O, "        for nid in unread(ad, have):", "        for nid in []:")),
     ("a note that waits goes to", (O, "folder=ch[1], **({} if", 'folder=j["folder"], **({} if')),
     ("with Claude as the choice", (O, 'a = d.get("agent")', 'a = "gemini"')),
