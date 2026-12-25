@@ -28,13 +28,13 @@ namespace Telic
         public string Company { get { int i = By.LastIndexOf(" by ", StringComparison.Ordinal); string c = i < 0 ? "you" : By.Substring(i + 4); return c == "you" ? Name : c; } }
         /// <summary>A changed command needs a new check. The text must be the one that the pages write: JSON.stringify(start). The worker compares it.</summary>
         public string Command { get { return Id == "claude" ? "claude" : "[" + string.Join(",", Start.Select(Json.Quote).ToArray()) + "]"; } }
-        /// <summary>Windows runs a .cmd or .bat file through cmd.exe, which can run a part of a note as a command. Windows also drops a dot or a space at the end of the name.</summary>
-        public bool IsScript { get { return Start.Count > 0 && Regex.IsMatch(Start[0], @"\.(cmd|bat)[. ]*$", RegexOptions.IgnoreCase); } }
+        /// <summary>cmd.exe can run a part of a note as a command, and Windows also uses it for a .cmd or .bat file. Windows drops a dot or a space at the end of the name. The same rule as start_of in mcp/other_ai.py.</summary>
+        public bool IsScript { get { return Start.Count > 0 && (Regex.IsMatch(Start[0], @"(^|[\\/])cmd(\.exe)?[. ]*$", RegexOptions.IgnoreCase) || Start.Exists(x => Regex.IsMatch(x, @"\.(cmd|bat)[. ]*$", RegexOptions.IgnoreCase))); } }
     }
 
     public static class AgentLinks
     {
-        public const string NotSafe = "This link starts a .cmd or .bat file, and that is not safe. Link its .exe file.";
+        public const string NotSafe = "This link starts cmd.exe, or a .cmd or .bat file, and that is not safe. Link its .exe file.";
 
         static string Home(string variable, params string[] path)
         {
@@ -107,7 +107,10 @@ namespace Telic
 
         static string Cut(string s, bool end) { return s.Length <= 200 ? s : end ? s.Substring(s.Length - 200) : s.Substring(0, 200); }
 
-        /// <summary>What git says, or null when it fails.</summary>
+        /// <summary>Milliseconds for one git command: the window waits for it, and a dead network drive gives no answer.</summary>
+        internal static int GitLimit = 10000;
+
+        /// <summary>What git says, or null when it fails. A TimeoutException when it does not end in time.</summary>
         internal static string Git(string folder, params string[] a)
         {
             var psi = new ProcessStartInfo(DirectRun.OnPath("git.exe") ?? "git.exe", DirectRun.Line(new[] { "-C", folder }.Concat(a)))
@@ -117,17 +120,31 @@ namespace Telic
                 using (var p = Process.Start(psi))
                 {
                     p.ErrorDataReceived += (s, e) => { }; p.BeginErrorReadLine();      // a full pipe would stop git
-                    string said = p.StandardOutput.ReadToEnd(); p.WaitForExit();
-                    return p.ExitCode == 0 ? said.Trim() : null;
+                    var said = p.StandardOutput.ReadToEndAsync();
+                    if (!said.Wait(GitLimit) || !p.WaitForExit(GitLimit)) { EndTree(p.Id); throw new TimeoutException(); }
+                    return p.ExitCode == 0 ? said.Result.Trim() : null;
                 }
             }
+            catch (TimeoutException) { throw; }
             catch (Exception) { return null; }
+        }
+
+        /// <summary>git.exe in PATH is a small starter, and the real git is its child: Process.Kill would leave the child.</summary>
+        static void EndTree(int id)
+        {
+            try { using (Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "taskkill.exe"), "/PID " + id + " /T /F") { UseShellExecute = false, CreateNoWindow = true })) { } } catch (Exception) { }
         }
 
         public static string FolderName(string folder) { string n = Path.GetFileName(folder.TrimEnd('\\', '/')); return n.Length == 0 ? folder : n; }
 
         /// <summary>Why another AI cannot get a copy of this folder, or null. The same rule as folder_ok in mcp/other_ai.py: the top of one git project with a commit, and no git filter of its own.</summary>
         public static string FolderProblem(string folder)
+        {
+            try { return Problem(folder); }
+            catch (TimeoutException) { return FolderName(folder) + " did not answer in time. Look at its drive or the network, then choose the folder again."; }
+        }
+
+        static string Problem(string folder)
         {
             if (DirectRun.OnPath("git.exe") == null) return "Git is not on this computer, so another AI cannot get a safe copy of a project. Install Git, then choose the folder again.";
             string n = FolderName(folder);
@@ -164,7 +181,7 @@ namespace Telic
                     var args = claude
                         ? new[] { "-p", "--model", "haiku", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "", "Reply with only this text: " + word }
                         : a.Start.Skip(1).Select(x => x.Replace("{brief}", brief)).ToArray();
-                    if (exe == null) why = "Claude Code is not on this computer. Get it from Anthropic, then check again.";
+                    if (exe == null) why = NoClaude();
                     else
                     {
                         lock (gate) { if (stopped) return null; run = new DirectRun(exe, args, work, log); }
@@ -179,6 +196,13 @@ namespace Telic
                 lock (gate) if (stopped) return null;
                 try { Save(a, why, dir); } catch (Exception e) { return "The check was not saved: " + e.Message; }
                 return why;
+            }
+
+            /// <summary>Why there is no claude.exe. npm puts only a claude.cmd in PATH.</summary>
+            internal static string NoClaude()
+            {
+                return DirectRun.OnPath("claude.cmd") != null ? "Claude Code is here as a .cmd file, and Telic needs its .exe file. Install the native version from Anthropic, then check again."
+                    : "Claude Code is not on this computer. Get it from Anthropic, then check again.";
             }
 
             static string ClaudeExe()

@@ -37,6 +37,7 @@ namespace Telic
         {
             try { Console.OutputEncoding = new System.Text.UTF8Encoding(false); } catch (Exception) { }
             if (args.Length > 1 && args[0] == "--bot") return Bot(args);
+            if (Path.GetFileName(Me).ToLowerInvariant() == "git.exe") return Bot(new[] { "--bot", "tree", Path.Combine(Path.GetDirectoryName(Me), "pid.txt") });      // a git that gives no answer, with the real one as its child
             if (args.Length > 0) repoRoot = args[0];
             Paths(); Parts(); Routing(); Keys(); Waiting(); Geometry(); StoreCases(); Overlay(); Look(); RequestCases(); OtherAi(); Links();
             Console.WriteLine((fail == 0 ? "\u2714 " : "\u2716 ") + pass + " passed, " + fail + " failed");
@@ -1205,6 +1206,15 @@ namespace Telic
                     l.Link("bot", l.At(name), "{brief}"); File.WriteAllText(l.At("bot.cmd"), "echo x > \"%~dp0ran.txt\""); File.WriteAllText(l.At("bot.bat"), "echo x > \"%~dp0ran.txt\"");
                     var b = l.List().Last(); Check("links: '" + name + "' shows with the reason, and it never starts", b.Id == "bot" && l.State(3) == "Failed " + AgentLinks.NotSafe && l.Run(b) == AgentLinks.NotSafe && !File.Exists(l.At("ran.txt")) && l.Checks == "");
                 }
+                foreach (var start in new[] { new[] { "C:\\Windows\\System32\\cmd.exe", "/c", "exit", "{brief}" }, new[] { "C:/Windows/System32/CMD", "/c", "exit", "{brief}" }, new[] { "C:\\Windows\\System32\\cmd.exe. ", "/c", "exit", "{brief}" }, new[] { Me, "--bot", "C:\\ai\\run.CMD", "{brief}" }, new[] { Me, "--bot", "run.bat. ", "{brief}" } })
+                {
+                    l.Link("bot", start); var b = l.List().Last();
+                    Check("links: '" + string.Join(" ", start.Select(x => x == Me ? "bot.exe" : x).ToArray()) + "' is refused too", l.State(3) == "Failed " + AgentLinks.NotSafe && l.Run(b) == AgentLinks.NotSafe && l.Checks == "");
+                }
+                foreach (var start in new[] { new[] { "C:\\cmd\\agy.exe", "{brief}" }, new[] { "C:\\ai\\mycmd.exe", "cmd", "{brief}" }, new[] { "C:\\ai\\agy.exe", "--no.cmd-file", "{brief}" } })
+                {
+                    l.Link("bot", start); Same("links: '" + string.Join(" ", start) + "' is not refused", l.State(3), "New");
+                }
             }
             using (var l = new LinkDir())
             {
@@ -1247,7 +1257,13 @@ namespace Telic
                 AgentLinks.Git(p, "config", "filter.own.smudge", "./tool.sh"); Same("folder: a git filter of its own is refused", AgentLinks.FolderProblem(p), "The git settings for project have a filter (filter.own.smudge), so another AI cannot get a safe copy of it.");
                 AgentLinks.Git(p, "config", "--unset", "filter.own.smudge");
                 string path = Environment.GetEnvironmentVariable("PATH");
-                try { Environment.SetEnvironmentVariable("PATH", l.Dir); Check("folder: it says so when git is missing", (AgentLinks.FolderProblem(p) ?? "").StartsWith("Git is not on this computer")); } finally { Environment.SetEnvironmentVariable("PATH", path); }
+                try { Environment.SetEnvironmentVariable("PATH", l.Dir); Check("folder: it says so when git is missing", (AgentLinks.FolderProblem(p) ?? "").StartsWith("Git is not on this computer"));
+                    Same("check: no Claude at all", AgentLinks.Check.NoClaude(), "Claude Code is not on this computer. Get it from Anthropic, then check again.");
+                    File.WriteAllText(l.At("claude.cmd"), ""); Same("check: a Claude from npm is a .cmd file", AgentLinks.Check.NoClaude(), "Claude Code is here as a .cmd file, and Telic needs its .exe file. Install the native version from Anthropic, then check again.");
+                    File.Copy(Me, l.At("git.exe")); AgentLinks.GitLimit = 3000; var clock = System.Diagnostics.Stopwatch.StartNew();
+                    Same("folder: a git that gives no answer ends, with the reason", AgentLinks.FolderProblem(p), "project did not answer in time. Look at its drive or the network, then choose the folder again.");
+                    Check("folder: it waits for one git command only, and that git and its child are gone", clock.ElapsedMilliseconds < 8000 && Gone(l.At("pid.txt")));
+                } finally { Environment.SetEnvironmentVariable("PATH", path); AgentLinks.GitLimit = 10000; }
             }
         }
 
