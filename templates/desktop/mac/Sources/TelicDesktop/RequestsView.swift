@@ -262,7 +262,7 @@ struct TalkView: View {
 
     @ViewBuilder var thumb: some View {
         if let u = m.thumb, let img = NSImage(contentsOf: u) {
-            Image(nsImage: img).resizable().aspectRatio(contentMode: .fill).frame(width: 52, height: 36).clipShape(RoundedRectangle(cornerRadius: 6))
+            Image(nsImage: img).thumb(52, 36)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.edge)).help("The part you pointed at. Hover to see it larger.").accessibilityLabel("Picture of the part")
                 .overlay(HoverSpot { [weak c] in c?.zoom($0 ? img : nil) })
         }
