@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.0 (2026-12-29)
+- **The doorbell has a safer way in: you approve a screen one time.** A screen that asks to connect shows a 6-digit code. You compare the code, say yes to Claude, and both sides get one new secret key. The key replaces the token and the address list, so a new address from your router no longer stops the rings.
+- The screen checks that a computer has the key before it rings it, and each ring is signed and works one time. A screen that is not approved can only cause a notification on your Mac. It cannot start a worker or send text.
+- Set `"pair": true` on a surface to use it. A surface with a token works as before.
+
 ## 0.36.1 (2026-12-29)
 - **The back arrow works in a request that has a wide picture (Mac).** The small picture is cut to its frame, but the part that you do not see still took the clicks, on top of the arrow. Now the picture takes clicks only inside its frame. The comment box and the cards use the same picture, so they have the repair too. Windows does not have this fault: there, the picture takes clicks only inside its frame (from the code, not tested).
 - Check: `--requests-check` has a real click on the arrow beside a wide picture. It fails without the repair.
