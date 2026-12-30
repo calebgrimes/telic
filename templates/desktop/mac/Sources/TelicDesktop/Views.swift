@@ -53,6 +53,13 @@ extension View {
     func frost(_ radius: CGFloat = 12) -> some View { modifier(Frost(shape: RoundedRectangle(cornerRadius: radius))) }
 }
 
+extension Image {
+    /// The small picture of a part: it fills its box. clipShape cuts only what you see, so without contentShape a wide picture takes the clicks of the buttons beside it.
+    func thumb(_ w: CGFloat, _ h: CGFloat) -> some View {
+        resizable().aspectRatio(contentMode: .fill).frame(width: w, height: h).clipShape(RoundedRectangle(cornerRadius: 6)).contentShape(Rectangle())
+    }
+}
+
 /// A round icon button with a soft disc behind it.
 struct GhostStyle: ButtonStyle {
     var size: CGFloat = 26
@@ -236,7 +243,7 @@ struct CommentView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
             if let img = m.draftShot {
-                Image(nsImage: img).resizable().aspectRatio(contentMode: .fill).frame(width: 52, height: 36).clipShape(RoundedRectangle(cornerRadius: 6))
+                Image(nsImage: img).thumb(52, 36)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.edge)).help("The part you pointed at").accessibilityLabel("Picture of the part")
             }
             PanelHead(title: m.draftNames.first ?? "", line: n > 1 ? "\(n) parts · one note for all" : m.editing ? "Edit your note" : "1 part · Shift-click to add more",
@@ -432,7 +439,7 @@ struct CardView: View {
 
     @ViewBuilder var thumb: some View {
         if let u = item.shot, let img = NSImage(contentsOf: u) {
-            Image(nsImage: img).resizable().aspectRatio(contentMode: .fill).frame(width: 56 * k, height: 38 * k).clipShape(RoundedRectangle(cornerRadius: 6))
+            Image(nsImage: img).thumb(56 * k, 38 * k)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.edge)).help("The spot you picked. Hover to see it larger.").accessibilityLabel("Picture of the part").accessibilityHint("Hover to see it larger")
                 .overlay(HoverSpot { zoom($0 ? img : nil) })
         } else {

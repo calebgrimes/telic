@@ -3,7 +3,8 @@ import SwiftUI
 import TelicCore
 
 /// A Controller on a made-up store, with one request in every state. For the drawings and the check.
-@MainActor func demoDesk(_ root: URL) -> Controller {
+/// `picture`: "The total" gets a very wide picture.
+@MainActor func demoDesk(_ root: URL, picture: Bool = false) -> Controller {
     let st = Store(root: root), sf = "desktop", now = Date()
     func at(_ min: Double) -> String { Clock.iso(now.addingTimeInterval(-min * 60)) }
     func note(_ text: String, _ part: String, _ min: Double, _ app: String = "Trip Planner") -> Note {
@@ -15,7 +16,12 @@ import TelicCore
     func thread(_ n: Note, _ ms: [(String, String, Double)]) {
         json(["note": n.id, "messages": ms.enumerated().map { ["id": "m\($0.offset)", "from": $0.element.0, "text": $0.element.1, "at": at($0.element.2)] }], st.threadURL(sf, note: n.id))
     }
-    let asks = note("Put the legend where I can see it", "Map legend", 2), working = note("Dark mode for the sidebar", "Sidebar", 6), done = note("The total is hard to read", "Total", 20)
+    let asks = note("Put the legend where I can see it", "Map legend", 2), working = note("Dark mode for the sidebar", "Sidebar", 6)
+    var done = note("The total is hard to read", "Total", 20)
+    if picture, let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 960, pixelsHigh: 140, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+       let png = rep.representation(using: .png, properties: [:]) {
+        try? writeAtomic(png, to: st.dir(sf).appendingPathComponent("shots/wide.png")); done.parts[0].state?.picture = "shots/wide.png"
+    }
     let failed = note("Use my recording for the intro", "Play button", 60), dropped = note("Add a second map", "Map", 90), answered = note("Why is this column empty?", "Column C", 130, "Budget")
     let seen = note("The button color is too pale", "Book button", 200), old1 = note("Columns need more space", "Table", 3000, "Budget"), old2 = note("Move the search field to the top", "Search field", 4400)
     let wait1 = note("Make the search field wider, and keep the filter next to it", "Search field", 1), wait2 = note("Bigger dates", "Calendar", 3)
@@ -45,7 +51,7 @@ import TelicCore
 /// `--break` sends no key, so the checks must fail. Gives back the number of failures.
 @MainActor func requestsCheck(breakIt: Bool, _ end: @escaping @MainActor (Int) -> Void) {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("telic-requests-\(UUID().uuidString)")
-    let c = demoDesk(root), m = c.model
+    let c = demoDesk(root, picture: true), m = c.model
     c.showRequests(); let p = c.requestsPanel!
     p.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
     var fails = 0, steps: [() -> Void] = []
@@ -56,6 +62,13 @@ import TelicCore
         if mods.contains(.command) { _ = p.performKeyEquivalent(with: e) } else { p.sendEvent(e) }
     }
     func type(_ s: String) { if !breakIt { (p.firstResponder as? NSTextView)?.insertText(s, replacementRange: NSRange(location: NSNotFound, length: 0)) } }
+    func click(_ x: CGFloat, _ y: CGFloat) {     // from the top left corner of the panel
+        guard !breakIt else { return }
+        for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSEvent.mouseEvent(with: t, location: NSPoint(x: x, y: p.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: p.windowNumber, context: nil,
+                               eventNumber: 0, clickCount: 1, pressure: t == .leftMouseDown ? 1 : 0).map(p.sendEvent)
+        }
+    }
     let first = m.list.rows[0].id, second = m.list.rows[1].id, n = m.list.rows.count
     func row(_ s: String) -> String { c.book.requests.first { $0.note.text.hasPrefix(s) }?.id ?? "" }
     let total = row("The total")
@@ -67,7 +80,9 @@ import TelicCore
         { key(0, "a", .command); check("Command-A picks all", !m.list.rows.isEmpty && m.list.all == true); key(0, "a", .command) },
         { while m.cursor != total, !breakIt { key(125, "") }; key(36, "\r"); check("Return opens the conversation", m.open == total) },
         { check("the reply field has the keyboard", p.firstResponder is NSTextView); type("half typed"); check("the words are in the field", c.box(total).text == "half typed") },
-        { key(53, "\u{1b}"); check("Escape goes back to the list, from the reply field", m.open == nil && p.isVisible && !breakIt); c.openTalk(first) },
+        { key(53, "\u{1b}"); check("Escape goes back to the list, from the reply field", m.open == nil && p.isVisible && !breakIt); c.openTalk(total) },
+        { check("the request has a wide picture", m.thumb != nil); click(24, 30) },
+        { check("a click on the back arrow goes back to the list, beside a wide picture", m.open == nil && p.isVisible); c.openTalk(first) },
         { key(51, "\u{7f}", .command); check("Command-Delete deletes an open request", c.book.request(first) == nil); c.undoLast(); c.openTalk(total); key(51, "\u{7f}", .command); check("but not while words are typed", c.book.request(total) != nil && !breakIt) },
         { c.deleteRequests([total]); c.refresh(); c.undoLast(); check("Undo gives back the typed words", c.box(total).text == "half typed"); c.openTalk(first) },
         { check("another request does not get the words", c.box(first).text.isEmpty); c.openTalk(total) },

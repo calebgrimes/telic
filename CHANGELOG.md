@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36.1 (2026-12-29)
+- **The back arrow works in a request that has a wide picture (Mac).** The small picture is cut to its frame, but the part that you do not see still took the clicks, on top of the arrow. Now the picture takes clicks only inside its frame. The comment box and the cards use the same picture, so they have the repair too. Windows does not have this fault: there, the picture takes clicks only inside its frame (from the code, not tested).
+- Check: `--requests-check` has a real click on the arrow beside a wide picture. It fails without the repair.
+
 ## 0.36.0 (2026-12-24)
 Telic Desktop for Windows gets the screen to choose the AI. It has the same design and the same rules as the Mac app (0.35.0).
 - **The top row of Settings shows who does the work (Windows).** It opens the list of the AIs, the page of each one, Check link, and the three rows that say what leaves the computer. The choice of the project uses the folder window of Windows.
