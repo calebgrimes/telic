@@ -2,10 +2,13 @@
 """Doorbell: lets a screen with no Claude on it (a TV, a kiosk) start or wake a Claude Code worker on this Mac.
 
   doorbell.py [--config PATH]        listen (the launchd agent runs this; see doorbell-install.sh)
+  doorbell.py --pair SURFACE DEVICE  after the person's yes: approve a screen with "pair": true, and print its new key
+  doorbell.py --unpair SURFACE       take the approval back
   doorbell.py --selftest             prove the guards with a fake `claude` (no real worker, config, or log)
   doorbell.py --selftest --break     show that the checks fail when their guard is taken out
 
 The screen sends POST /ring with "Authorization: Bearer <token>" and {"surface": "...", "count": N}.
+A screen with "pair": true signs its ring with its own key instead (POST /hello, then /ring), from any address.
 If the surface's worker runs, the doorbell types a short line into it (claude attach, as the review page does).
 If not, it starts one (claude --bg -n <worker>) in the project folder, with a brief that keeps a state file.
 The doorbell never runs text from the request: the message is built from the config and the count only.
@@ -20,6 +23,7 @@ import json
 import os
 import pathlib
 import re
+import secrets
 import select
 import shutil
 import signal
@@ -80,12 +84,13 @@ def load_config(path):
     cfg = json.loads(pathlib.Path(path).read_text())
     surfaces = {}
     for s in cfg.get("surfaces", []):
-        for key in ("name", "worker", "project", "token"):
+        pair = s.get("pair") is True  # a paired screen has a key of its own (see --pair), so no token and no address list
+        for key in ("name", "worker", "project") + (() if pair else ("token",)):
             if not isinstance(s.get(key), str) or not s[key]:
                 sys.exit(f"✖ doorbell config: a surface has no {key}")
-        if len(s["token"]) < 16:
+        if not pair and len(s["token"]) < 16:
             sys.exit(f"✖ doorbell config: the token of {s['name']} is shorter than 16 characters")
-        if not isinstance(s.get("allow"), list) or not s["allow"]:
+        if not pair and (not isinstance(s.get("allow"), list) or not s["allow"]):
             sys.exit(f"✖ doorbell config: {s['name']} has no allow list of IP addresses")
         s["project"] = os.path.expanduser(s["project"])
         s["state"] = os.path.expanduser(s.get("state") or os.path.join(s["project"], ".kit", "worker-state.md"))
@@ -103,6 +108,54 @@ def ip_ok(s, ip):
 
 def token_ok(s, auth):
     return hmac.compare_digest((auth or "").encode(), ("Bearer " + s["token"]).encode())
+
+
+def sig_ok(key, sig, *parts):
+    return hmac.compare_digest(str(sig).encode(), sign(key, *parts).encode())
+
+
+# ---- a paired screen: its address and this computer's can change, so a key made on the person's yes proves both sides ----
+
+KNOCK_QUIET = 600.0  # seconds: a screen that is not approved is told to the person at most this often
+
+
+def sign(key, *parts):
+    return hmac.new(bytes.fromhex(key), "|".join(str(p) for p in parts).encode(), "sha256").hexdigest()
+
+
+def paired_file(config):
+    return pathlib.Path(config).with_name("doorbell-paired.json")
+
+
+def load_paired(path):
+    """{surface: {"device", "key"}}. Read on each request, so an approval works with no restart."""
+    try:
+        return json.loads(pathlib.Path(path).read_text())
+    except FileNotFoundError:
+        return {}
+
+
+def save_pair(path, surface, device):
+    """Approve a screen (device), or take the approval back (None). Returns the new key. A new approval ends the old one."""
+    path = pathlib.Path(path)
+    rows = load_paired(path)
+    rows.pop(surface, None)
+    key = None
+    if device:
+        key = secrets.token_hex(32)
+        rows[surface] = {"device": device, "key": key}
+    tmp = path.with_name(path.name + ".new")
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump(rows, f, indent=1)
+    os.replace(tmp, path)
+    return key
+
+
+def tell_person(name):
+    """A macOS notification. The name comes from the config, never from the request."""
+    if sys.platform == "darwin":
+        subprocess.run(["/usr/bin/osascript", "-e", "on run a", "-e", 'display notification (item 1 of a) with title "Telic"', "-e", "end run",
+                        f"{name} asks to connect. To allow it, tell Claude: approve {name}."], capture_output=True, timeout=20)
 
 
 # ---- the claude commands (the same forms as templates/site-review/review.html) ----
@@ -274,7 +327,8 @@ def brief(s, count, first=None):
 
 
 class Bell:
-    def __init__(self, surfaces, claude, log_path, window=None):
+    def __init__(self, surfaces, claude, log_path, window=None, paired=None, tell=tell_person):
+        self.paired, self.tell, self.nonces, self.knocked = paired, tell, {}, {}
         self.surfaces, self.claude, self.log_path = surfaces, claude, pathlib.Path(log_path)
         self.window = WINDOW if window is None else window
         self.mu = threading.Lock()
@@ -290,12 +344,61 @@ class Bell:
     def check(self, ip, auth, surface):
         """Returns the surface, or None. One answer for every refusal, so a caller learns nothing."""
         s = self.surfaces.get(surface) if isinstance(surface, str) else None
-        why = "unknown surface" if s is None else "ip not allowed" if not ip_ok(s, ip) else \
+        why = "unknown surface" if s is None else "a paired screen must sign its ring" if s.get("pair") else \
+            "ip not allowed" if not ip_ok(s, ip) else \
             "bad token" if not token_ok(s, auth) else None
         if why:
             self.log(ip, "403", why if s is None else f"{s['name']}: {why}")
             return None
         return s
+
+    def pair_of(self, data):
+        """(surface, key) of an approved screen, or None."""
+        s = self.surfaces.get(data.get("surface")) if isinstance(data.get("surface"), str) else None
+        row = load_paired(self.paired).get(s["name"]) if s and s.get("pair") and self.paired else None
+        return (s, row["key"]) if row and row["device"] == data.get("device") else None
+
+    def hello(self, data, ip):
+        """The screen asks "are you my computer?" The answer proves it with the key, and gives a number for one ring."""
+        got, n1 = self.pair_of(data), data.get("n1")
+        if not got or not re.fullmatch(r"[0-9a-f]{32}", str(n1)):
+            self.log(ip, "403", "hello from a screen that is not approved")
+            return None
+        n2 = secrets.token_hex(16)
+        with self.mu:
+            now = time.monotonic()
+            self.nonces = dict([(k, v) for k, v in self.nonces.items() if v[1] > now][-99:])
+            self.nonces[n2] = (got[0]["name"], now + 30)
+        return {"n2": n2, "proof": sign(got[1], "computer", n1, n2)}
+
+    def signed(self, data, count, ip):
+        """The surface of a signed ring, or None. Each number from hello works one time, for 30 seconds."""
+        got = self.pair_of(data)
+        with self.mu:
+            name, end = self.nonces.pop(str(data.get("n2")), (None, 0))
+        if not got or name != got[0]["name"] or time.monotonic() > end or not sig_ok(got[1], data.get("sig"), "screen", data["n2"], count):
+            self.log(ip, "403", "a ring with no good signature")
+            return None
+        return got[0]
+
+    def taken(self, data):
+        """The proof that this computer took the ring."""
+        got = self.pair_of(data)
+        return sign(got[1], "taken", data["n2"]) if got else ""
+
+    def knock(self, data, ip):
+        """A screen that is not approved asks to connect. The person hears of it. It starts no worker and sends no text."""
+        s = self.surfaces.get(data.get("surface")) if isinstance(data.get("surface"), str) else None
+        if not s or not s.get("pair"):
+            return
+        with self.mu:
+            now = time.monotonic()
+            quiet = now - self.knocked.get(s["name"], -1e9) < KNOCK_QUIET
+            if not quiet:
+                self.knocked[s["name"]] = now
+        if not quiet:
+            self.log(ip, "knock", f"{s['name']} asks to connect")
+            threading.Thread(target=self.tell, args=(s["name"],), daemon=True).start()
 
     def ring(self, s, count, ip):
         name = s["name"]
@@ -658,7 +761,7 @@ def make_handler(bell):
 
         def do_POST(self):
             ip = self.client_address[0].removeprefix("::ffff:")
-            if self.path != "/ring":
+            if self.path not in ("/ring", "/hello", "/knock"):
                 return self.reply(404, {"ok": False})
             try:
                 size = int(self.headers.get("Content-Length") or 0)
@@ -669,15 +772,22 @@ def make_handler(bell):
             try:
                 data = json.loads(self.rfile.read(size))
                 surface = data["surface"]
+                if self.path == "/knock":
+                    bell.knock(data, ip)
+                    return self.reply(202, {"ok": True})
+                if self.path == "/hello":
+                    got = bell.hello(data, ip)
+                    return self.reply(200 if got else 403, got or {"ok": False})
                 count = min(max(int(data.get("count", 1)), 1), 999)
             except Exception:
                 bell.log(ip, "400", "bad body")
                 return self.reply(400, {"ok": False})
-            s = bell.check(ip, self.headers.get("Authorization"), surface)
+            s = bell.signed(data, count, ip) if "sig" in data else bell.check(ip, self.headers.get("Authorization"), surface)
             if s is None:
                 return self.reply(403, {"ok": False})
             bell.ring(s, count, ip)
-            self.reply(202, {"ok": True})
+            # The proof shows the screen that this computer took the ring, not a device in the middle.
+            self.reply(202, {"ok": True, **({"proof": bell.taken(data)} if "sig" in data else {})})
     return Handler
 
 
@@ -744,8 +854,10 @@ elif a[:1] == ["attach"]:
 
 
 def selftest(broken=None):
-    global ip_ok, token_ok
-    real_ip, real_token = ip_ok, token_ok
+    global ip_ok, token_ok, sig_ok
+    real_ip, real_token, real_sig = ip_ok, token_ok, sig_ok
+    if broken == "sign":
+        sig_ok = lambda key, sig, *parts: True  # noqa: E731
     if broken == "token":
         token_ok = lambda s, auth: True  # noqa: E731
     if broken == "ip":
@@ -767,18 +879,21 @@ def selftest(broken=None):
                     "token": tok, "brief": "Handle the test notes.", "state": str(tmp / ".kit" / "worker-state.md")},
         "Far screen": {"name": "Far screen", "worker": "Far change", "project": str(tmp), "allow": ["10.9.9.9"],
                        "token": tok, "brief": "x", "state": str(tmp / "s.md")},
+        "Paired TV": {"name": "Paired TV", "worker": "Paired change", "project": str(tmp), "pair": True, "brief": "x", "state": str(tmp / "p.md")},
     }
     window = 0.0 if broken == "window" else 2.0
-    bell = Bell(surfaces, claude, tmp / "doorbell.log", window=window)
+    told = []
+    bell = Bell(surfaces, claude, tmp / "doorbell.log", window=window, paired=tmp / "doorbell-paired.json", tell=told.append)
     srv = serve(bell, "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}"
 
-    def post(body, token=tok):
-        req = urllib.request.Request(url + "/ring", json.dumps(body).encode(), method="POST",
+    def post(body, token=tok, path="/ring", full=False):
+        req = urllib.request.Request(url + path, json.dumps(body).encode(), method="POST",
                                      headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
         try:
-            return urllib.request.urlopen(req, timeout=5).status
+            r = urllib.request.urlopen(req, timeout=5)
+            return json.loads(r.read()) if full else r.status
         except urllib.error.HTTPError as e:
             return e.code
 
@@ -899,11 +1014,36 @@ def selftest(broken=None):
     post({"surface": "Test TV", "count": 1})
     checks.append(("a worker that waits on a question gets nothing typed",
                    until(lambda: "held" in (tmp / "doorbell.log").read_text(), 15) and received() == sent_before))
+    # A paired screen. Its rings are caught here, so these rows start no worker.
+    rung, bell.ring = [], lambda s, count, ip: rung.append((s["name"], count))
+    who = {"surface": "Paired TV", "device": "d" * 16}
+
+    def hello():
+        return post({**who, "n1": "a" * 32}, path="/hello", full=True)
+
+    def signed(h, key, count=2, full=False, **more):
+        return post({**who, "count": count, "n2": h["n2"], "sig": sign(key, "screen", h["n2"], count), **more}, full=full)
+    post(who, path="/knock"), post(who, path="/knock")
+    until(lambda: told, 5)
+    checks.append(("a screen that is not approved: the person is told one time, and hello and ring get 403",
+                   told == ["Paired TV"] and hello() == 403 and post({**who, "count": 1}) == 403 and not rung))
+    key = save_pair(tmp / "doorbell-paired.json", "Paired TV", who["device"])
+    h = hello()
+    checks.append(("after the approval, the computer proves itself with the key", h["proof"] == sign(key, "computer", "a" * 32, h["n2"])))
+    checks.append(("a signed ring goes through from any address, one time only", signed(h, key) == 202 and signed(h, key) == 403 and rung == [("Paired TV", 2)]))
+    h = hello()
+    checks.append(("the answer to a signed ring proves who took it", signed(h, key, full=True)["proof"] == sign(key, "taken", h["n2"])))
+    checks.append(("a ring signed with another key gets 403", signed(hello(), "0" * 64) == 403))
+    checks.append(("a signed ring with a changed count, another device, or an old-style token gets 403",
+                   signed(hello(), key, sig=sign(key, "screen", "x", 2)) == 403 and signed(hello(), key, device="e" * 16) == 403 and post({"surface": "Paired TV", "count": 1}) == 403))
+    mode = (tmp / "doorbell-paired.json").stat().st_mode & 0o777
+    save_pair(tmp / "doorbell-paired.json", "Paired TV", None)
+    checks.append(("taking the approval back stops the screen at once; only the owner can read the key file", hello() == 403 and (os.name == "nt" or mode == 0o600)))
     log = (tmp / "doorbell.log").read_text()
     checks.append(("the log has one line per ring and action, with no request text",
                    "started" in log and "sent" in log and "403" in log and "Handle the test notes" not in log))
     srv.shutdown()
-    ip_ok, token_ok = real_ip, real_token
+    ip_ok, token_ok, sig_ok = real_ip, real_token, real_sig
     for what, ok in checks:
         print(("✔ PASS  " if ok else "✖ FAIL  ") + what)
     shutil.rmtree(tmp, ignore_errors=True)
@@ -915,12 +1055,22 @@ def main():
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--break", dest="brk", action="store_true")
+    ap.add_argument("--pair", nargs=2, metavar=("SURFACE", "DEVICE"), help="after the person's yes: approve this screen and print its new key")
+    ap.add_argument("--unpair", metavar="SURFACE", help="take the approval back")
     ap.add_argument("--ring", action="store_true", help=argparse.SUPPRESS)  # ring_apart starts this
     a = ap.parse_args()
     if a.ring:
         return ring_alone(*json.load(sys.stdin.buffer))
+    if a.pair or a.unpair:
+        name = a.pair[0] if a.pair else a.unpair
+        if not load_config(a.config)[2].get(name, {}).get("pair"):
+            sys.exit(f"✖ {name} is not a screen with \"pair\": true in {a.config}")
+        key = save_pair(paired_file(a.config), name, a.pair[1] if a.pair else None)
+        print(key or f"✔ {name} is not approved any more")
+        return
     if a.selftest and a.brk:
         targets = {"token": "a wrong token gets 403", "ip": "an IP not in the allow list gets 403",
+                   "sign": "a ring signed with another key gets 403",
                    "window": "a second ring inside the window does not start or send anything yet"}
         good = True
         for guard, check in targets.items():
@@ -932,7 +1082,7 @@ def main():
     if a.selftest:
         sys.exit(0 if all(selftest().values()) else 1)
     bind, port, surfaces, log = load_config(a.config)
-    bell = Bell(surfaces, find_claude(), os.path.expanduser(log) if log else DEFAULT_LOG)
+    bell = Bell(surfaces, find_claude(), os.path.expanduser(log) if log else DEFAULT_LOG, paired=paired_file(a.config))
     srv = serve(bell, bind, port)
     bell.log("-", "listen", f"{bind}:{port}, version {version()}, surfaces: {', '.join(surfaces)}")
     srv.serve_forever()

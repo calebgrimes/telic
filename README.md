@@ -304,7 +304,16 @@ The notes stay on the screen. The worker collects them in the way the project's 
 - `model` is optional: the model a NEW worker starts on (for example `"opus"`), passed as `claude --model`. Without it the worker starts on your default model. A worker that already runs keeps its model.
 - Make a token with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`. Give the same token to the screen.
 
-**The ring.** The screen sends:
+**Approve a screen (`"pair": true`).** Use this for a screen you can put your own code on, such as a TV app. It needs no `token` and no `allow`, and it still works when your router gives the screen or the Mac a new address.
+1. Put `"pair": true` on the surface. Then restart the doorbell, because it reads the config only at its start (Mac: `launchctl kickstart -k gui/$(id -u)/com.telic.doorbell`). The screen makes a device id and a 6-digit code, shows the code, and sends `POST /knock` with `{"surface"}`. The Mac shows a notification. Nothing else happens.
+2. Get the device id and the code from the screen in a way you trust (for a Fire TV: `adb`). Approve only if the code on the screen is the same.
+3. Run `python3 scripts/doorbell.py --pair "<surface>" <device id>`. It prints a new key. Give the key to the screen in the same trusted way. `--unpair "<surface>"` takes the approval back at once.
+4. To ring, the screen sends `POST /hello` with `{"surface", "device", "n1"}` (`n1` is 32 random hex digits). The answer is `{"n2", "proof"}`. The proof is HMAC-SHA256 with the key over `computer|n1|n2`. If it is wrong, the screen stops: that is not your computer.
+5. Then it sends `POST /ring` with `{"surface", "device", "count", "n2", "sig"}`, where `sig` is the HMAC over `screen|n2|count`. Each `n2` works one time, for 30 seconds. The answer is 202 with `{"ok", "proof"}`. This proof is the HMAC over `taken|n2`. If it is missing or wrong, your computer did not take the ring: a device in the middle can pass on step 4. Try the next address.
+
+To find the Mac after an address change, the screen can try each address on its own network with step 4. The keys are in `doorbell-paired.json` beside the config, and only you can read it.
+
+**The ring with a token.** A surface without `pair` sends:
 
 ```
 POST http://<mac address>:8787/ring
@@ -322,8 +331,9 @@ Content-Type: application/json
 
 **Security.**
 - Use it on your home network only. Do not forward the port on your router.
-- Each screen has its own token. A wrong token gets 403.
-- Each screen has an allow list of IP addresses. A ring from another address gets 403, even with the right token. An unknown screen gets 403 too.
+- Best: approve the screen (`"pair": true`). The key never goes over the network with a ring. The step that gives the key to the screen must be private: `adb` over Wi-Fi is not encrypted, so do it on your home network only.
+- Without that, each screen has its own token. A wrong token gets 403.
+- Each screen with a token has an allow list of IP addresses. A ring from another address gets 403, even with the right token. An unknown screen gets 403 too.
 - The doorbell never runs text from a ring. The message to the worker is made from the config and a number only. The note text stays on the screen until the worker collects it.
 - At most one action per screen in 30 seconds. More rings in that time are merged into one action at the end of the 30 seconds.
 - If the worker waits on a question, the doorbell types nothing (Enter could answer the question). It writes "held" in the log.
@@ -331,7 +341,7 @@ Content-Type: application/json
 
 **The log.** `~/Library/Logs/telic/doorbell.log` has one line for each ring and each action: the time, the address, the screen, and what happened (started, sent, held, 403, error). It has no note text and no token.
 
-**Limits.** The Mac must be awake to hear a ring. Give the Mac and the screen fixed addresses in your router, or update the config when they change. The macOS firewall can ask once to let Python take connections. A new worker has the normal permission mode, so it can stop at its first permission question until you answer it.
+**Limits.** The Mac must be awake to hear a ring. For a surface with a token, give the Mac and the screen fixed addresses in your router, or update the config when they change. The macOS firewall can ask once to let Python take connections. A new worker has the normal permission mode, so it can stop at its first permission question until you answer it.
 
 ## Requirements
 Both targets:
@@ -379,7 +389,7 @@ Mac app:
 - **Mac app debug port.** While the Mac app runs, any program on your computer can use its debug port (127.0.0.1 only) to drive the app. Start the app with `APP_DEBUG_PORT=off` to close it.
 - **Connect Claude is off until you add it, and read-only until you allow changes.** The channel listens on 127.0.0.1 only, on a random port, with a random token in a file only you can read (mode 600). A wrong token or a call from a web page is refused. "Allow changes" starts off. The app never edits a Claude config file.
 - **A Site Review publish copies the site's files.** Read the `site_review.py files` list before the first publish, and exclude drafts and private files. The page asks for full access, like an app.
-- **The doorbell listens on your network.** It is off until you install it. A ring needs the screen's token and an allowed address, and it never runs text from the ring. See Doorbell.
+- **The doorbell listens on your network.** It is off until you install it. A ring needs your approval of the screen (or the screen's token and an allowed address), and it never runs text from the ring. See Doorbell.
 - **A tour demo presses nothing.** The arrow only moves and shows a ripple; it cannot change your data.
 
 ## FAQ
