@@ -305,11 +305,11 @@ The notes stay on the screen. The worker collects them in the way the project's 
 - Make a token with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`. Give the same token to the screen.
 
 **Approve a screen (`"pair": true`).** Use this for a screen you can put your own code on, such as a TV app. It needs no `token` and no `allow`, and it still works when your router gives the screen or the Mac a new address.
-1. Put `"pair": true` on the surface. The screen makes a device id and a 6-digit code, shows the code, and sends `POST /knock` with `{"surface"}`. The Mac shows a notification. Nothing else happens.
+1. Put `"pair": true` on the surface. Then restart the doorbell, because it reads the config only at its start (Mac: `launchctl kickstart -k gui/$(id -u)/com.telic.doorbell`). The screen makes a device id and a 6-digit code, shows the code, and sends `POST /knock` with `{"surface"}`. The Mac shows a notification. Nothing else happens.
 2. Get the device id and the code from the screen in a way you trust (for a Fire TV: `adb`). Approve only if the code on the screen is the same.
 3. Run `python3 scripts/doorbell.py --pair "<surface>" <device id>`. It prints a new key. Give the key to the screen in the same trusted way. `--unpair "<surface>"` takes the approval back at once.
 4. To ring, the screen sends `POST /hello` with `{"surface", "device", "n1"}` (`n1` is 32 random hex digits). The answer is `{"n2", "proof"}`. The proof is HMAC-SHA256 with the key over `computer|n1|n2`. If it is wrong, the screen stops: that is not your computer.
-5. Then it sends `POST /ring` with `{"surface", "device", "count", "n2", "sig"}`, where `sig` is the HMAC over `screen|n2|count`. Each `n2` works one time, for 30 seconds.
+5. Then it sends `POST /ring` with `{"surface", "device", "count", "n2", "sig"}`, where `sig` is the HMAC over `screen|n2|count`. Each `n2` works one time, for 30 seconds. The answer is 202 with `{"ok", "proof"}`. This proof is the HMAC over `taken|n2`. If it is missing or wrong, your computer did not take the ring: a device in the middle can pass on step 4. Try the next address.
 
 To find the Mac after an address change, the screen can try each address on its own network with step 4. The keys are in `doorbell-paired.json` beside the config, and only you can read it.
 

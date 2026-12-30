@@ -381,6 +381,11 @@ class Bell:
             return None
         return got[0]
 
+    def taken(self, data):
+        """The proof that this computer took the ring."""
+        got = self.pair_of(data)
+        return sign(got[1], "taken", data["n2"]) if got else ""
+
     def knock(self, data, ip):
         """A screen that is not approved asks to connect. The person hears of it. It starts no worker and sends no text."""
         s = self.surfaces.get(data.get("surface")) if isinstance(data.get("surface"), str) else None
@@ -781,7 +786,8 @@ def make_handler(bell):
             if s is None:
                 return self.reply(403, {"ok": False})
             bell.ring(s, count, ip)
-            self.reply(202, {"ok": True})
+            # The proof shows the screen that this computer took the ring, not a device in the middle.
+            self.reply(202, {"ok": True, **({"proof": bell.taken(data)} if "sig" in data else {})})
     return Handler
 
 
@@ -1015,8 +1021,8 @@ def selftest(broken=None):
     def hello():
         return post({**who, "n1": "a" * 32}, path="/hello", full=True)
 
-    def signed(h, key, count=2, **more):
-        return post({**who, "count": count, "n2": h["n2"], "sig": sign(key, "screen", h["n2"], count), **more})
+    def signed(h, key, count=2, full=False, **more):
+        return post({**who, "count": count, "n2": h["n2"], "sig": sign(key, "screen", h["n2"], count), **more}, full=full)
     post(who, path="/knock"), post(who, path="/knock")
     until(lambda: told, 5)
     checks.append(("a screen that is not approved: the person is told one time, and hello and ring get 403",
@@ -1025,6 +1031,8 @@ def selftest(broken=None):
     h = hello()
     checks.append(("after the approval, the computer proves itself with the key", h["proof"] == sign(key, "computer", "a" * 32, h["n2"])))
     checks.append(("a signed ring goes through from any address, one time only", signed(h, key) == 202 and signed(h, key) == 403 and rung == [("Paired TV", 2)]))
+    h = hello()
+    checks.append(("the answer to a signed ring proves who took it", signed(h, key, full=True)["proof"] == sign(key, "taken", h["n2"])))
     checks.append(("a ring signed with another key gets 403", signed(hello(), "0" * 64) == 403))
     checks.append(("a signed ring with a changed count, another device, or an old-style token gets 403",
                    signed(hello(), key, sig=sign(key, "screen", "x", 2)) == 403 and signed(hello(), key, device="e" * 16) == 403 and post({"surface": "Paired TV", "count": 1}) == 403))
